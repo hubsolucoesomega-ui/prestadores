@@ -270,8 +270,10 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
      para a ordem definida abaixo (h1, busca, filtro) continuar valendo. */
   .hero-sub-busca { display: contents; }
 
-  /* ---- busca: o microfone é um quadradinho, não uma barra ---- */
-  .hero-search { flex-direction: row !important; flex-wrap: wrap; gap: 8px; }
+  /* ---- busca: o microfone é um quadradinho, não uma barra ----
+     flex:1 1 380px (da versão de computador) vira ALTURA forçada aqui, porque o pai
+     empilha em coluna no celular; por isso reseta para "flex: 0 1 auto". */
+  .hero-search { flex: 0 1 auto !important; max-width: none !important; flex-direction: row !important; flex-wrap: wrap; gap: 8px; }
   .hs-campo { flex: 1 1 100% !important; }
   .hero-search input { border-right: 2px solid rgba(255,255,255,.3) !important; border-radius: 12px !important; }
   .hero-search > button { flex: 1 1 0 !important; border-radius: 12px !important; }
