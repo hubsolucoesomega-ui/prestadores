@@ -242,6 +242,8 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 .mobile-menu a:hover,.mobile-menu a:active{background:rgba(11,42,74,.06)}
 .mobile-menu a.active{background:rgba(11,42,74,.08);font-weight:800}
 .mobile-menu a.destaque{background:var(--gold);color:var(--primary);font-weight:800;text-align:center;margin-top:6px}
+  @media(max-width:640px){.lb-desk{display:none!important}}
+  @media(min-width:641px){.lb-mob{display:none!important}}
 </style>
 <style>
 .descubra-intro{color:var(--muted);margin:-8px 0 18px;font-size:15px}
@@ -408,8 +410,10 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
       if(!temTexto)sl.classList.add('no-text');
       var media='';
       if(b.type==='video')media='<video class="lb-media" src="'+b.src+'" autoplay muted loop playsinline aria-hidden="true"></video>';
-      else if(b.type!=='pdf'){var _img='<img class="lb-media" src="'+b.src+'" alt="'+esc(b.title||b.headline||'Banner')+'">';
-        media = b.srcMob ? '<picture class="lb-pic"><source media="(max-width:640px)" srcset="'+b.srcMob+'">'+_img+'</picture>' : _img;}
+      else if(b.type!=='pdf'){var alt=esc(b.title||b.headline||'Banner');var mPc=b.modo!=='celular',mCel=b.modo!=='computador';
+        if(mPc)media+='<img class="lb-media'+((b.srcMob&&mCel)?' lb-desk':'')+'" src="'+b.src+'" alt="'+alt+'">';
+        if(mCel&&b.srcMob)media+='<img class="lb-media lb-mob" src="'+b.srcMob+'" alt="'+alt+'">';
+        else if(mCel&&!mPc)media+='<img class="lb-media" src="'+b.src+'" alt="'+alt+'">';}
       var t='';
       if(temTexto){
         t='<div class="wrap"><div class="lb-inner">';
@@ -431,20 +435,24 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
   }
   document.getElementById('lb-prev').addEventListener('click',function(){go(idx-1);restart();});
   document.getElementById('lb-next').addEventListener('click',function(){go(idx+1);restart();});
-  var local=[];
-  try{var raw=localStorage.getItem('omega_banners_livros');if(raw){var a=JSON.parse(raw);if(Array.isArray(a))local=a.filter(function(b){return b&&b.src;});}}catch(e){}
+  function lerLocal(){var out=[];try{var raw=localStorage.getItem('omega_banners_livros');if(raw){var a=JSON.parse(raw);if(Array.isArray(a))out=a.filter(function(b){return b&&b.src;});}}catch(e){}return out;}
+  var local=lerLocal();
   // No celular, mostra so os banners que tem arte propria de celular.
   // Se nenhum tiver, mostra os largos mesmo, para nao ficar sem banner.
   function soDoCelular(lista){
     if(!Array.isArray(lista)) return lista;
     var estreito = (window.matchMedia && window.matchMedia('(max-width:640px)').matches) || window.innerWidth <= 640;
-    if(!estreito) return lista;
-    var comMob = lista.filter(function(b){ return b && b.srcMob; });
-    return comMob.length ? comMob : lista;
+    return lista.filter(function(b){ if(!b) return false; return estreito ? b.modo!=='computador' : b.modo!=='celular'; });
   }
-  build(soDoCelular(local));
-  document.addEventListener('omega:dados',function(e){ if(!e.detail||!e.detail.api)return; build(soDoCelular((window.OMEGA_BANNERS_SRV||{}).livros||[])); });
-  omegaProbeBanners('livros',function(files){ var s=(window.OMEGA_BANNERS_SRV||{}).livros||[]; if(files.length&&!s.length) build(soDoCelular(files)); });
+  function telaEstreita(){ return (window.matchMedia&&window.matchMedia('(max-width:640px)').matches)||window.innerWidth<=640; }
+  var fonte=local, eraEstreita=telaEstreita();
+  function mostrar(){ build(soDoCelular(fonte)); }
+  mostrar();
+  // Dado do servidor sempre ganha do cache do navegador; sem servidor, rele o cache na hora.
+  document.addEventListener('omega:dados',function(){ var s=(window.OMEGA_BANNERS_SRV||{}).livros||[]; fonte = s.length ? s : lerLocal(); mostrar(); });
+  omegaProbeBanners('livros',function(files){ if(files.length&&!fonte.length){ fonte=files; mostrar(); } });
+  // Ao mudar a largura da janela (girar o celular, redimensionar), refaz o filtro.
+  window.addEventListener('resize',function(){ var e=telaEstreita(); if(e!==eraEstreita){ eraEstreita=e; mostrar(); } });
 })();
 </script>
 
