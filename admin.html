@@ -1515,8 +1515,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
         }).join('') + '</tbody></table></div>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-item-add="' + ci + '" style="margin-top:8px">+ Serviço nesta categoria</button></div>';
     }).join('') || '<div class="empty">Nenhuma categoria. Clique em "Nova categoria".</div>';
-    $('cat-generos').innerHTML = '<div class="table-wrap"><table class="tbl"><thead><tr><th>Nome do gênero (aparece no site)</th><th></th></tr></thead><tbody>' + CAT.generos.map(function (g, gi) {
-      return '<tr><td><input class="search" style="width:100%" data-gi="' + gi + '" value="' + esc(g.label) + '"></td><td><button class="btn btn-bad btn-sm" type="button" data-gen-del="' + gi + '">Remover</button></td></tr>';
+    $('cat-generos').innerHTML = '<div class="notice">👁️ <span>A página de Livros mostra só as categorias que <strong>têm livro cadastrado</strong>. Use <strong>Ocultar</strong> para esconder uma categoria mesmo tendo livros nela.</span></div>' +
+      '<div class="table-wrap"><table class="tbl"><thead><tr><th>Nome do gênero (aparece no site)</th><th>No site</th><th></th></tr></thead><tbody>' + CAT.generos.map(function (g, gi) {
+      var esc_k = esc(g.key), escondido = S.oculto('genero:' + g.key);
+      return '<tr><td><input class="search" style="width:100%" data-gi="' + gi + '" value="' + esc(g.label) + '"></td>' +
+        '<td><span class="badge ' + (escondido ? 'b-warn' : 'b-ok') + '">' + (escondido ? 'Oculta' : 'Aparece') + '</span></td>' +
+        '<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" type="button" data-gen-vis="' + esc_k + '">' + (escondido ? 'Mostrar' : 'Ocultar') + '</button> <button class="btn btn-bad btn-sm" type="button" data-gen-del="' + gi + '">Remover</button></td></tr>';
     }).join('') + '</tbody></table></div>';
   }
   $('cat-servicos').addEventListener('input', function (e) {
@@ -1533,6 +1537,16 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     renderCatalogo();
   });
   $('cat-generos').addEventListener('input', function (e) { var t = e.target; if (t.dataset.gi != null && t.dataset.gi !== '') CAT.generos[+t.dataset.gi].label = t.value; });
+  // Ocultar / mostrar uma categoria de livros no site (vale na hora, sem precisar salvar o catálogo)
+  $('cat-generos').addEventListener('click', function (e) {
+    var v = e.target.closest('[data-gen-vis]'); if (!v) return;
+    var chave = 'genero:' + v.dataset.genVis, lista = S.ocultos().slice(), i = lista.indexOf(chave);
+    if (i >= 0) lista.splice(i, 1); else lista.push(chave);
+    if (guard(function () { S.salvarOcultos(lista); })) {
+      toast(i >= 0 ? 'Categoria volta a aparecer no site.' : 'Categoria oculta no site.');
+      renderCatalogo();
+    }
+  });
   $('cat-generos').addEventListener('click', function (e) {
     var b = e.target.closest('[data-gen-del]'); if (!b) return;
     if (!confirm('Remover este gênero? Os livros que usam ele ficam sem gênero no site.')) return;
