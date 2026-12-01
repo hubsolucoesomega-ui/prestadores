@@ -1315,7 +1315,8 @@ function renderMvItem(mv) {
   var lg = document.getElementById('lancamentos-grid');
   if(lg) lg.innerHTML = LIVROS_AUTORES.concat(LANCAMENTOS.filter(visivelDemo)).slice(0, 6).map(renderBookCard).join('');
   esconderVazios();
-  ajustarCategorias();
+  // ajustarCategorias() NÃO roda aqui: os livros ainda não carregaram e a faixa sumiria toda.
+  // Ela é chamada mais abaixo, junto com os botões de gênero, quando os dados já existem.
 })();
 // Se os dados do servidor chegarem depois, refaz a grade de categorias.
 document.addEventListener('omega:dados', function(){ try { ajustarCategorias(); } catch(e){} });
@@ -1875,6 +1876,8 @@ var Loja = (function () {
       chamada.setAttribute('aria-expanded', fechado ? 'true' : 'false');
     });
   }
+  // Aqui os livros já carregaram: é o momento certo de montar a grade de categorias.
+  try { ajustarCategorias(); } catch (e) {}
 })();
 </script>
 <script>
