@@ -1345,10 +1345,13 @@ function generoModo(k){
   } catch(e){}
   return '';
 }
+// Conta só livros DE VERDADE (cadastrados por autores) — os livros de exemplo do catálogo de
+// demonstração não contam aqui, senão uma categoria vazia continuaria aparecendo por causa deles.
+function livrosDeVerdade(){ return LIVROS_AUTORES || []; }
 function ajustarCategorias(){
   var grade = document.getElementById('cat-livros'); if(!grade) return;
   var temLivro = {};
-  todosOsLivros().forEach(function(l){ if(l && l.cat) temLivro[l.cat] = true; });
+  livrosDeVerdade().forEach(function(l){ if(l && l.cat) temLivro[l.cat] = true; });
   var comLivro = 0;
   [].forEach.call(grade.querySelectorAll('.cat-item'), function(item){
     var k = item.getAttribute('data-cat') || '';
@@ -1869,9 +1872,10 @@ var Loja = (function () {
 <script>
 (function () {
   var box = document.getElementById('descubra-generos'); if (!box || !window.OmegaStore) return;
-  // Mesma regra da grade de categorias: automático por padrão, com forçar mostrar/ocultar do Painel ADM.
+  // Mesma regra da grade de categorias: só livros de verdade contam, automático por padrão,
+  // com forçar mostrar/ocultar do Painel ADM por cima.
   var comLivro = {};
-  try { todosOsLivros().forEach(function (l) { if (l && l.cat) comLivro[l.cat] = true; }); } catch (e) {}
+  try { livrosDeVerdade().forEach(function (l) { if (l && l.cat) comLivro[l.cat] = true; }); } catch (e) {}
   var gers = OmegaStore.catalogo().generos.filter(function (g) {
     var modo = generoModo(g.key);
     return modo === 'mostrar' ? true : modo === 'ocultar' ? false : !!comLivro[g.key];
