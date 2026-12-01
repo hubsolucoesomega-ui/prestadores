@@ -780,7 +780,7 @@
     var comMob = lista.filter(function(b){ return b && b.srcMob; });
     return comMob.length ? comMob : lista;
   }
-  function getBanners(){var r;try{var s=localStorage.getItem('omega_banners_servicos');if(s){var a=JSON.parse(s);if(Array.isArray(a)&&a.length>0)r=a;}}catch(e){}return soDoCelular(r||[DEFAULT_BANNERS[0]]);}
+  function getBanners(){var r;try{var s=localStorage.getItem('omega_banners_servicos');if(s){var a=JSON.parse(s);if(Array.isArray(a)&&a.length>0)r=a;}}catch(e){}return soDoCelular(r||[]);}
   function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function buildSlide(b){
     var art=document.createElement('article');art.className='hc-slide';
@@ -824,7 +824,7 @@
       im.onload=function(){found.push({type:'image',src:url,title:'Banner '+n,fromFile:true});n++;tryN();};im.onerror=function(){i++;next();};im.src=url;})();}
     tryN();};
   // Banco central: banners cadastrados no Painel ADM valem para todos os aparelhos
-  document.addEventListener('omega:dados',function(e){ if(!e.detail||!e.detail.api)return; var s=(window.OMEGA_BANNERS_SRV||{}).servicos||[]; render(soDoCelular(s.length?s:[DEFAULT_BANNERS[0]])); });
+  document.addEventListener('omega:dados',function(e){ if(!e.detail||!e.detail.api)return; var s=(window.OMEGA_BANNERS_SRV||{}).servicos||[]; render(soDoCelular(s)); });
   omegaProbeBanners('servicos',function(list){ var s=(window.OMEGA_BANNERS_SRV||{}).servicos||[]; if(list.length&&!s.length) render(soDoCelular(list)); });
 })();
 </script>

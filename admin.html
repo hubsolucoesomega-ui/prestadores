@@ -371,6 +371,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
           </div>
           <div class="field"><label>Endere&ccedil;o (quando for o caso)</label><input id="ct-end" maxlength="200"></div>
           <div class="field"><label>Descri&ccedil;&atilde;o / apresenta&ccedil;&atilde;o</label><textarea id="ct-desc" rows="3" maxlength="4000"></textarea></div>
+          <div class="field"><label>Foto do perfil (autor ou prestador)</label><input id="ct-foto" type="file" accept="image/*"><div id="ct-foto-prev" style="margin-top:8px"></div><button class="btn btn-ghost btn-sm" type="button" id="ct-foto-rem" style="margin-top:6px">Remover foto</button></div>
           <div class="field" id="ct-senha-box"><label>Senha de acesso (deixe vazio e o sistema cria uma)</label><input id="ct-senha" maxlength="60" placeholder="M&iacute;nimo 6 caracteres"></div>
           <button class="btn btn-navy" type="button" id="ct-salvar">Salvar cadastro</button>
           <div id="ct-aviso" style="margin-top:12px"></div>
@@ -1184,6 +1185,34 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
 
   // ---------- cadastrar / editar prestador ou autor ----------
   var CT_ED = null;   // id da conta em edicao, ou null para cadastro novo
+  var CT_FOTO = undefined; // undefined = nao mexeu; null = remover; string = nova foto (data URL)
+
+  function ctMostrarFoto(src) {
+    var p = $('ct-foto-prev'); if (!p) return;
+    p.innerHTML = src ? '<img src="' + src + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:50%;border:2px solid var(--line,#e5e7eb)">' : '<span style="color:var(--muted,#6b7280);font-size:13px">Sem foto</span>';
+  }
+  function ctRedimensionarFoto(file, cb) {
+    var r = new FileReader();
+    r.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var lado = 400, w = img.width, h = img.height, s = Math.min(1, lado / Math.max(w, h));
+        var c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        cb(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = function () { toast('Não consegui ler essa imagem.', true); };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  }
+  if ($('ct-foto')) $('ct-foto').onchange = function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    ctRedimensionarFoto(f, function (src) { CT_FOTO = src; ctMostrarFoto(src); });
+  };
+  if ($('ct-foto-rem')) $('ct-foto-rem').onclick = function () {
+    CT_FOTO = null; if ($('ct-foto')) $('ct-foto').value = ''; ctMostrarFoto(null);
+  };
 
   function ctCampos() {
     return { nome: 'ct-nome', email: 'ct-email', whats: 'ct-whats', tipo: 'ct-tipo', doc: 'ct-doc', mei: 'ct-mei',
@@ -1195,6 +1224,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     for (var k in c) if ($(c[k])) $(c[k]).value = '';
     if ($('ct-tipo')) $('ct-tipo').value = 'prestador';
     if ($('ct-status')) $('ct-status').value = 'ativo';
+    CT_FOTO = undefined; if ($('ct-foto')) $('ct-foto').value = ''; ctMostrarFoto(null);
     $('ct-aviso').innerHTML = '';
   }
   function ctAbrir(id) {
@@ -1215,6 +1245,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       $('ct-negocio').value = c.business_name || ''; $('ct-regiao').value = c.service_area || '';
       $('ct-espec').value = (c.especialidades || []).join(', ');
       $('ct-end').value = c.endereco || ''; $('ct-desc').value = u.desc || '';
+      ctMostrarFoto((u.perfil && u.perfil.foto) || null);
     }
     $('ct-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -1242,6 +1273,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           x.status = $('ct-status').value; x.desc = $('ct-desc').value.trim();
           x.cadastro = Object.assign({}, x.cadastro || {}, cad);
           if (x.tipo !== 'prestador' && x.status === 'ativo') x.autorAprovado = true;
+          if (CT_FOTO !== undefined) x.perfil = Object.assign({}, x.perfil || {}, { foto: CT_FOTO });
         });
         if (!u) { toast('Cadastro não encontrado.', true); return; }
         toast('Cadastro atualizado.');
@@ -1251,6 +1283,9 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           nome: nome, email: email, whats: $('ct-whats').value.trim(), tipo: $('ct-tipo').value,
           status: $('ct-status').value, desc: $('ct-desc').value.trim(), cadastro: cad
         }, $('ct-senha').value.trim());
+        if (CT_FOTO && r2 && r2.conta && r2.conta.id) {
+          S.updateAccount(r2.conta.id, function (x) { x.perfil = Object.assign({}, x.perfil || {}, { foto: CT_FOTO }); });
+        }
         $('ct-aviso').innerHTML = '<div class="notice ok">Cadastro criado. Entregue estes dados de acesso a ' + esc(nome) + ':<br>' +
           'E-mail: <strong>' + esc(email) + '</strong><br>Senha: <strong>' + esc((r2 && r2.senha) || '(a que você digitou)') + '</strong><br>' +
           'Agora você já pode importar os livros dele na aba <strong>Importar livros</strong>.</div>';
