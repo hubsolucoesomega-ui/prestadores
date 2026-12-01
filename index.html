@@ -600,6 +600,8 @@
   @media (min-width:640px) { section.cta .wrap { flex-direction:row; justify-content:space-between; text-align:left; } }
   section.cta h2 { font-family:'Playfair Display',serif; font-size:clamp(22px,4vw,36px); color:var(--primary); }
   section.cta p { color:var(--primary); opacity:.8; margin:8px 0 0; }
+  @media(max-width:640px){.hc-desk{display:none!important}}
+  @media(min-width:641px){.hc-mob{display:none!important}}
 </style>
 <style>
 .busca-prof{margin:0 0 26px}
@@ -775,10 +777,8 @@
   // Se nenhum tiver, mostra os largos mesmo, para nao ficar sem banner.
   function soDoCelular(lista){
     if(!Array.isArray(lista)) return lista;
-    var estreito = (window.matchMedia && window.matchMedia('(max-width:640px)').matches) || window.innerWidth <= 640;
-    if(!estreito) return lista;
-    var comMob = lista.filter(function(b){ return b && b.srcMob; });
-    return comMob.length ? comMob : lista;
+    var estreito=(window.matchMedia&&window.matchMedia('(max-width:640px)').matches)||window.innerWidth<=640;
+    return lista.filter(function(b){ if(!b) return false; return estreito ? b.modo!=='computador' : b.modo!=='celular'; });
   }
   function getBanners(){var r;try{var s=localStorage.getItem('omega_banners_servicos');if(s){var a=JSON.parse(s);if(Array.isArray(a)&&a.length>0)r=a;}}catch(e){}return soDoCelular(r||[]);}
   function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -788,7 +788,12 @@
     if(b.bgColor){ art.style.background=b.bgColor; }
     if(b.type==='pdf'){art.style.background='linear-gradient(160deg,var(--primary) 0%,#0a3356 100%)';}
     else if(b.type==='video'){var v=document.createElement('video');v.className='hc-img';v.autoplay=true;v.muted=true;v.loop=true;v.playsInline=true;v.setAttribute('aria-hidden','true');v.src=b.src;art.appendChild(v);}
-    else if(!b.bgColor){var img=document.createElement('img');img.className='hc-img';img.src=b.src;img.alt=b.title||'';if(b.srcMob){var pic=document.createElement('picture');var so=document.createElement('source');so.media='(max-width:640px)';so.srcset=b.srcMob;pic.appendChild(so);pic.appendChild(img);pic.className='hc-pic';art.appendChild(pic);}else{art.appendChild(img);}}
+    else if(!b.bgColor){
+      var mostraPc=b.modo!=='celular', mostraCel=b.modo!=='computador';
+      if(mostraPc){var imgD=document.createElement('img');imgD.className='hc-img'+((b.srcMob&&mostraCel)?' hc-desk':'');imgD.src=b.src;imgD.alt=b.title||'';art.appendChild(imgD);}
+      if(mostraCel&&b.srcMob){var imgM=document.createElement('img');imgM.className='hc-img hc-mob';imgM.src=b.srcMob;imgM.alt=b.title||'';art.appendChild(imgM);}
+      else if(mostraCel&&!mostraPc){var imgC=document.createElement('img');imgC.className='hc-img';imgC.src=b.src;imgC.alt=b.title||'';art.appendChild(imgC);}
+    }
     var temTexto=!!(b.eyebrow||b.headline||b.sub||(b.ctaText&&b.ctaLink)||b.logoImg||b.type==='pdf');
     if(!temTexto){art.classList.add('no-text');if(b.ctaLink){art.style.cursor='pointer';art.addEventListener('click',function(){location.href=b.ctaLink;});}}
     var ov=document.createElement('div');ov.className='hc-overlay';if(b.bgColor||!temTexto)ov.style.display='none';art.appendChild(ov);

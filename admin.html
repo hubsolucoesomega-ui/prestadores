@@ -1696,7 +1696,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if (!bnFile && !bnFileMob) { toast('Envie uma imagem, vídeo ou PDF primeiro.', true); return; }
     if (!bnFile && bnFileMob) { bnFile = bnFileMob; }  // só a arte de celular: serve para os dois
     var a = bnList();
-    a.push({ type: bnFile.type, src: bnFile.src, srcMob: (bnFileMob ? bnFileMob.src : ''), name: bnFile.name, title: $('bn-title').value.trim(), eyebrow: $('bn-eyebrow').value.trim(), headline: $('bn-headline').value.trim(), sub: $('bn-sub').value.trim(), ctaText: $('bn-cta').value.trim(), ctaLink: $('bn-link').value.trim() });
+    a.push({ modo: 'ambos', type: bnFile.type, src: bnFile.src, srcMob: (bnFileMob ? bnFileMob.src : ''), name: bnFile.name, title: $('bn-title').value.trim(), eyebrow: $('bn-eyebrow').value.trim(), headline: $('bn-headline').value.trim(), sub: $('bn-sub').value.trim(), ctaText: $('bn-cta').value.trim(), ctaLink: $('bn-link').value.trim() });
     if (!bnSave(a)) return;
     ['bn-title', 'bn-eyebrow', 'bn-headline', 'bn-sub', 'bn-cta', 'bn-link'].forEach(function (id) { $(id).value = ''; });
     bnFile = null; bnFileMob = null; $('bn-prev').classList.add('hidden'); if ($('bn-prev-mob')) $('bn-prev-mob').classList.add('hidden'); toast('Banner adicionado à página de ' + (aba === 'servicos' ? 'Serviços' : 'Livros') + '!'); renderBanners(); renderGeral();
@@ -1714,9 +1714,14 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       return '<div class="bn-card"><div class="th">' + th + '</div><div class="bd" style="flex:1;min-width:0"><strong>' + esc(b.headline || b.title || 'Banner ' + (i + 1)) + '</strong><div style="color:var(--muted);font-size:12.5px">' +
         ({ image: 'Imagem', video: 'Vídeo', pdf: 'PDF' }[b.type] || '') + (b.ctaText ? ' · Botão: ' + esc(b.ctaText) : '') +
         (b.srcMob ? ' · <span class="badge b-ok">tem arte de celular</span>' : ' · <span style="color:var(--bad)">sem arte de celular</span>') + '</div></div>' +
-        '<div class="ac" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="btn btn-gold btn-sm" type="button" data-bn="mob" data-i="' + i + '" title="Enviar a arte que aparece no celular">📱 Arte de celular</button><button class="btn btn-ghost btn-sm" type="button" data-bn="up" data-i="' + i + '" title="Subir">↑</button><button class="btn btn-ghost btn-sm" type="button" data-bn="down" data-i="' + i + '" title="Descer">↓</button><button class="btn btn-navy btn-sm" type="button" data-bn="dl" data-i="' + i + '"' + (b.type === 'image' ? '' : ' disabled title="Só imagens podem ser publicadas como arquivo"') + '>Baixar para publicar</button><button class="btn btn-bad btn-sm" type="button" data-bn="del" data-i="' + i + '">Excluir</button></div></div>';
+        '<div class="ac" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><select data-bn="modo" data-i="' + i + '" title="Onde este banner aparece" style="font-size:12.5px;padding:5px;border-radius:8px"><option value="ambos"' + ((b.modo||'ambos')==='ambos'?' selected':'') + '>Computador e celular</option><option value="computador"' + (b.modo==='computador'?' selected':'') + '>S&oacute; computador</option><option value="celular"' + (b.modo==='celular'?' selected':'') + '>S&oacute; celular</option></select><button class="btn btn-gold btn-sm" type="button" data-bn="mob" data-i="' + i + '" title="Enviar a arte que aparece no celular">📱 Arte de celular</button><button class="btn btn-ghost btn-sm" type="button" data-bn="up" data-i="' + i + '" title="Subir">↑</button><button class="btn btn-ghost btn-sm" type="button" data-bn="down" data-i="' + i + '" title="Descer">↓</button><button class="btn btn-navy btn-sm" type="button" data-bn="dl" data-i="' + i + '"' + (b.type === 'image' ? '' : ' disabled title="Só imagens podem ser publicadas como arquivo"') + '>Baixar para publicar</button><button class="btn btn-bad btn-sm" type="button" data-bn="del" data-i="' + i + '">Excluir</button></div></div>';
     }).join('');
   }
+  $('bn-lista').addEventListener('change', function (e) {
+    var s = e.target.closest('[data-bn="modo"]'); if (!s) return;
+    var a = bnList(), i = +s.dataset.i; if (!a[i]) return;
+    a[i].modo = s.value; if (bnSave(a)) { toast('Onde o banner aparece foi atualizado.'); renderBanners(); }
+  });
   $('bn-lista').addEventListener('click', function (e) {
     var b = e.target.closest('[data-bn]'); if (!b) return; var a = bnList(), i = +b.dataset.i, t;
     if (b.dataset.bn === 'dl') {
