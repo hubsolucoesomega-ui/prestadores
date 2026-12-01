@@ -35,6 +35,12 @@ export default {
       // Cada subdomínio abre a sua própria página inicial:
       // livros.<dominio> cai na livraria; o resto cai em Serviços.
       const host = (url.hostname || '').toLowerCase();
+      if (host.startsWith('servicos.') && url.pathname.startsWith('/livros')) {
+        return Response.redirect('https://livros.solucoesomega.com.br/', 302);
+      }
+      if (host.startsWith('livros.') && (url.pathname === '/index.html' || url.pathname === '/index')) {
+        return Response.redirect('https://servicos.solucoesomega.com.br/', 302);
+      }
       if ((url.pathname === '/' || url.pathname === '') && host.startsWith('livros.')) {
         return env.ASSETS.fetch(new Request(new URL('/livros', url), req));
       }
@@ -540,6 +546,7 @@ function limparBanners(lista) {
     .slice(0, 20)
     .map((x) => ({
       type: ['image', 'video', 'pdf'].includes(x.type) ? x.type : 'image',
+      modo: ['ambos', 'computador', 'celular'].includes(x.modo) ? x.modo : 'ambos',
       src: x.src,
       srcMob: typeof x.srcMob === 'string' ? x.srcMob : '',
       name: txt(x.name, 160),
