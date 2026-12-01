@@ -508,7 +508,8 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
 </section>
 
 <!-- CATEGORIES -->
-<div class="section section-alt" id="sec-categorias">
+<!-- Nasce escondida de propósito: só aparece depois que sabemos quais categorias têm livro. -->
+<div class="section section-alt" id="sec-categorias" hidden>
   <div class="wrap">
     <div class="section-header">
       <div>
@@ -535,7 +536,8 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
 </div>
 
 <!-- DESCUBRA SEU GÊNERO -->
-<div class="section" style="background:#fff">
+<!-- Também nasce escondida: aparece só se houver gênero com livro. -->
+<div class="section" id="sec-descubra" style="background:#fff" hidden>
   <div class="wrap">
     <div class="section-header">
       <div>
@@ -1322,8 +1324,15 @@ function renderMvItem(mv) {
 // Se os dados do servidor chegarem depois, refaz a grade de categorias.
 document.addEventListener('omega:dados', function(){ try { ajustarCategorias(); } catch(e){} });
 
-// Mostra na grade só as categorias que têm livro cadastrado e que o Painel ADM não ocultou.
-function generoOculto(k){ try { return OmegaStore.oculto('genero:' + k); } catch(e){ return false; } }
+// Mostra na grade as categorias que têm livro, salvo decisão do Painel ADM:
+// 'mostrar' força aparecer mesmo vazia; 'ocultar' força esconder mesmo com livro; sem nada, é automático.
+function generoModo(k){
+  try {
+    if (OmegaStore.oculto('genero-mostrar:' + k)) return 'mostrar';
+    if (OmegaStore.oculto('genero:' + k)) return 'ocultar';
+  } catch(e){}
+  return '';
+}
 function ajustarCategorias(){
   var grade = document.getElementById('cat-livros'); if(!grade) return;
   var temLivro = {};
@@ -1332,7 +1341,8 @@ function ajustarCategorias(){
   [].forEach.call(grade.querySelectorAll('.cat-item'), function(item){
     var k = item.getAttribute('data-cat') || '';
     if(!k) return;                                   // "Todos os Livros" é tratado no fim
-    var mostrar = !!temLivro[k] && !generoOculto(k);
+    var modo = generoModo(k);
+    var mostrar = modo === 'mostrar' ? true : modo === 'ocultar' ? false : !!temLivro[k];
     item.hidden = !mostrar;
     if(mostrar) comLivro++;
   });
@@ -1847,17 +1857,19 @@ var Loja = (function () {
 <script>
 (function () {
   var box = document.getElementById('descubra-generos'); if (!box || !window.OmegaStore) return;
-  // Só os gêneros que têm livro cadastrado e que o Painel ADM não ocultou.
+  // Mesma regra da grade de categorias: automático por padrão, com forçar mostrar/ocultar do Painel ADM.
   var comLivro = {};
   try { todosOsLivros().forEach(function (l) { if (l && l.cat) comLivro[l.cat] = true; }); } catch (e) {}
   var gers = OmegaStore.catalogo().generos.filter(function (g) {
-    try { return !!comLivro[g.key] && !OmegaStore.oculto('genero:' + g.key); } catch (e) { return !!comLivro[g.key]; }
+    var modo = generoModo(g.key);
+    return modo === 'mostrar' ? true : modo === 'ocultar' ? false : !!comLivro[g.key];
   });
   box.innerHTML = gers.map(function (g) {
     return '<button type="button" data-cat="' + g.key + '" data-nome="' + String(g.label).replace(/"/g, '&quot;') + '">' + String(g.label).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</button>';
   }).join('');
-  // Nenhum gênero com livro: some a faixa "Descubra seu gênero" inteira.
-  if (!gers.length) { var faixa = box.closest('.section'); if (faixa) faixa.hidden = true; }
+  // A faixa "Descubra seu gênero" nasce escondida: só revela se houver gênero com livro.
+  var faixa = document.getElementById('sec-descubra') || box.closest('.section');
+  if (faixa) faixa.hidden = !gers.length;
   box.addEventListener('click', function (e) { var b = e.target.closest('button[data-cat]'); if (b) descubraGenero(b.getAttribute('data-cat'), b.getAttribute('data-nome')); });
 
   // Mesmo seletor de gêneros, agora dentro do filtro que fica abaixo da busca

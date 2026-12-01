@@ -1515,13 +1515,28 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
         }).join('') + '</tbody></table></div>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-item-add="' + ci + '" style="margin-top:8px">+ Serviço nesta categoria</button></div>';
     }).join('') || '<div class="empty">Nenhuma categoria. Clique em "Nova categoria".</div>';
-    $('cat-generos').innerHTML = '<div class="notice">👁️ <span>A página de Livros mostra só as categorias que <strong>têm livro cadastrado</strong>. Use <strong>Ocultar</strong> para esconder uma categoria mesmo tendo livros nela.</span></div>' +
-      '<div class="table-wrap"><table class="tbl"><thead><tr><th>Nome do gênero (aparece no site)</th><th>No site</th><th></th></tr></thead><tbody>' + CAT.generos.map(function (g, gi) {
-      var esc_k = esc(g.key), escondido = S.oculto('genero:' + g.key);
+    var qtdGenero = {};
+    S.publishedBooks().forEach(function (x) { var k = x.livro && x.livro.genero; if (k) qtdGenero[k] = (qtdGenero[k] || 0) + 1; });
+    $('cat-generos').innerHTML = '<div class="notice">👁️ <span>Por padrão (<strong>Automático</strong>), a página de Livros só mostra a categoria quando ela <strong>tem livro cadastrado</strong>. Use <strong>Sempre mostrar</strong> para exibi-la mesmo vazia, ou <strong>Sempre ocultar</strong> para escondê-la mesmo com livros.</span></div>' +
+      '<div class="table-wrap"><table class="tbl"><thead><tr><th>Nome do gênero (aparece no site)</th><th>Livros</th><th>No site</th><th></th></tr></thead><tbody>' + CAT.generos.map(function (g, gi) {
+      var esc_k = esc(g.key), n = qtdGenero[g.key] || 0, modo = genVisModo(g.key);
+      var statusTxt = modo === 'mostrar' ? 'Aparece (forçado)' : modo === 'ocultar' ? 'Oculta (forçado)' : (n > 0 ? 'Aparece' : 'Oculta (sem livro)');
+      var statusCor = (modo === 'mostrar' || (modo === '' && n > 0)) ? 'b-ok' : 'b-warn';
       return '<tr><td><input class="search" style="width:100%" data-gi="' + gi + '" value="' + esc(g.label) + '"></td>' +
-        '<td><span class="badge ' + (escondido ? 'b-warn' : 'b-ok') + '">' + (escondido ? 'Oculta' : 'Aparece') + '</span></td>' +
-        '<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" type="button" data-gen-vis="' + esc_k + '">' + (escondido ? 'Mostrar' : 'Ocultar') + '</button> <button class="btn btn-bad btn-sm" type="button" data-gen-del="' + gi + '">Remover</button></td></tr>';
+        '<td>' + n + '</td>' +
+        '<td><span class="badge ' + statusCor + '">' + statusTxt + '</span></td>' +
+        '<td style="white-space:nowrap"><select data-gen-vis="' + esc_k + '" style="font-size:12.5px;padding:5px;border-radius:8px">' +
+          '<option value=""' + (modo === '' ? ' selected' : '') + '>Automático</option>' +
+          '<option value="mostrar"' + (modo === 'mostrar' ? ' selected' : '') + '>Sempre mostrar</option>' +
+          '<option value="ocultar"' + (modo === 'ocultar' ? ' selected' : '') + '>Sempre ocultar</option>' +
+        '</select> <button class="btn btn-bad btn-sm" type="button" data-gen-del="' + gi + '">Remover</button></td></tr>';
     }).join('') + '</tbody></table></div>';
+  }
+  // '' = automático (só aparece com livro) · 'mostrar' = força aparecer mesmo vazia · 'ocultar' = força esconder
+  function genVisModo(chave) {
+    if (S.oculto('genero-mostrar:' + chave)) return 'mostrar';
+    if (S.oculto('genero:' + chave)) return 'ocultar';
+    return '';
   }
   $('cat-servicos').addEventListener('input', function (e) {
     var t = e.target; if (!t.dataset.catF) return;
@@ -1537,13 +1552,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     renderCatalogo();
   });
   $('cat-generos').addEventListener('input', function (e) { var t = e.target; if (t.dataset.gi != null && t.dataset.gi !== '') CAT.generos[+t.dataset.gi].label = t.value; });
-  // Ocultar / mostrar uma categoria de livros no site (vale na hora, sem precisar salvar o catálogo)
-  $('cat-generos').addEventListener('click', function (e) {
-    var v = e.target.closest('[data-gen-vis]'); if (!v) return;
-    var chave = 'genero:' + v.dataset.genVis, lista = S.ocultos().slice(), i = lista.indexOf(chave);
-    if (i >= 0) lista.splice(i, 1); else lista.push(chave);
+  // Automático / Sempre mostrar / Sempre ocultar uma categoria de livros (vale na hora, sem precisar salvar o catálogo)
+  $('cat-generos').addEventListener('change', function (e) {
+    var sel = e.target.closest('[data-gen-vis]'); if (!sel) return;
+    var k = sel.dataset.genVis, chaveOcultar = 'genero:' + k, chaveMostrar = 'genero-mostrar:' + k;
+    var lista = S.ocultos().slice();
+    function tirar(c) { var i = lista.indexOf(c); if (i >= 0) lista.splice(i, 1); }
+    tirar(chaveOcultar); tirar(chaveMostrar);
+    if (sel.value === 'mostrar') lista.push(chaveMostrar);
+    else if (sel.value === 'ocultar') lista.push(chaveOcultar);
     if (guard(function () { S.salvarOcultos(lista); })) {
-      toast(i >= 0 ? 'Categoria volta a aparecer no site.' : 'Categoria oculta no site.');
+      toast(sel.value === 'mostrar' ? 'Categoria sempre vai aparecer no site.' : sel.value === 'ocultar' ? 'Categoria sempre vai ficar oculta.' : 'Categoria voltou ao automático.');
       renderCatalogo();
     }
   });
