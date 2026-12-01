@@ -1723,6 +1723,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     a[i].modo = s.value; if (bnSave(a)) { toast('Onde o banner aparece foi atualizado.'); renderBanners(); }
   });
   $('bn-lista').addEventListener('click', function (e) {
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'OPTION') return;
     var b = e.target.closest('[data-bn]'); if (!b) return; var a = bnList(), i = +b.dataset.i, t;
     if (b.dataset.bn === 'dl') {
       var bn = a[i]; if (!bn || bn.type !== 'image') return;
