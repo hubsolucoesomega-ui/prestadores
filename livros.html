@@ -1529,6 +1529,8 @@ html,body{overflow-x:clip}
 .lj-pay label{border:2px solid var(--border);border-radius:14px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font-weight:700;color:var(--text)}
 .lj-pay label small{font-weight:500;color:var(--muted);font-size:12px}
 .lj-pay input{display:none}
+.lj-pay label.off{opacity:.55;cursor:not-allowed;background:#f6f7f9}
+.lj-frete{grid-template-columns:repeat(2,1fr)}
 .lj-pay label:has(input:checked){border-color:var(--gold);background:#fff9e6}
 .lj-note{background:#e8f0fb;border:1px solid #c9daf3;color:var(--primary);border-radius:12px;padding:12px 14px;font-size:13px;margin-top:14px}
 .lj-actions{display:flex;justify-content:space-between;gap:10px;padding:16px 22px;border-top:1px solid var(--border);flex-wrap:wrap}
@@ -1566,6 +1568,11 @@ html,body{overflow-x:clip}
     </div>
     <div class="lj-pane" data-p="2">
       <div id="lj-sem-entrega" class="lj-note" style="margin-top:0">Seu pedido tem apenas e-books. Eles são enviados para o seu e-mail, sem frete.</div>
+      <div id="lj-frete-box" class="lj-field" style="margin-bottom:14px" hidden>
+        <label>Como você quer receber?</label>
+        <div class="lj-pay lj-frete" id="lj-frete-ops"></div>
+        <div class="lj-note" id="lj-retirada-nota" style="margin-top:10px" hidden></div>
+      </div>
       <div id="lj-entrega" class="lj-grid">
         <div class="lj-field"><label for="lj-cep">CEP *</label><input id="lj-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"><div class="e" data-e="cep"></div></div>
         <div class="lj-field"><label for="lj-uf">Estado *</label><select id="lj-uf"><option value="">Selecione</option></select><div class="e" data-e="uf"></div></div>
@@ -1574,7 +1581,7 @@ html,body{overflow-x:clip}
         <div class="lj-field"><label for="lj-comp">Complemento</label><input id="lj-comp"></div>
         <div class="lj-field"><label for="lj-bairro">Bairro *</label><input id="lj-bairro"><div class="e" data-e="bairro"></div></div>
         <div class="lj-field"><label for="lj-cidade">Cidade *</label><input id="lj-cidade" autocomplete="address-level2"><div class="e" data-e="cidade"></div></div>
-        <div class="lj-full lj-note" style="margin-top:0">O frete é calculado pelo vendedor conforme o seu CEP e informado junto com as instruções de pagamento.</div>
+        <div class="lj-full lj-note" id="lj-nota-frete" style="margin-top:0">O frete é calculado pelo vendedor conforme o seu CEP e informado junto com as instruções de pagamento.</div>
       </div>
     </div>
     <div class="lj-pane" data-p="3">
@@ -1585,7 +1592,7 @@ html,body{overflow-x:clip}
         <label><input type="radio" name="lj-pg" value="Boleto">Boleto<small>Vence em 3 dias</small></label>
       </div>
       <div class="lj-field" style="margin-top:14px"><label for="lj-obs">Observações (opcional)</label><textarea id="lj-obs" placeholder="Ex.: dedicatória, presente, melhor horário de entrega"></textarea></div>
-      <div class="lj-note"><strong>Nenhum valor é cobrado agora.</strong> Ao confirmar, seu pedido é registrado e você recebe pelo WhatsApp o valor do frete e as instruções de pagamento da forma escolhida.</div>
+      <div class="lj-note" id="lj-nota-pg"><strong>Nenhum valor é cobrado agora.</strong> Ao confirmar, seu pedido é registrado e você recebe pelo WhatsApp o valor do frete e as instruções de pagamento da forma escolhida.</div>
       <div class="lj-sum" id="lj-resumo"></div>
     </div>
     <div class="lj-pane" data-p="4"><div class="lj-ok" id="lj-ok"></div></div>
@@ -1615,10 +1622,57 @@ var Loja = (function () {
   function total(c) { return c.reduce(function (a, i) { return a + i.preco * i.qty; }, 0); }
   function precisaEntrega(c) { return c.some(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }); }
 
+  // ---------- frete ----------
+  // As opções vêm do Painel ADM (Pedidos > Opções de frete) e ficam na lista "ocultos" como "cfg:frete-...=valor".
+  var FRETE_SEL = null;   // modo que o leitor escolheu
+  var COTACAO = null;     // { cep, carregando, falhou, opcoes } — frete dos Correios calculado no servidor
+  function nf(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
+  function cfgFrete(nome) {
+    var lista = []; try { lista = OmegaStore.ocultos() || []; } catch (e) {}
+    var pre = 'cfg:frete-' + nome + '=';
+    for (var i = 0; i < lista.length; i++) { if (String(lista[i]).indexOf(pre) === 0) return String(lista[i]).slice(pre.length); }
+    return null;
+  }
+  function totalFisico(c) { return c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }).reduce(function (a, i) { return a + i.preco * i.qty; }, 0); }
+  function freteOpcoes(c) {
+    if (!precisaEntrega(c)) return [];
+    var ops = [], g = cfgFrete('gratis'), f = cfgFrete('fixo'), r = cfgFrete('retirada'), cb = cfgFrete('combinar');
+    var fis = totalFisico(c);
+    if (g !== null) {
+      var min = nf(g);
+      if (min <= 0 || fis >= min) ops.push({ modo: 'gratis', nome: 'Frete grátis', desc: min > 0 ? 'Compras a partir de ' + brl(min) : 'Sem custo de envio', valor: 0, ok: true });
+      else ops.push({ modo: 'gratis', nome: 'Frete grátis', desc: 'A partir de ' + brl(min) + ' (faltam ' + brl(min - fis) + ')', valor: 0, ok: false });
+    }
+    if (f !== null && nf(f) > 0) ops.push({ modo: 'fixo', nome: 'Frete fixo', desc: brl(nf(f)) + ' para todo o Brasil', valor: nf(f), ok: true });
+    if (r !== null) ops.push({ modo: 'retirada', nome: 'Retirar no local', desc: r ? r : 'Sem custo. Combinamos o local pelo WhatsApp.', valor: 0, ok: true, local: r || '' });
+    var co = cfgFrete('correios'), pendente = false;
+    if (co !== null) {
+      var cepAtual = ($('lj-cep') && $('lj-cep').value || '').replace(/\D/g, '');
+      if (COTACAO && COTACAO.cep === cepAtual && COTACAO.opcoes) {
+        COTACAO.opcoes.forEach(function (x) {
+          if (x.ok) ops.push({ modo: 'correios-' + x.codigo, correios: true, codigo: x.codigo, nome: 'Correios ' + x.nome, prazo: x.prazo, desc: x.prazo ? 'Chega em até ' + x.prazo + (x.prazo === 1 ? ' dia' : ' dias') + ' após a postagem' : 'Prazo informado na postagem', valor: x.valor, ok: true });
+        });
+      } else if (COTACAO && COTACAO.cep === cepAtual && COTACAO.carregando) {
+        pendente = true; ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: 'Calculando o frete para o seu CEP...', valor: null, ok: false });
+      } else if (!(COTACAO && COTACAO.cep === cepAtual && COTACAO.falhou)) {
+        pendente = true; ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: 'Digite o CEP abaixo para ver o valor e o prazo', valor: null, ok: false });
+      }
+    }
+    var temOutra = pendente || ops.some(function (o) { return o.ok; });
+    if (cb !== null || !temOutra) ops.push({ modo: 'combinar', nome: 'Frete pelo CEP', desc: 'Calculado pelo vendedor e informado pelo WhatsApp', valor: null, ok: true });
+    return ops;
+  }
+  function freteEscolhido(c) {
+    var ops = freteOpcoes(c).filter(function (o) { return o.ok; });
+    if (!ops.length) return null;
+    return ops.find(function (o) { return o.modo === FRETE_SEL; }) || ops[0];
+  }
+  function valorFrete(c) { var o = freteEscolhido(c); return o && typeof o.valor === 'number' ? o.valor : 0; }
+
   // ---------- vale presente ----------
   var VALE = null;   // { codigo, saldo } conferido no servidor
   function descontoVale(c) { return VALE ? Math.min(Number(VALE.saldo || 0), total(c)) : 0; }
-  function aPagar(c) { return Math.max(0, total(c) - descontoVale(c)); }
+  function aPagar(c, semFrete) { return Math.max(0, total(c) + (semFrete ? 0 : valorFrete(c)) - descontoVale(c)); }
   function aplicarVale(cod) {
     cod = String(cod || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').trim();
     if (!cod) { toast('Digite o codigo do vale presente.'); return; }
@@ -1740,9 +1794,9 @@ var Loja = (function () {
       return '<div class="lj-item"><div class="lj-cap">' + (i.foto ? '<img src="' + i.foto + '" alt="">' : '📖') + '</div><div class="lj-info"><strong>' + esc(i.titulo) + '</strong><small>' + esc(i.autor) + ' · ' + (i.formato === 'ebook' ? 'E-book' : 'Livro físico') + '</small><div><span class="lj-qty"><button type="button" data-q="-1" data-id="' + esc(i.id) + '" aria-label="Diminuir">−</button><span>' + i.qty + '</span><button type="button" data-q="1" data-id="' + esc(i.id) + '" aria-label="Aumentar">+</button></span><button class="lj-rm" type="button" data-rm="' + esc(i.id) + '">Remover</button></div></div><div class="lj-price">' + brl(i.preco * i.qty) + '</div></div>';
     }).join('');
     var temVale = c.some(function (i) { return i.tipo === 'vale'; });
-    $('lj-rodape').innerHTML = '<div class="lj-row"><span>Subtotal</span><span>' + brl(total(c)) + '</span></div>' + (precisaEntrega(c) ? '<div class="lj-row"><span>Frete</span><span>calculado pelo vendedor</span></div>' : '') +
+    $('lj-rodape').innerHTML = '<div class="lj-row"><span>Subtotal</span><span>' + brl(total(c)) + '</span></div>' + (precisaEntrega(c) ? '<div class="lj-row"><span>Frete</span><span>' + (freteOpcoes(c).length > 1 ? 'escolha na finalização' : 'calculado pelo vendedor') + '</span></div>' : '') +
       (VALE ? '<div class="lj-row"><span>Vale ' + esc(VALE.codigo) + ' <button type="button" data-lj="tirar-vale" style="background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px">remover</button></span><span>− ' + brl(descontoVale(c)) + '</span></div>' : '') +
-      '<div class="lj-row total"><span>Total</span><span>' + brl(aPagar(c)) + '</span></div>' +
+      '<div class="lj-row total"><span>Total</span><span>' + brl(aPagar(c, true)) + '</span></div>' +
       (VALE ? '' : '<div style="display:flex;gap:6px;margin:6px 0 10px"><input id="lj-vale" placeholder="Tenho um vale presente" maxlength="16" style="flex:1;min-width:0;padding:10px;border:1.5px solid #dfe3ea;border-radius:9px;font-size:14px;text-transform:uppercase"><button class="lj-btn lj-ghost" type="button" data-lj="usar-vale" style="width:auto;padding:10px 14px">Usar</button></div>') +
       '<button class="lj-btn lj-gold" type="button" data-lj="checkout">Finalizar compra →</button>' +
       (temVale ? '' : '<button class="lj-btn lj-ghost" type="button" data-lj="comprar-vale" style="margin-top:8px">🎁 Comprar vale presente</button>');
@@ -1761,9 +1815,10 @@ var Loja = (function () {
   var passo = 1, ultimo = null;
   function abrirCheckout() {
     if (!cart().length) return;
-    fechar(); passo = 1; ultimo = null; $('lj-toast').classList.remove('show');
+    fechar(); passo = 1; ultimo = null; FRETE_SEL = null; $('lj-toast').classList.remove('show');
     var d = rd('omega_comprador', {});
     ['nome', 'email', 'whats', 'cpf', 'cep', 'uf', 'rua', 'num', 'comp', 'bairro', 'cidade'].forEach(function (k) { if (d[k] && $('lj-' + k)) $('lj-' + k).value = d[k]; });
+    COTACAO = null; try { aoMudarCep(); } catch (e) {}
     mostrar(); $('lj-modal').classList.add('open'); document.body.style.overflow = 'hidden';
   }
   function fecharModal() { $('lj-modal').classList.remove('open'); document.body.style.overflow = ''; }
@@ -1772,7 +1827,8 @@ var Loja = (function () {
     document.querySelectorAll('.lj-pane').forEach(function (p) { p.classList.toggle('on', +p.dataset.p === passo); });
     document.querySelectorAll('.lj-st').forEach(function (s) { var n = +s.dataset.s; s.classList.toggle('on', n === passo); s.classList.toggle('ok', n < passo); s.querySelector('i').textContent = n < passo ? '✓' : n; });
     $('lj-steps').style.display = passo === 4 ? 'none' : '';
-    $('lj-entrega').style.display = ent ? '' : 'none'; $('lj-sem-entrega').style.display = ent ? 'none' : '';
+    $('lj-sem-entrega').style.display = ent ? 'none' : '';
+    if (ent) desenharFrete(c); else { $('lj-entrega').style.display = 'none'; $('lj-frete-box').hidden = true; }
     $('lj-voltar').style.visibility = passo === 1 ? 'hidden' : 'visible';
     $('lj-avancar').textContent = passo === 3 ? 'Confirmar pedido' : 'Continuar';
     $('lj-acoes').style.display = passo === 4 ? 'none' : '';
@@ -1780,6 +1836,57 @@ var Loja = (function () {
     if (passo === 3) resumo();
     var box = document.querySelector('#lj-modal .lj-box'); if (box) box.scrollIntoView({ block: 'start' });
   }
+  // Mostra as modalidades de entrega e esconde o endereço quando for retirada no local.
+  function desenharFrete(c) {
+    var ops = freteOpcoes(c), esc_ = freteEscolhido(c);
+    var box = $('lj-frete-box');
+    box.hidden = ops.length < 2 && !ops.some(function (o) { return o.correios; });   // com uma única opção ("pelo CEP") não há o que escolher
+    $('lj-frete-ops').innerHTML = ops.map(function (o) {
+      var preco = !o.ok ? '' : (o.modo === 'combinar' ? 'a informar' : (o.valor > 0 ? brl(o.valor) : 'Grátis'));
+      return '<label class="' + (o.ok ? '' : 'off') + '"><input type="radio" name="lj-fr" value="' + o.modo + '"' + (o.ok ? '' : ' disabled') + (esc_ && esc_.modo === o.modo ? ' checked' : '') + '>' +
+        esc(o.nome) + (preco ? ' · ' + esc(preco) : '') + '<small>' + esc(o.desc) + '</small></label>';
+    }).join('');
+    var retirada = esc_ && esc_.modo === 'retirada';
+    $('lj-entrega').style.display = retirada ? 'none' : '';
+    var nota = $('lj-retirada-nota');
+    nota.hidden = !retirada;
+    if (retirada) nota.innerHTML = '<strong>Retirada no local.</strong> ' + esc(esc_.local || 'Combinamos o endereço e o horário pelo WhatsApp.') + ' Você não precisa informar endereço.';
+    var nf_ = $('lj-nota-frete'); if (nf_) nf_.style.display = esc_ && esc_.modo === 'combinar' ? '' : 'none';
+  }
+  // Correios: ao completar o CEP, busca o endereço e cota SEDEX/PAC no servidor (a senha da API fica só lá).
+  function qtdFisica(c) { return c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }).reduce(function (a, i) { return a + i.qty; }, 0); }
+  function aoMudarCep() {
+    var cep = ($('lj-cep').value || '').replace(/\D/g, '');
+    if (cep.length !== 8) { if (COTACAO && COTACAO.cep !== cep) { COTACAO = null; desenharFrete(cart()); } return; }
+    if (COTACAO && COTACAO.cep === cep) return;
+    if (!$('lj-rua').value.trim()) {
+      fetch('/api/correios/cep/' + cep).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || !d.ok || !d.endereco) return;
+        var e = d.endereco;
+        if (e.rua && !$('lj-rua').value.trim()) $('lj-rua').value = e.rua;
+        if (e.bairro && !$('lj-bairro').value.trim()) $('lj-bairro').value = e.bairro;
+        if (e.cidade && !$('lj-cidade').value.trim()) $('lj-cidade').value = e.cidade;
+        if (e.uf && !$('lj-uf').value) $('lj-uf').value = e.uf;
+      }).catch(function () {});
+    }
+    if (cfgFrete('correios') === null) return;
+    var c = cart(); if (!precisaEntrega(c)) return;
+    COTACAO = { cep: cep, carregando: true }; desenharFrete(c);
+    fetch('/api/correios/frete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cep: cep, quantidade: qtdFisica(c) || 1 }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!COTACAO || COTACAO.cep !== cep) return;
+        var boas = d && d.opcoes ? d.opcoes.filter(function (x) { return x.ok; }) : [];
+        COTACAO = boas.length ? { cep: cep, opcoes: d.opcoes } : { cep: cep, falhou: true };
+        if (boas.length && !(FRETE_SEL && FRETE_SEL.indexOf('correios-') === 0)) FRETE_SEL = 'correios-' + boas[0].codigo;
+        desenharFrete(cart()); if (passo === 3) resumo();
+      })
+      .catch(function () { if (COTACAO && COTACAO.cep === cep) { COTACAO = { cep: cep, falhou: true }; desenharFrete(cart()); } });
+  }
+  document.addEventListener('change', function (e) {
+    if (!e.target || e.target.name !== 'lj-fr') return;
+    FRETE_SEL = e.target.value; desenharFrete(cart());
+  });
   function err(k, m) { var e = document.querySelector('[data-e="' + k + '"]'); if (e) e.textContent = m || ''; return !m; }
   function val(k) { return ($('lj-' + k) && $('lj-' + k).value || '').trim(); }
   function validar() {
@@ -1791,8 +1898,10 @@ var Loja = (function () {
       if (val('whats').replace(/\D/g, '').length < 10) ok = err('whats', 'WhatsApp com DDD') && ok;
       var cpf = val('cpf').replace(/\D/g, ''); if (cpf && cpf.length !== 11) ok = err('cpf', 'CPF com 11 números') && ok;
     }
-    if (passo === 2 && precisaEntrega(cart())) {
+    var fr = freteEscolhido(cart());
+    if (passo === 2 && precisaEntrega(cart()) && !(fr && fr.modo === 'retirada')) {
       if (val('cep').replace(/\D/g, '').length !== 8) ok = err('cep', 'CEP com 8 números') && ok;
+      else if (COTACAO && COTACAO.carregando) ok = err('cep', 'Aguarde o cálculo do frete dos Correios') && ok;
       ['uf', 'rua', 'num', 'bairro', 'cidade'].forEach(function (k) { if (!val(k)) ok = err(k, 'Obrigatório') && ok; });
     }
     return ok;
@@ -1800,19 +1909,31 @@ var Loja = (function () {
   function resumo() {
     var c = cart();
     $('lj-resumo').innerHTML = '<h4>Resumo do pedido</h4>' + c.map(function (i) { return '<div class="lj-row" style="color:var(--text)"><span>' + esc(i.qty + '× ' + i.titulo) + '</span><span>' + brl(i.preco * i.qty) + '</span></div>'; }).join('') +
-      (precisaEntrega(c) ? '<div class="lj-row"><span>Frete</span><span>a informar</span></div><div class="lj-row" style="margin-top:6px"><span>Entrega em</span><span style="text-align:right">' + esc(val('rua') + ', ' + val('num') + ' · ' + val('cidade') + '/' + val('uf')) + '</span></div>' : '<div class="lj-row"><span>Envio</span><span>e-book por e-mail</span></div>') +
+      (precisaEntrega(c) ? (function () {
+        var fr = freteEscolhido(c) || { modo: 'combinar', nome: 'Frete', valor: null };
+        var txt = fr.modo === 'combinar' ? 'a informar' : (fr.valor > 0 ? brl(fr.valor) : 'Grátis');
+        return '<div class="lj-row"><span>' + esc(fr.nome) + '</span><span>' + esc(txt) + '</span></div>' +
+          (fr.modo === 'retirada'
+            ? '<div class="lj-row" style="margin-top:6px"><span>Retirada em</span><span style="text-align:right">' + esc(fr.local || 'a combinar pelo WhatsApp') + '</span></div>'
+            : '<div class="lj-row" style="margin-top:6px"><span>Entrega em</span><span style="text-align:right">' + esc(val('rua') + ', ' + val('num') + ' · ' + val('cidade') + '/' + val('uf')) + '</span></div>');
+      })() : '<div class="lj-row"><span>Envio</span><span>e-book por e-mail</span></div>') +
       (VALE ? '<div class="lj-row"><span>Vale presente ' + esc(VALE.codigo) + '</span><span>− ' + brl(descontoVale(c)) + '</span></div>' : '') +
-      '<div class="lj-row total" style="margin-top:8px"><span>Total a pagar</span><span>' + brl(aPagar(c)) + '</span></div>';
+      '<div class="lj-row total" style="margin-top:8px"><span>Total a pagar</span><span>' + brl(aPagar(c)) + '</span></div>' +
+      (freteEscolhido(c) && freteEscolhido(c).modo === 'combinar' ? '<div class="lj-row"><span></span><span style="font-size:12px;color:var(--muted)">+ frete, que será informado pelo WhatsApp</span></div>' : '');
+    var fr2 = freteEscolhido(c), np = $('lj-nota-pg');
+    if (np) np.innerHTML = '<strong>Nenhum valor é cobrado agora.</strong> Ao confirmar, seu pedido é registrado e você recebe pelo WhatsApp ' + (!fr2 || fr2.modo === 'combinar' ? 'o valor do frete e ' : '') + 'as instruções de pagamento da forma escolhida.';
   }
   function confirmar() {
     var c = cart(); if (!c.length) return;
     var ent = precisaEntrega(c), pg = (document.querySelector('input[name="lj-pg"]:checked') || {}).value || 'Pix';
     var cliente = { nome: val('nome'), email: val('email'), whats: val('whats'), cpf: val('cpf') };
-    var entrega = ent ? { cep: val('cep'), uf: val('uf'), rua: val('rua'), num: val('num'), comp: val('comp'), bairro: val('bairro'), cidade: val('cidade') } : null;
+    var fr = ent ? freteEscolhido(c) : null, retirada = !!(fr && fr.modo === 'retirada');
+    var entrega = ent && !retirada ? { cep: val('cep'), uf: val('uf'), rua: val('rua'), num: val('num'), comp: val('comp'), bairro: val('bairro'), cidade: val('cidade') } : null;
+    var freteInfo = fr ? { modo: fr.correios ? 'correios' : fr.modo, nome: fr.nome, valor: typeof fr.valor === 'number' ? fr.valor : null, local: fr.local || '', codigo: fr.codigo || '', prazo: fr.prazo || null } : null;
     var agora = new Date(), id = 'OM' + String(agora.getTime()).slice(-7);
     var pedido = { id: id, criadoEm: agora.toISOString(), data: agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
       cliente: cliente, entrega: entrega, pagamento: pg, obs: val('obs'), itens: c.map(function (i) { return { id: i.id, titulo: i.titulo, autor: i.autor, qty: i.qty, preco: i.preco, formato: i.formato, autorId: i.autorId, livroId: i.livroId, tipo: i.tipo || null, para: i.para || '', email: i.email || '', mensagem: i.mensagem || '' }; }),
-      total: aPagar(c), subtotal: total(c), vale: VALE ? { codigo: VALE.codigo, valor: descontoVale(c) } : null, status: 'aguardando_pagamento' };
+      frete: freteInfo, total: aPagar(c), subtotal: total(c), vale: VALE ? { codigo: VALE.codigo, valor: descontoVale(c) } : null, status: 'aguardando_pagamento' };
     // Banco central: o pedido vai para o servidor, que avisa os autores e baixa o estoque
     if (window.OmegaStore && OmegaStore.api.on) {
       try { pedido = OmegaStore.enviarPedido(pedido); id = pedido.id; }
@@ -1826,7 +1947,7 @@ var Loja = (function () {
           if (!i.autorId || i.tipo === 'vale') return;
           OmegaStore.updateAccount(i.autorId, function (u) {
             u.pedidos = u.pedidos || [];
-            u.pedidos.push({ id: id + '-' + i.livroId, pedidoId: id, cliente: cliente.nome, contato: cliente.whats, item: i.qty + '× ' + i.titulo, valor: i.preco * i.qty, status: 'novo', data: pedido.data, pagamento: pg, entrega: entrega });
+            u.pedidos.push({ id: id + '-' + i.livroId, pedidoId: id, cliente: cliente.nome, contato: cliente.whats, item: i.qty + '× ' + i.titulo, valor: i.preco * i.qty, status: 'novo', data: pedido.data, pagamento: pg, entrega: entrega, retirada: retirada, frete: freteInfo });
             var l = (u.livros || []).find(function (x) { return x.id === i.livroId; });
             if (l && l.formato !== 'ebook' && typeof l.estoque === 'number') l.estoque = Math.max(0, l.estoque - i.qty);
           });
@@ -1837,9 +1958,10 @@ var Loja = (function () {
     wr('omega_comprador', Object.assign({}, cliente, entrega || {}));
     setCart([]); VALE = null; ultimo = pedido; passo = 4;
     var msg = 'Olá! Fiz o pedido ' + id + ' na Soluções Omega Livros:\n' + pedido.itens.map(function (i) { return '• ' + i.qty + 'x ' + i.titulo + ' — ' + brl(i.preco * i.qty); }).join('\n') +
-      (pedido.vale ? '\nVale presente ' + pedido.vale.codigo + ': -' + brl(pedido.vale.valor) : '') + '\nTotal a pagar: ' + brl(pedido.total) + '\nPagamento: ' + pg + (entrega ? '\nEntrega: ' + entrega.rua + ', ' + entrega.num + ' - ' + entrega.cidade + '/' + entrega.uf + ' (CEP ' + entrega.cep + ')' : '\nE-book para: ' + cliente.email) + '\nNome: ' + cliente.nome;
+      (pedido.vale ? '\nVale presente ' + pedido.vale.codigo + ': -' + brl(pedido.vale.valor) : '') + (freteInfo ? '\nFrete: ' + freteInfo.nome + (freteInfo.modo === 'combinar' ? ' (a informar)' : ' — ' + (freteInfo.valor > 0 ? brl(freteInfo.valor) : 'grátis')) : '') +
+      '\nTotal a pagar: ' + brl(pedido.total) + (freteInfo && freteInfo.modo === 'combinar' ? ' + frete' : '') + '\nPagamento: ' + pg + (entrega ? '\nEntrega: ' + entrega.rua + ', ' + entrega.num + ' - ' + entrega.cidade + '/' + entrega.uf + ' (CEP ' + entrega.cep + ')' : (retirada ? '\nRetirada no local' + (freteInfo.local ? ': ' + freteInfo.local : '') : '\nE-book para: ' + cliente.email)) + '\nNome: ' + cliente.nome;
     $('lj-ok').innerHTML = '<div style="font-size:52px">🎉</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
-      '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Envie o resumo pelo WhatsApp para receber o valor do frete e as instruções de pagamento (' + esc(pg) + '). O pedido também fica salvo em <strong>Meus pedidos</strong>, no carrinho.</p>' +
+      '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Envie o resumo pelo WhatsApp para receber ' + (!freteInfo || freteInfo.modo === 'combinar' ? 'o valor do frete e ' : '') + 'as instruções de pagamento (' + esc(pg) + '). O pedido também fica salvo em <strong>Meus pedidos</strong>, no carrinho.</p>' +
       '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><a class="lj-btn lj-wa" target="_blank" rel="noopener" href="https://wa.me/' + WHATS_LOJA + '?text=' + encodeURIComponent(msg) + '">Enviar pedido pelo WhatsApp</a><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>';
     mostrar();
   }
@@ -1862,7 +1984,7 @@ var Loja = (function () {
   $('lj-voltar').onclick = function () { if (passo > 1) { passo--; mostrar(); } };
   $('lj-avancar').onclick = function () { if (!validar()) return; if (passo === 3) confirmar(); else { passo++; mostrar(); } };
   $('lj-uf').innerHTML += 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ').map(function (u) { return '<option>' + u + '</option>'; }).join('');
-  $('lj-cep').addEventListener('input', function () { var v = this.value.replace(/\D/g, '').slice(0, 8); this.value = v.length > 5 ? v.slice(0, 5) + '-' + v.slice(5) : v; });
+  $('lj-cep').addEventListener('input', function () { var v = this.value.replace(/\D/g, '').slice(0, 8); this.value = v.length > 5 ? v.slice(0, 5) + '-' + v.slice(5) : v; aoMudarCep(); });
   $('lj-whats').addEventListener('input', function () { var v = this.value.replace(/\D/g, '').slice(0, 11); this.value = v.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2'); });
   $('lj-cpf').addEventListener('input', function () { var v = this.value.replace(/\D/g, '').slice(0, 11); this.value = v.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2'); });
   contador();

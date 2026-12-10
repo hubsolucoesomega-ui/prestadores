@@ -471,6 +471,24 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
       <!-- PEDIDOS -->
       <section class="pane" id="pane-pedidos">
         <div class="pane-head"><div><h2>Pedidos de livros</h2><p>Compras feitas pelos leitores na página de Livros.</p></div></div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-h"><h3>Opções de frete</h3><span class="sub">Valem para os livros físicos. E-books não têm frete.</span></div>
+          <div class="grid2" style="align-items:start">
+            <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-gratis-on" style="width:auto;height:auto;margin-right:6px">Frete grátis</label>
+              <input id="fr-gratis-min" type="text" inputmode="decimal" placeholder="Compra mínima em R$ (0 = sempre grátis)"><div class="hint">Ex.: 150 = grátis em compras de livros a partir de R$ 150,00.</div></div>
+            <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-fixo-on" style="width:auto;height:auto;margin-right:6px">Taxa fixa</label>
+              <input id="fr-fixo-valor" type="text" inputmode="decimal" placeholder="Valor em R$ (ex.: 15,90)"><div class="hint">Mesmo valor para qualquer destino.</div></div>
+            <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-ret-on" style="width:auto;height:auto;margin-right:6px">Retirada no local</label>
+              <input id="fr-ret-local" maxlength="150" placeholder="Endereço e horário (ex.: Rua X, 100 — seg a sex, 9h às 17h)"><div class="hint">Quem escolhe retirar não precisa informar endereço.</div></div>
+            <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-comb-on" style="width:auto;height:auto;margin-right:6px">Frete pelo CEP (você calcula)</label>
+              <div class="hint" style="margin-top:12px">Você informa o valor pelo WhatsApp. Fica ligado sozinho quando nenhuma outra opção está marcada. Também aparece se os Correios não responderem.</div></div>
+            <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-cor-on" style="width:auto;height:auto;margin-right:6px">Correios — SEDEX e PAC calculados pelo CEP</label>
+              <div class="hint" style="margin-top:8px">O leitor digita o CEP e vê o valor e o prazo na hora, com o contrato da Voe Livre. Precisa da senha da API configurada no Cloudflare.</div>
+              <button class="btn btn-ghost btn-sm" type="button" id="fr-cor-teste" style="margin-top:8px">Testar conexão com os Correios</button>
+              <div class="hint" id="fr-cor-res" style="margin-top:6px"></div></div>
+          </div>
+          <button class="btn btn-navy" type="button" id="fr-salvar">Salvar opções de frete</button>
+        </div>
         <div class="notice info">💳 <span>Os pedidos ainda <strong>não são cobrados online</strong>. Confirme o frete e envie as instruções de pagamento pelo WhatsApp do leitor. Depois, atualize o andamento aqui.</span></div>
         <div class="chips" id="pd-filtros">
           <button class="chip on" type="button" data-f="todos">Todos</button>
@@ -1094,7 +1112,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   }
   document.addEventListener('click', function (e) { var a = e.target.closest('[data-pane],[data-goto]'); if (!a) return; e.preventDefault(); go(a.dataset.pane || a.dataset.goto); });
 
-  function renderAll() { renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderBanners(); renderCartas(); renderExemplos(); renderCatalogo(); renderImportar(); renderVales(); }
+  function renderAll() { renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderCatalogo(); renderImportar(); renderVales(); }
 
   // ---------- visão geral ----------
   function renderDbStatus() {
@@ -1602,7 +1620,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
 
   $('ex-ocultar-todos').onclick = function () {
     if (!confirm('Ocultar todos os exemplos? No site vão aparecer só os serviços e livros cadastrados de verdade.')) return;
-    if (guard(function () { S.salvarOcultos(S.EXEMPLOS.map(function (x) { return x.chave; })); })) { toast('Exemplos ocultos no site.'); renderExemplos(); }
+    // Mantém as outras configurações da lista (gêneros, frete...) e troca só os exemplos.
+    if (guard(function () { S.salvarOcultos(semExemplos(S.ocultos()).concat(S.EXEMPLOS.map(function (x) { return x.chave; }))); })) { toast('Exemplos ocultos no site.'); renderExemplos(); }
   };
   // Os livros de exemplo ficam fora do site por padrão. Este botão liga e desliga.
   function exLivrosLigados() { return S.ocultos().indexOf('livros-exemplo:mostrar') >= 0; }
@@ -1621,7 +1640,51 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
 
   $('ex-mostrar-todos').onclick = function () {
     if (!confirm('Mostrar os exemplos de novo no site?')) return;
-    if (guard(function () { S.salvarOcultos([]); })) { toast('Exemplos visíveis no site.'); renderExemplos(); }
+    if (guard(function () { S.salvarOcultos(semExemplos(S.ocultos())); })) { toast('Exemplos visíveis no site.'); renderExemplos(); }
+  };
+  function semExemplos(lista) {
+    var ch = S.EXEMPLOS.map(function (x) { return x.chave; });
+    return lista.filter(function (s) { return ch.indexOf(s) < 0; });
+  }
+
+  // ---------- opções de frete ----------
+  // Ficam na lista "ocultos" como "cfg:frete-<nome>=<valor>" (presente = ligado).
+  function cfgFrete(nome) {
+    var pre = 'cfg:frete-' + nome + '=', l = S.ocultos();
+    for (var i = 0; i < l.length; i++) { if (String(l[i]).indexOf(pre) === 0) return String(l[i]).slice(pre.length); }
+    return null;
+  }
+  function renderFrete() {
+    if (!$('fr-gratis-on')) return;
+    var g = cfgFrete('gratis'), f = cfgFrete('fixo'), r = cfgFrete('retirada'), c = cfgFrete('combinar');
+    $('fr-gratis-on').checked = g !== null; $('fr-gratis-min').value = g && parseFloat(g) > 0 ? g : '';
+    $('fr-fixo-on').checked = f !== null;   $('fr-fixo-valor').value = f || '';
+    $('fr-ret-on').checked = r !== null;    $('fr-ret-local').value = r || '';
+    var co = cfgFrete('correios'); $('fr-cor-on').checked = co !== null;
+    $('fr-comb-on').checked = c !== null || (g === null && f === null && r === null && co === null);
+  }
+  // Correios: pergunta ao servidor se a senha da API e o cartão de postagem funcionam.
+  function correiosAdmin(method, path) {
+    var k = ''; try { k = sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (e) {}
+    return S.call(method, path, method === 'GET' ? null : {}, k);
+  }
+  $('fr-cor-teste').onclick = function () {
+    var box = $('fr-cor-res'); box.textContent = 'Testando...';
+    var r; try { r = correiosAdmin('POST', '/api/admin/correios/teste'); } catch (e) { box.textContent = '❌ ' + (e.message || 'Sem resposta do servidor.'); return; }
+    if (r.ok) box.innerHTML = '✅ Conectado aos Correios (' + esc(/apihom/.test(r.ambiente) ? 'homologação' : 'produção') + '). Serviços: ' + esc((r.servicos || []).map(function (x) { return x.nome; }).join(', ')) + '.';
+    else if (r.faltando) box.innerHTML = '⚠️ Falta configurar no Cloudflare: <strong>' + esc(r.faltando.join(', ')) + '</strong>.';
+    else box.textContent = '❌ ' + (r.erro || 'Os Correios recusaram o acesso.');
+  };
+  $('fr-salvar').onclick = function () {
+    var nova = S.ocultos().filter(function (s) { return String(s).indexOf('cfg:frete-') !== 0; });
+    var fixo = parseFloat(String($('fr-fixo-valor').value).replace(',', '.')), min = parseFloat(String($('fr-gratis-min').value).replace(',', '.')) || 0;
+    if ($('fr-fixo-on').checked && !(fixo > 0)) { toast('Informe o valor da taxa fixa.', true); return; }
+    if ($('fr-gratis-on').checked) nova.push('cfg:frete-gratis=' + (min > 0 ? min.toFixed(2) : '0'));
+    if ($('fr-fixo-on').checked) nova.push('cfg:frete-fixo=' + fixo.toFixed(2));
+    if ($('fr-ret-on').checked) nova.push('cfg:frete-retirada=' + $('fr-ret-local').value.trim().replace(/[=]/g, '-').slice(0, 150));
+    if ($('fr-comb-on').checked) nova.push('cfg:frete-combinar=1');
+    if ($('fr-cor-on').checked) nova.push('cfg:frete-correios=1');
+    if (guard(function () { S.salvarOcultos(nova); })) { toast('Opções de frete salvas.'); renderFrete(); }
   };
 
   // ---------- livros ----------
@@ -1671,12 +1734,40 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
             return '<code style="font-size:13.5px;letter-spacing:.5px">' + esc(L.codigo) + '</code> — ' + esc(L.titulo || '') +
               ' <button class="btn btn-ghost btn-sm" type="button" data-copiar="' + esc(link) + '">Copiar link</button>';
           }).join('<br>') + '</div>' : '') +
-        '<div class="meta" style="margin-top:6px">' + (e ? 'Entrega: ' + esc(e.rua + ', ' + e.num + (e.comp ? ' ' + e.comp : '') + ' · ' + e.bairro + ' · ' + e.cidade + '/' + e.uf + ' · CEP ' + e.cep) : 'Somente e-book (envio por e-mail)') + (p.obs ? '<br>Obs.: ' + esc(p.obs) : '') + '</div></div>' +
+        '<div class="meta" style="margin-top:6px">' + (e ? 'Entrega: ' + esc(e.rua + ', ' + e.num + (e.comp ? ' ' + e.comp : '') + ' · ' + e.bairro + ' · ' + e.cidade + '/' + e.uf + ' · CEP ' + e.cep) : (p.frete && p.frete.modo === 'retirada' ? 'Retirada no local' + (p.frete.local ? ': ' + esc(p.frete.local) : '') : 'Somente e-book (envio por e-mail)')) +
+          (p.frete ? '<br>Frete: ' + esc(p.frete.nome) + (p.frete.modo === 'combinar' ? ' — <strong>a informar ao leitor</strong>' : ' — ' + (p.frete.valor > 0 ? money(p.frete.valor) : 'grátis')) +
+            (p.frete.modo === 'correios' && p.frete.prazo ? ' · até ' + esc(p.frete.prazo) + ' dias' : '') +
+            (p.frete.divergente ? ' · <strong style="color:#b42318">Correios conferiu ' + money(p.frete.valorConferido) + '</strong>' : '') : '') + (p.obs ? '<br>Obs.: ' + esc(p.obs) : '') +
+          (e ? '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-rastro-cod="' + esc(p.id) + '" value="' + esc(p.rastreio || '') + '" placeholder="Código de rastreio (ex.: AB123456789BR)" maxlength="13" style="border:1.5px solid var(--line-2);border-radius:10px;padding:6px 10px;font:inherit;width:240px;text-transform:uppercase">' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-rastro-salvar="' + esc(p.id) + '">Salvar código</button>' +
+            (p.rastreio ? '<button class="btn btn-ghost btn-sm" type="button" data-rastro-ver="' + esc(p.rastreio) + '">Rastrear</button>' : '') + '</div><div class="meta" data-rastro-res="' + esc(p.id) + '"></div>' : '') + '</div></div>' +
         '<div class="ac" style="flex-direction:column;align-items:flex-end"><strong style="font-size:17px">' + money(p.total) + '</strong><select data-pd="' + esc(p.id) + '" style="border:1.5px solid var(--line-2);border-radius:10px;padding:7px 10px;font:inherit">' +
         Object.keys(PST).map(function (k) { return '<option value="' + k + '"' + (p.status === k ? ' selected' : '') + '>' + PST[k][0] + '</option>'; }).join('') + '</select><a class="btn btn-ghost btn-sm" href="' + wa + '" target="_blank" rel="noopener">WhatsApp do leitor</a></div></div>';
     }).join('') + '</div>';
   }
   $('pd-lista').addEventListener('click', function (e) {
+    var sv = e.target.closest('[data-rastro-salvar]');
+    if (sv) {
+      var id = sv.dataset.rastroSalvar, inp = document.querySelector('[data-rastro-cod="' + id + '"]');
+      var cod = String(inp && inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (cod && !/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(cod)) { toast('Código de rastreio inválido. Formato: AB123456789BR.', true); return; }
+      var all = pedidos(), p = all.find(function (x) { return x.id === id; }); if (!p) return;
+      p.rastreio = cod; p.atualizadoEm = new Date().toISOString();
+      if (cod && p.status !== 'entregue' && p.status !== 'cancelado') p.status = 'enviado';
+      if (guard(function () { S.write('omega_pedidos', all); })) { toast(cod ? 'Código salvo e pedido marcado como enviado.' : 'Código removido.'); renderPedidos(); }
+      return;
+    }
+    var rv = e.target.closest('[data-rastro-ver]');
+    if (rv) {
+      var box = rv.parentNode.nextElementSibling; box.textContent = 'Consultando os Correios...';
+      var r; try { r = S.call('GET', '/api/correios/rastro/' + rv.dataset.rastroVer); } catch (er) { box.textContent = '❌ ' + (er.message || 'Sem resposta.'); return; }
+      if (!r.ok) { box.textContent = r.ligado === false ? '⚠️ Correios ainda não configurado no Cloudflare.' : '❌ ' + (r.erro || 'Objeto não encontrado.'); return; }
+      box.innerHTML = !r.eventos.length ? 'Sem movimentação ainda.' : r.eventos.slice(0, 6).map(function (ev) {
+        var d = ev.data ? new Date(ev.data) : null;
+        return '• ' + (d && !isNaN(d) ? esc(d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + ' — ' : '') + '<strong>' + esc(ev.descricao) + '</strong>' + (ev.local ? ' (' + esc(ev.local) + ')' : '');
+      }).join('<br>');
+      return;
+    }
     var cp = e.target.closest('[data-copiar]'); if (!cp) return;
     var link = cp.dataset.copiar;
     if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { toast('Link de leitura copiado.'); }, function () { window.prompt('Copie o link:', link); });

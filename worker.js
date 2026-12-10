@@ -4,6 +4,16 @@
 //
 // Variáveis no Cloudflare (Worker > Settings > Variables and Secrets):
 //   ADMIN_KEY  (Secret) — chave do Painel ADM. Nunca coloque no código nem no site.
+//
+// Correios (CWS) — preencha para ligar o frete SEDEX/PAC, a busca de CEP e o rastreio:
+//   CORREIOS_USUARIO     (Text)   — usuário do Meu Correios (geralmente o CNPJ sem pontos)
+//   CORREIOS_SENHA_API   (Secret) — senha de 40 caracteres gerada no CWS > Gestão de acesso a APIs
+//   CORREIOS_CARTAO      (Text)   — número do cartão de postagem (Correios Empresas > Cartões de Postagens)
+//   CORREIOS_CEP_ORIGEM  (Text)   — CEP de onde os livros saem (8 números)
+//   Opcionais: CORREIOS_AMBIENTE = homologacao (testes) ou producao (padrão);
+//              CORREIOS_SERVICOS = códigos e nomes, ex.: 03220:SEDEX,03298:PAC (padrão);
+//              CORREIOS_PESO_LIVRO = peso de um livro embalado em gramas (padrão 400);
+//              CORREIOS_MEDIDAS = comprimento x largura x altura de um livro em cm (padrão 23x16x3).
 
 const MAX_BODY = 45 * 1024 * 1024;   // tamanho máximo de uma requisição
 const MAX_MIDIA = 15 * 1024 * 1024;  // tamanho máximo de um arquivo (imagem, vídeo ou PDF)
@@ -84,6 +94,10 @@ async function rotear(req, env, url) {
   if (p === '/api/vale/validar' && m === 'POST') return validarVale(req, env);
     if ((r = p.match(/^\/api\/leitura\/([A-Za-z0-9]{10,24})$/)) && m === 'GET') return abrirLeitura(env, r[1].toUpperCase());
   if (p === '/api/pedidos' && m === 'POST') return novoPedido(req, env);
+  if (p === '/api/correios/estado' && m === 'GET') return json({ ok: true, ligado: correiosLigado(env) });
+  if ((r = p.match(/^\/api\/correios\/cep\/(\d{8})$/)) && m === 'GET') { await limitar(env, 'cep:' + ip(req), 60, 600, 'Muitas consultas de CEP. Tente daqui a pouco.'); return json(await correiosCep(env, r[1])); }
+  if (p === '/api/correios/frete' && m === 'POST') { await limitar(env, 'frete:' + ip(req), 40, 600, 'Muitas consultas de frete. Tente daqui a pouco.'); return correiosFrete(req, env); }
+  if ((r = p.match(/^\/api\/correios\/rastro\/([A-Za-z]{2}\d{9}[A-Za-z]{2})$/)) && m === 'GET') { await limitar(env, 'rastro:' + ip(req), 30, 600, 'Muitas consultas de rastreio. Tente daqui a pouco.'); return json(await correiosRastro(env, r[1].toUpperCase())); }
   if (p === '/api/cartas' && m === 'POST') return novaCarta(req, env);
 
   if (p.startsWith('/api/me')) {
@@ -126,6 +140,7 @@ async function rotear(req, env, url) {
       if (m === 'DELETE') { await env.DB.prepare('DELETE FROM vales WHERE codigo = ?').bind(r[1]).run(); return json({ ok: true }); }
     }
     if ((r = p.match(/^\/api\/admin\/config\/([\w-]+)$/)) && m === 'PUT') return salvarConfig(req, env, r[1]);
+    if (p === '/api/admin/correios/teste' && m === 'POST') return correiosTeste(env);
   }
   return json({ erro: 'Rota não encontrada.' }, 404);
 }
@@ -254,6 +269,16 @@ async function novoPedido(req, env) {
   if (p.vale && p.vale.codigo) {
     const usado = await abaterVale(env, String(p.vale.codigo).toUpperCase(), p.vale.valor, id);
     p.vale = usado > 0 ? { codigo: String(p.vale.codigo).toUpperCase(), valor: usado } : null;
+  }
+
+  // Frete dos Correios: o servidor refaz a cotação e grava o valor conferido, nunca só o que veio da tela.
+  if (p.frete && p.frete.modo === 'correios' && p.entrega && correiosLigado(env)) {
+    try {
+      const qtd = p.itens.filter((i) => i && i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale').reduce((a, i) => a + (parseInt(i.qty, 10) || 1), 0) || 1;
+      const r = await (await correiosFrete(new Request('https://x/', { method: 'POST', body: JSON.stringify({ cep: p.entrega.cep, quantidade: qtd }) }), env)).json();
+      const o = (r.opcoes || []).find((x) => x.ok && x.codigo === String(p.frete.codigo || ''));
+      if (o) { p.frete.valorConferido = o.valor; p.frete.prazo = o.prazo; if (Math.abs(o.valor - Number(p.frete.valor || 0)) > 0.009) p.frete.divergente = true; }
+    } catch (e) { p.frete.semConferencia = true; }
   }
 
   // Compra de vale presente: nasce pendente e só é liberado quando o pagamento for confirmado no painel.
@@ -865,4 +890,112 @@ function igual(a, b) {
   a = String(a); b = String(b); let d = a.length ^ b.length;
   for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
   return d === 0;
+}
+
+
+// ---------------------------------------------------------------- Correios (CWS)
+// Documentação: https://www.correios.com.br/atendimento/developers — Token, Preço, Prazo, CEP e Rastro.
+// A senha da API fica só no Worker (segredo); o site nunca vê a senha nem o token.
+let correiosToken = null;   // { token, expira } guardado na memória do Worker
+function correiosLigado(env) { return !!(env.CORREIOS_USUARIO && env.CORREIOS_SENHA_API && env.CORREIOS_CARTAO && env.CORREIOS_CEP_ORIGEM); }
+function correiosBase(env) { return /^hom/i.test(String(env.CORREIOS_AMBIENTE || '')) ? 'https://apihom.correios.com.br' : 'https://api.correios.com.br'; }
+function soNum(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+function correiosServicos(env) {
+  const txt = String(env.CORREIOS_SERVICOS || '03220:SEDEX,03298:PAC');
+  return txt.split(',').map((x) => { const [c, n] = x.split(':'); return { codigo: soNum(c).padStart(5, '0'), nome: (n || '').trim() || soNum(c) }; }).filter((x) => x.codigo.length === 5).slice(0, 6);
+}
+async function correiosAuth(env, forcar) {
+  if (!correiosLigado(env)) throw new Falha('Correios ainda não configurado no Worker.', 503);
+  if (!forcar && correiosToken && correiosToken.expira - Date.now() > 5 * 60 * 1000) return correiosToken.token;
+  const corpoReq = { numero: soNum(env.CORREIOS_CARTAO) };
+  if (env.CORREIOS_CONTRATO) corpoReq.contrato = soNum(env.CORREIOS_CONTRATO);
+  if (env.CORREIOS_DR) corpoReq.dr = Number(env.CORREIOS_DR);
+  const res = await fetch(correiosBase(env) + '/token/v1/autentica/cartaopostagem', {
+    method: 'POST',
+    headers: { 'Authorization': 'Basic ' + btoa(String(env.CORREIOS_USUARIO).trim() + ':' + String(env.CORREIOS_SENHA_API).trim()), 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(corpoReq)
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok || !d.token) {
+    correiosToken = null;
+    throw new Falha('Os Correios recusaram o acesso (' + res.status + '): ' + correiosMsg(d, 'confira usuário, senha da API e cartão de postagem.'), 502);
+  }
+  const exp = Date.parse(d.expiraEm || '') || (Date.now() + 60 * 60 * 1000);
+  correiosToken = { token: d.token, expira: exp };
+  return d.token;
+}
+function correiosMsg(d, padrao) {
+  if (!d) return padrao;
+  if (Array.isArray(d.msgs) && d.msgs.length) return d.msgs.join(' ');
+  return d.msg || d.mensagem || d.message || d.txErro || padrao;
+}
+async function correiosGet(env, caminho) {
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const token = await correiosAuth(env, tentativa > 0);
+    const res = await fetch(correiosBase(env) + caminho, { headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' } });
+    if (res.status === 401 && tentativa === 0) continue;   // token vencido: pede outro e tenta de novo
+    const d = await res.json().catch(() => null);
+    return { status: res.status, ok: res.ok, d };
+  }
+}
+function correiosMedidas(env, qtd) {
+  const peso = Math.max(50, Number(env.CORREIOS_PESO_LIVRO) || 400);
+  const m = String(env.CORREIOS_MEDIDAS || '23x16x3').split(/x/i).map(Number);
+  const c = m[0] || 23, l = m[1] || 16, a = m[2] || 3;
+  // Livros empilhados: soma peso e altura; os Correios pedem no mínimo 16x11x2 cm.
+  return { peso: Math.round(peso * qtd), comprimento: Math.max(16, Math.ceil(c)), largura: Math.max(11, Math.ceil(l)), altura: Math.min(100, Math.max(2, Math.ceil(a * qtd))) };
+}
+function reais(v) { const n = parseFloat(String(v == null ? '' : v).replace(/\./g, '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : null; }
+async function correiosFrete(req, env) {
+  if (!correiosLigado(env)) return json({ ok: false, ligado: false, opcoes: [] });
+  const b = await corpo(req);
+  const cep = soNum(b.cep);
+  if (cep.length !== 8) throw new Falha('CEP com 8 números.');
+  const qtd = Math.min(50, Math.max(1, parseInt(b.quantidade, 10) || 1));
+  const med = correiosMedidas(env, qtd);
+  const origem = soNum(env.CORREIOS_CEP_ORIGEM);
+  const extra = (env.CORREIOS_CONTRATO ? '&nuContrato=' + soNum(env.CORREIOS_CONTRATO) + (env.CORREIOS_DR ? '&nuDR=' + soNum(env.CORREIOS_DR) : '') : '');
+  const opcoes = await Promise.all(correiosServicos(env).map(async (s) => {
+    try {
+      const qs = '?cepOrigem=' + origem + '&cepDestino=' + cep + '&psObjeto=' + med.peso + '&tpObjeto=2&comprimento=' + med.comprimento + '&largura=' + med.largura + '&altura=' + med.altura + extra;
+      const [pr, pz] = await Promise.all([
+        correiosGet(env, '/preco/v1/nacional/' + s.codigo + qs),
+        correiosGet(env, '/prazo/v1/nacional/' + s.codigo + '?cepOrigem=' + origem + '&cepDestino=' + cep)
+      ]);
+      const valor = pr.ok && pr.d ? reais(pr.d.pcFinal != null ? pr.d.pcFinal : pr.d.pcBase) : null;
+      if (valor == null) return { codigo: s.codigo, nome: s.nome, ok: false, erro: correiosMsg(pr.d, 'Serviço indisponível para este CEP.') };
+      const prazo = pz.ok && pz.d && pz.d.prazoEntrega != null ? Number(pz.d.prazoEntrega) : null;
+      return { codigo: s.codigo, nome: s.nome, ok: true, valor, prazo, dataMaxima: pz.ok && pz.d ? pz.d.dataMaxima || null : null };
+    } catch (e) {
+      if (e instanceof Falha && e.status === 502) throw e;
+      return { codigo: s.codigo, nome: s.nome, ok: false, erro: 'Não foi possível consultar agora.' };
+    }
+  }));
+  return json({ ok: true, ligado: true, cep, opcoes });
+}
+async function correiosCep(env, cep) {
+  if (!correiosLigado(env)) return { ok: false, ligado: false };
+  const r = await correiosGet(env, '/cep/v2/enderecos/' + cep);
+  if (!r.ok || !r.d) return { ok: false, ligado: true, erro: correiosMsg(r.d, 'CEP não encontrado.') };
+  const d = r.d;
+  return { ok: true, ligado: true, endereco: { cep, uf: d.uf || '', cidade: d.localidade || d.cidade || '', bairro: d.bairro || '', rua: d.logradouro || '' } };
+}
+async function correiosRastro(env, codigo) {
+  if (!correiosLigado(env)) return { ok: false, ligado: false };
+  const r = await correiosGet(env, '/srorastro/v1/objetos/' + codigo + '?resultado=T');
+  const obj = r.ok && r.d && Array.isArray(r.d.objetos) ? r.d.objetos[0] : null;
+  if (!obj || obj.mensagem && !obj.eventos) return { ok: false, ligado: true, erro: (obj && obj.mensagem) || correiosMsg(r.d, 'Objeto não encontrado.') };
+  const eventos = (obj.eventos || []).map((e) => ({
+    data: e.dtHrCriado || '', descricao: e.descricao || '', detalhe: e.detalhe || '',
+    local: e.unidade && e.unidade.endereco ? [e.unidade.endereco.cidade, e.unidade.endereco.uf].filter(Boolean).join('/') : (e.unidade && e.unidade.nome) || ''
+  }));
+  return { ok: true, ligado: true, codigo, servico: obj.tipoPostal && obj.tipoPostal.descricao || '', eventos };
+}
+async function correiosTeste(env) {
+  const faltando = ['CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM'].filter((k) => !env[k]);
+  if (faltando.length) return json({ ok: false, faltando, ambiente: correiosBase(env) });
+  try {
+    await correiosAuth(env, true);
+    return json({ ok: true, ambiente: correiosBase(env), expira: new Date(correiosToken.expira).toISOString(), servicos: correiosServicos(env) });
+  } catch (e) { return json({ ok: false, erro: e.message, ambiente: correiosBase(env) }); }
 }
