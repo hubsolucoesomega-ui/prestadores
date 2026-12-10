@@ -14,6 +14,13 @@
 //              CORREIOS_SERVICOS = códigos e nomes, ex.: 03220:SEDEX,03298:PAC (padrão);
 //              CORREIOS_PESO_LIVRO = peso de um livro embalado em gramas (padrão 400);
 //              CORREIOS_MEDIDAS = comprimento x largura x altura de um livro em cm (padrão 23x16x3).
+//
+// Pagamento online (InfinitePay) e e-mail automático:
+//   INFINITEPAY_HANDLE   (Text)   — sua InfiniteTag, sem o $ (ex.: voelivre)
+//   SITE_LIVROS          (Text)   — opcional, padrão https://livros.solucoesomega.com.br
+//   RESEND_API_KEY       (Secret) — chave do Resend (resend.com) para mandar os e-mails; ou
+//   BREVO_API_KEY        (Secret) — chave do Brevo (brevo.com), se preferir esse serviço
+//   EMAIL_REMETENTE      (Text)   — ex.: Soluções Omega Livros <livros@solucoesomega.com.br> (domínio verificado no serviço)
 
 const MAX_BODY = 45 * 1024 * 1024;   // tamanho máximo de uma requisição
 const MAX_MIDIA = 15 * 1024 * 1024;  // tamanho máximo de um arquivo (imagem, vídeo ou PDF)
@@ -34,13 +41,18 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS vales (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS leituras (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS arquivos (id TEXT PRIMARY KEY, dono TEXT NOT NULL, nome TEXT, mime TEXT, tamanho INTEGER, protegido INTEGER NOT NULL DEFAULT 0, criado TEXT)',
+  'CREATE TABLE IF NOT EXISTS leitores (email TEXT PRIMARY KEY, pwd TEXT NOT NULL, dados TEXT NOT NULL, criado TEXT)',
+  'CREATE TABLE IF NOT EXISTS sessoes_leitor (token TEXT PRIMARY KEY, email TEXT NOT NULL, expira INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS leitor_chaves (email TEXT NOT NULL, codigo TEXT NOT NULL, criado TEXT, PRIMARY KEY (email, codigo))',
+  'CREATE TABLE IF NOT EXISTS redefinicoes (token TEXT PRIMARY KEY, tipo TEXT NOT NULL, alvo TEXT NOT NULL, expira INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS midias_dono ON midias(dono)',
   'CREATE INDEX IF NOT EXISTS contas_status ON contas(status)'
 ];
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    env.__ctx = ctx;
     if (!url.pathname.startsWith('/api/')) {
       // Cada subdomínio abre a sua própria página inicial:
       // livros.<dominio> cai na livraria; o resto cai em Serviços.
@@ -54,6 +66,8 @@ export default {
       if ((url.pathname === '/' || url.pathname === '') && host.startsWith('livros.')) {
         return env.ASSETS.fetch(new Request(new URL('/livros', url), req));
       }
+      // Painel do Prestador: acrescenta o link "Esqueci minha senha" na tela de login.
+      if (/^\/painel-prestador(\.html)?$/.test(url.pathname)) return comLinkEsqueci(await env.ASSETS.fetch(req));
       return env.ASSETS.fetch(req);
     }
     try {
@@ -94,11 +108,21 @@ async function rotear(req, env, url) {
   if (p === '/api/vale/validar' && m === 'POST') return validarVale(req, env);
     if ((r = p.match(/^\/api\/leitura\/([A-Za-z0-9]{10,24})$/)) && m === 'GET') return abrirLeitura(env, r[1].toUpperCase());
   if (p === '/api/pedidos' && m === 'POST') return novoPedido(req, env);
+  if (p === '/api/pagamento/estado' && m === 'GET') return json({ ok: true, online: !!env.INFINITEPAY_HANDLE, email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) });
+  if (p === '/api/infinitepay/webhook' && m === 'POST') return webhookInfinitePay(req, env);
+  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/confirmar$/)) && m === 'POST') { await limitar(env, 'conf:' + ip(req), 30, 600, 'Muitas tentativas. Aguarde alguns minutos.'); const b = await corpo(req); return json(await confirmarPagamento(env, r[1], b.slug, b.transaction_nsu)); }
+  if (p === '/api/leitor/cadastro' && m === 'POST') return leitorCadastro(req, env);
+  if (p === '/api/leitor/login' && m === 'POST') return leitorLogin(req, env);
+  if (p === '/api/leitor/sair' && m === 'POST') { const t = bearer(req); if (t) await env.DB.prepare('DELETE FROM sessoes_leitor WHERE token = ?').bind(await sha(t)).run(); return json({ ok: true }); }
+  if (p === '/api/leitor/eu' && m === 'GET') { const l = await leitorDaSessao(req, env); return json({ leitor: l, livros: await livrosDoLeitor(env, l.email) }); }
   if (p === '/api/correios/estado' && m === 'GET') return json({ ok: true, ligado: correiosLigado(env) });
   if ((r = p.match(/^\/api\/correios\/cep\/(\d{8})$/)) && m === 'GET') { await limitar(env, 'cep:' + ip(req), 60, 600, 'Muitas consultas de CEP. Tente daqui a pouco.'); return json(await correiosCep(env, r[1])); }
   if (p === '/api/correios/frete' && m === 'POST') { await limitar(env, 'frete:' + ip(req), 40, 600, 'Muitas consultas de frete. Tente daqui a pouco.'); return correiosFrete(req, env); }
   if ((r = p.match(/^\/api\/correios\/rastro\/([A-Za-z]{2}\d{9}[A-Za-z]{2})$/)) && m === 'GET') { await limitar(env, 'rastro:' + ip(req), 30, 600, 'Muitas consultas de rastreio. Tente daqui a pouco.'); return json(await correiosRastro(env, r[1].toUpperCase())); }
   if (p === '/api/cartas' && m === 'POST') return novaCarta(req, env);
+  if (p === '/api/senha/esqueci' && m === 'POST') return esqueciSenha(req, env);
+  if (p === '/api/senha/redefinir' && m === 'POST') return redefinirSenha(req, env);
+  if ((r = p.match(/^\/api\/senha\/token\/([a-f0-9]{64})$/)) && m === 'GET') return conferirTokenSenha(env, r[1]);
 
   if (p.startsWith('/api/me')) {
     const conta = await contaDaSessao(req, env);
@@ -113,6 +137,7 @@ async function rotear(req, env, url) {
     if (p === '/api/admin/tudo' && m === 'GET') return adminTudo(env);
     if (p === '/api/admin/importar' && m === 'POST') return importar(req, env);
     if (p === '/api/admin/contas' && m === 'POST') return adminCriarConta(req, env);
+    if ((r = p.match(/^\/api\/admin\/contas\/([\w-]+)\/senha$/)) && m === 'POST') return adminNovaSenha(req, env, r[1]);
     if ((r = p.match(/^\/api\/admin\/contas\/([\w-]+)$/))) {
       if (m === 'PUT') return adminSalvarConta(req, env, r[1]);
       if (m === 'DELETE') return adminExcluirConta(env, r[1]);
@@ -126,6 +151,7 @@ async function rotear(req, env, url) {
         if (/pago|confirmad/i.test(String(d.status || ''))) {
           const novas = await criarLeiturasDoPedido(env, d);
           if (novas.length) d.leituras = (d.leituras || []).concat(novas);
+          if (novas.length && !d.emailEnviado) { const ok = await emailLivrosLiberados(env, d, d.leituras); if (ok) d.emailEnviado = agora(); }
         }
         await env.DB.prepare('INSERT INTO pedidos (id, dados, criado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET dados = excluded.dados').bind(r[2], JSON.stringify(d), agora()).run();
         return json({ ok: true, item: d });
@@ -171,7 +197,8 @@ function vitrine(u) {
     whats: u.whats || '', desc: u.desc || '', perfil,
     cadastro: { businessName: c.businessName, authorName: c.authorName, city: c.city, uf: c.uf, categorias: c.categorias || [], bio: c.bio, providerType: c.providerType },
     servicos: (u.servicos || []).filter((s) => s && s.ativo !== false && !s.oculto),
-    livros: autorOk ? (u.livros || []).filter((l) => l && l.ativo !== false && !l.oculto) : []
+    // A "amostra grátis" do site é só a sinopse: o arquivo de amostra (que às vezes é o livro inteiro) não sai para o público.
+    livros: autorOk ? (u.livros || []).filter((l) => l && l.ativo !== false && !l.oculto).map((l) => { const c = Object.assign({}, l); delete c.amostra; return c; }) : []
   };
 }
 function privado(u) { const c = Object.assign({}, u); delete c.pwdHash; return c; }
@@ -183,7 +210,7 @@ async function cadastro(req, env) {
   const email = String(d.email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Falha('Informe um e-mail válido.');
   if (String(b.senha || '').length < 6) throw new Falha('A senha precisa ter pelo menos 6 caracteres.');
-  if (await env.DB.prepare('SELECT 1 FROM contas WHERE email = ?').bind(email).first()) throw new Falha('Este e-mail já tem cadastro. Faça login no Painel do Prestador.', 409);
+  if (await env.DB.prepare('SELECT 1 FROM contas WHERE email = ?').bind(email).first()) throw new Falha('Este e-mail já tem cadastro. Entre no Painel do Prestador ou use "Esqueci minha senha" na tela de login.', 409);
   const tipo = ['prestador', 'autor', 'ambos'].includes(d.tipo) ? d.tipo : 'prestador';
   const u = {
     id: 'p_' + rand(8), nome: texto(d.nome, 120), email, whats: texto(d.whats, 30), tipo, desc: texto(d.desc, 4000),
@@ -244,6 +271,92 @@ async function trocarSenha(req, env, conta) {
   return json({ ok: true });
 }
 
+// ---------------------------------------------------------------- recuperação de senha
+// tipo 'conta' = autor/prestador (tabela contas); tipo 'leitor' = quem compra livros (tabela leitores).
+async function esqueciSenha(req, env) {
+  const b = await corpo(req), email = limpaEmail(b.email), tipo = b.tipo === 'leitor' ? 'leitor' : 'conta';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Falha('Informe um e-mail válido.');
+  await limitar(env, 'esq-ip:' + ip(req), 10, 3600, 'Muitos pedidos a partir desta conexão. Tente daqui a uma hora.');
+  await limitar(env, 'esq:' + tipo + ':' + email, 3, 3600, 'Já enviamos o link algumas vezes. Confira a caixa de spam ou tente daqui a uma hora.');
+  const semEmail = !(env.RESEND_API_KEY || env.BREVO_API_KEY);
+  const msg = 'Se este e-mail tiver cadastro, enviamos agora um link para criar uma nova senha. Ele vale por 1 hora. Confira também a caixa de spam.';
+  if (semEmail) return json({ ok: false, semEmail: true, mensagem: 'O envio de e-mails do site ainda não está ligado. Fale com o suporte da Soluções Omega para redefinir a sua senha.' });
+  const row = tipo === 'conta'
+    ? await env.DB.prepare('SELECT email, dados FROM contas WHERE email = ?').bind(email).first()
+    : await env.DB.prepare('SELECT email, dados FROM leitores WHERE email = ?').bind(email).first();
+  if (!row) return json({ ok: true, mensagem: msg });
+  const token = rand(32);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM redefinicoes WHERE expira < ? OR (tipo = ? AND alvo = ?)').bind(Date.now(), tipo, email),
+    env.DB.prepare('INSERT INTO redefinicoes (token, tipo, alvo, expira) VALUES (?, ?, ?, ?)').bind(await sha(token), tipo, email, Date.now() + 3600e3)
+  ]);
+  let nome = ''; try { nome = String(JSON.parse(row.dados || '{}').nome || '').split(' ')[0]; } catch (e) {}
+  const link = siteLivros(env) + '/redefinir-senha.html?t=' + token;
+  const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0b1f3a">' +
+    '<h2 style="margin:0 0 8px">Criar nova senha</h2><p>Olá' + (nome ? ', ' + escHtml(nome) : '') + '! Recebemos um pedido para criar uma nova senha ' +
+    (tipo === 'conta' ? 'do seu acesso ao <strong>Painel do Prestador</strong>' : 'da sua conta de leitor') + ' na Soluções Omega.</p>' +
+    '<p><a href="' + link + '" style="display:inline-block;background:#f5b800;color:#0b1f3a;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Criar nova senha</a></p>' +
+    '<p style="font-size:13px;color:#555">O link vale por 1 hora e só pode ser usado uma vez. Se não foi você que pediu, ignore este e-mail: sua senha atual continua valendo.</p></div>';
+  await enviarEmail(env, email, 'Soluções Omega: criar nova senha', html);
+  return json({ ok: true, mensagem: msg });
+}
+async function lerTokenSenha(env, token) {
+  const t = String(token || '');
+  if (!/^[a-f0-9]{64}$/.test(t)) return null;
+  const row = await env.DB.prepare('SELECT token, tipo, alvo, expira FROM redefinicoes WHERE token = ?').bind(await sha(t)).first();
+  return row && row.expira > Date.now() ? row : null;
+}
+async function conferirTokenSenha(env, token) {
+  const row = await lerTokenSenha(env, token);
+  if (!row) return json({ ok: false, erro: 'Este link expirou ou já foi usado. Peça um novo.' });
+  const e = row.alvo, i = e.indexOf('@');
+  return json({ ok: true, tipo: row.tipo, email: e.slice(0, Math.min(2, i)) + '•••' + e.slice(i) });
+}
+async function redefinirSenha(req, env) {
+  await limitar(env, 'redef:' + ip(req), 20, 3600, 'Muitas tentativas. Tente daqui a uma hora.');
+  const b = await corpo(req), nova = String(b.nova || '');
+  const row = await lerTokenSenha(env, b.token);
+  if (!row) throw new Falha('Este link expirou ou já foi usado. Peça um novo.', 400);
+  if (nova.length < 6) throw new Falha('A nova senha precisa ter pelo menos 6 caracteres.');
+  const hash = await hashNovo(nova), email = row.alvo;
+  const stmts = [env.DB.prepare('DELETE FROM redefinicoes WHERE tipo = ? AND alvo = ?').bind(row.tipo, email)];
+  if (row.tipo === 'conta') {
+    const c = await env.DB.prepare('SELECT id FROM contas WHERE email = ?').bind(email).first();
+    if (!c) throw new Falha('Cadastro não encontrado.', 404);
+    stmts.push(env.DB.prepare('UPDATE contas SET pwd = ? WHERE id = ?').bind(hash, c.id));
+    stmts.push(env.DB.prepare('DELETE FROM sessoes WHERE conta_id = ?').bind(c.id));
+    stmts.push(env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind('login:' + email));
+  } else {
+    stmts.push(env.DB.prepare('UPDATE leitores SET pwd = ? WHERE email = ?').bind(hash, email));
+    stmts.push(env.DB.prepare('DELETE FROM sessoes_leitor WHERE email = ?').bind(email));
+    stmts.push(env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind('llog:' + email));
+  }
+  await env.DB.batch(stmts);
+  return json({ ok: true, tipo: row.tipo });
+}
+// Painel ADM: define uma senha nova para um autor/prestador (ou gera uma, se vier vazia).
+async function adminNovaSenha(req, env, id) {
+  const b = await corpo(req);
+  const row = await env.DB.prepare('SELECT id, email FROM contas WHERE id = ?').bind(id).first();
+  if (!row) throw new Falha('Conta não encontrada.', 404);
+  const senha = String(b.senha || '').trim() || ('om' + rand(4));
+  if (senha.length < 6) throw new Falha('A senha precisa ter pelo menos 6 caracteres.');
+  await env.DB.batch([
+    env.DB.prepare('UPDATE contas SET pwd = ? WHERE id = ?').bind(await hashNovo(senha), id),
+    env.DB.prepare('DELETE FROM sessoes WHERE conta_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind('login:' + row.email)
+  ]);
+  return json({ ok: true, senha, email: row.email });
+}
+const SCRIPT_ESQUECI = '<script>(function(){function por(){var p=document.getElementById("l-pwd")||document.querySelector("form input[type=password]");' +
+  'if(!p||document.getElementById("om-esqueci"))return;var c=p.closest(".field")||p.parentNode;var d=document.createElement("p");d.id="om-esqueci";' +
+  'd.style.cssText="margin:-4px 0 14px;text-align:right;font-size:13px";d.innerHTML=\'<a href="/redefinir-senha.html?tipo=conta" style="color:#0f3a66;font-weight:600">Esqueci minha senha</a>\';' +
+  'c.parentNode.insertBefore(d,c.nextSibling);}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",por);else por();})();</script>';
+function comLinkEsqueci(res) {
+  if (!res.ok || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
+  return new HTMLRewriter().on('body', { element(el) { el.append(SCRIPT_ESQUECI, { html: true }); } }).transform(res);
+}
+
 // ---------------------------------------------------------------- contas (gravação comum)
 async function gravarConta(env, u) {
   delete u.pwdHash;
@@ -264,6 +377,13 @@ async function novoPedido(req, env) {
   let id = /^OM\d{5,12}$/.test(p.id || '') ? p.id : 'OM' + String(Date.now()).slice(-7);
   if (await env.DB.prepare('SELECT 1 FROM pedidos WHERE id = ?').bind(id).first()) id = id + rand(2).toUpperCase();
   p.id = id; p.status = 'aguardando_pagamento'; p.criadoEm = agora();
+  // Leitor logado: o pedido fica na conta dele (é por esse e-mail que os e-books aparecem em "Meus livros").
+  if (b.leitorToken) {
+    const lt = await leitorPorToken(env, b.leitorToken);
+    if (lt) { p.leitorEmail = lt.email; p.cliente.email = lt.email; }
+  }
+  const temDigital = p.itens.some((i) => i && i.tipo !== 'vale' && (i.formato === 'ebook' || i.formato === 'audio'));
+  if (temDigital && !p.leitorEmail && env.INFINITEPAY_HANDLE) throw new Falha('Entre ou crie sua conta de leitor para comprar e-books: é nela que o livro fica guardado.', 401);
 
   // Vale presente usado como pagamento: o servidor confere e abate, nunca confia no valor que veio da tela.
   if (p.vale && p.vale.codigo) {
@@ -316,7 +436,20 @@ async function novoPedido(req, env) {
     });
     await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), autorId).run();
   }
-  return json({ pedido: p }, 201);
+  // Pagamento online: cria o link da InfinitePay com o total conferido no servidor.
+  let checkoutUrl = '';
+  if (env.INFINITEPAY_HANDLE) {
+    try {
+      const tot = await totalDoServidor(env, p);
+      p.totalServidor = tot.total; if (tot.aviso) p.avisoTotal = tot.aviso;
+      if (tot.ok && tot.total >= 1) {
+        checkoutUrl = await criarLinkInfinitePay(env, p, tot.total);
+        p.pagamentoOnline = { gateway: 'infinitepay', link: checkoutUrl, criado: agora() };
+        await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
+      }
+    } catch (e) { console.error('InfinitePay:', e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 200); }
+  }
+  return json({ pedido: p, checkoutUrl }, 201);
 }
 
 async function novaCarta(req, env) {
@@ -811,6 +944,7 @@ async function criarLeiturasDoPedido(env, p) {
       nome: (p.cliente && p.cliente.nome) || '', email: (p.cliente && p.cliente.email) || ''
     };
     await gravarLeitura(env, l);
+    if (l.email) await env.DB.prepare('INSERT OR IGNORE INTO leitor_chaves (email, codigo, criado) VALUES (?, ?, ?)').bind(String(l.email).trim().toLowerCase(), l.codigo, agora()).run();
     feitas.push({ codigo: l.codigo, livroId: l.livroId, titulo: l.titulo, formato: l.formato });
   }
   return feitas;
@@ -998,4 +1132,193 @@ async function correiosTeste(env) {
     await correiosAuth(env, true);
     return json({ ok: true, ambiente: correiosBase(env), expira: new Date(correiosToken.expira).toISOString(), servicos: correiosServicos(env) });
   } catch (e) { return json({ ok: false, erro: e.message, ambiente: correiosBase(env) }); }
+}
+
+
+// ---------------------------------------------------------------- conta do leitor
+// O leitor cria a conta na hora da compra (e-mail + senha). Os e-books pagos ficam
+// ligados a esse e-mail e aparecem em "Meus livros" na página de Livros.
+function limpaEmail(e) { return String(e || '').trim().toLowerCase().slice(0, 160); }
+async function novaSessaoLeitor(env, email) {
+  const token = rand(32);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessoes_leitor WHERE expira < ?').bind(Date.now()),
+    env.DB.prepare('INSERT INTO sessoes_leitor (token, email, expira) VALUES (?, ?, ?)').bind(await sha(token), email, Date.now() + 90 * 864e5)
+  ]);
+  return token;
+}
+function leitorPublico(row) { const d = JSON.parse(row.dados || '{}'); return { email: row.email, nome: d.nome || '', whats: d.whats || '' }; }
+async function leitorCadastro(req, env) {
+  await limitar(env, 'lcad:' + ip(req), 10, 3600, 'Muitos cadastros a partir desta conexão. Tente mais tarde.');
+  const b = await corpo(req), email = limpaEmail(b.email), senha = String(b.senha || '');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Falha('E-mail inválido.');
+  if (senha.length < 6) throw new Falha('A senha precisa ter pelo menos 6 caracteres.');
+  if (await env.DB.prepare('SELECT 1 FROM leitores WHERE email = ?').bind(email).first()) throw new Falha('Este e-mail já tem conta. Use "Já tenho conta" e entre com a sua senha.', 409);
+  const dados = { nome: texto(b.nome, 120), whats: texto(b.whats, 30) };
+  await env.DB.prepare('INSERT INTO leitores (email, pwd, dados, criado) VALUES (?, ?, ?, ?)').bind(email, await hashNovo(senha), JSON.stringify(dados), agora()).run();
+  return json({ token: await novaSessaoLeitor(env, email), leitor: { email, nome: dados.nome, whats: dados.whats } }, 201);
+}
+async function leitorLogin(req, env) {
+  const b = await corpo(req), email = limpaEmail(b.email);
+  await limitar(env, 'llog:' + email, 8, 900, 'Muitas tentativas. Aguarde 15 minutos e tente de novo.', true);
+  const row = await env.DB.prepare('SELECT email, pwd, dados FROM leitores WHERE email = ?').bind(email).first();
+  if (!row || !(await conferirSenha(env, { id: null, pwd: row.pwd }, String(b.senha || '')))) throw new Falha('E-mail ou senha incorretos.', 401);
+  await env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind('llog:' + email).run();
+  return json({ token: await novaSessaoLeitor(env, email), leitor: leitorPublico(row) });
+}
+async function leitorPorToken(env, t) {
+  if (!t) return null;
+  const s = await env.DB.prepare('SELECT email, expira FROM sessoes_leitor WHERE token = ?').bind(await sha(String(t))).first();
+  if (!s || s.expira < Date.now()) return null;
+  const row = await env.DB.prepare('SELECT email, dados FROM leitores WHERE email = ?').bind(s.email).first();
+  return row ? leitorPublico(row) : null;
+}
+async function leitorDaSessao(req, env) {
+  const l = await leitorPorToken(env, bearer(req));
+  if (!l) throw new Falha('Entre novamente na sua conta.', 401);
+  return l;
+}
+async function livrosDoLeitor(env, email) {
+  const rs = await env.DB.prepare('SELECT codigo FROM leitor_chaves WHERE email = ? ORDER BY criado DESC LIMIT 200').bind(email).all();
+  const out = [];
+  for (const r of rs.results || []) {
+    const l = await lerLeitura(env, r.codigo);
+    if (!l || l.status !== 'ativa') continue;
+    out.push({ codigo: l.codigo, titulo: l.titulo || '', autor: l.autor || '', formato: l.formato || 'ebook', pedidoId: l.pedidoId || '', criado: l.criado || '' });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- pagamento online (InfinitePay)
+// Docs: https://www.infinitepay.io/checkout-documentacao — o webhook não tem assinatura,
+// por isso todo aviso é conferido em /payment_check antes de liberar qualquer coisa.
+function siteLivros(env) { return String(env.SITE_LIVROS || 'https://livros.solucoesomega.com.br').replace(/\/+$/, ''); }
+function cfgDe(lista, nome) { const pre = 'cfg:frete-' + nome + '='; const x = (lista || []).find((s) => String(s).indexOf(pre) === 0); return x == null ? null : String(x).slice(pre.length); }
+async function totalDoServidor(env, p) {
+  // Recalcula o total com os preços do banco: a tela pode ter sido alterada.
+  let soma = 0, fisico = 0;
+  const contas = {};
+  for (const i of p.itens) {
+    const qtd = Math.max(1, Math.min(50, parseInt(i.qty, 10) || 1));
+    if (i.tipo === 'vale') { const v = Math.round((Number(i.preco) || 0) * 100) / 100; if (!(v >= 10 && v <= 200)) return { ok: false, aviso: 'Vale presente fora do limite.' }; soma += v * qtd; continue; }
+    if (!i.autorId || !i.livroId) return { ok: false, aviso: 'Livro de exemplo não pode ser pago online.' };
+    if (!contas[i.autorId]) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : {}; }
+    const l = (contas[i.autorId].livros || []).find((x) => x.id === i.livroId);
+    if (!l) return { ok: false, aviso: 'Livro não encontrado: ' + (i.titulo || i.livroId) };
+    const fmt = i.formato || l.formato || 'fisico';
+    const pr = l.formatos && l.formatos[fmt] && Number(l.formatos[fmt].preco) > 0 ? Number(l.formatos[fmt].preco) : Number(l.preco) || 0;
+    soma += pr * qtd;
+    if (fmt !== 'ebook' && fmt !== 'audio') fisico += pr * qtd;
+  }
+  let frete = 0;
+  if (p.frete && p.entrega !== undefined && fisico > 0) {
+    const cfg = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'ocultos'").first();
+    const lista = cfg ? JSON.parse(cfg.dados) : [];
+    const modo = p.frete.modo;
+    if (modo === 'combinar') return { ok: false, aviso: 'Frete a combinar: pagamento pelo WhatsApp.' };
+    if (modo === 'correios') { if (p.frete.valorConferido == null) return { ok: false, aviso: 'Frete dos Correios sem conferência.' }; frete = Number(p.frete.valorConferido); }
+    else if (modo === 'fixo') frete = parseFloat(cfgDe(lista, 'fixo')) || 0;
+    else if (modo === 'gratis') { const min = parseFloat(cfgDe(lista, 'gratis')) || 0; if (cfgDe(lista, 'gratis') === null || fisico < min) return { ok: false, aviso: 'Frete grátis não se aplica.' }; }
+    else if (modo === 'retirada') { if (cfgDe(lista, 'retirada') === null) return { ok: false, aviso: 'Retirada desativada.' }; }
+  }
+  const vale = p.vale && p.vale.valor ? Number(p.vale.valor) : 0;   // já conferido e abatido pelo servidor
+  const total = Math.max(0, Math.round((soma + frete - vale) * 100) / 100);
+  return { ok: true, total, aviso: Math.abs(total - Number(p.total || 0)) > 0.009 ? 'Total da tela (' + p.total + ') diferente do conferido (' + total + ').' : '' };
+}
+async function criarLinkInfinitePay(env, p, total) {
+  const c = p.cliente || {}, e = p.entrega || null;
+  const fone = soNum(c.whats);
+  const corpoReq = {
+    handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(),
+    order_nsu: p.id,
+    items: [{ quantity: 1, price: Math.round(total * 100), description: ('Pedido ' + p.id + ' — Soluções Omega Livros').slice(0, 120) }],
+    redirect_url: siteLivros(env) + '/livros.html?pedido=' + encodeURIComponent(p.id),
+    webhook_url: siteLivros(env) + '/api/infinitepay/webhook',
+    customer: { name: texto(c.nome, 120), email: texto(c.email, 160), phone_number: fone.length >= 10 ? '+55' + fone.replace(/^55(?=\d{10,11}$)/, '') : undefined }
+  };
+  if (e && e.cep) corpoReq.address = { cep: soNum(e.cep), street: texto(e.rua, 120), number: texto(e.num, 20), neighborhood: texto(e.bairro, 80), city: texto(e.cidade, 80), state: texto(e.uf, 2), complement: texto(e.comp, 80) };
+  const res = await fetch('https://api.checkout.infinitepay.io/links', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(corpoReq) });
+  const d = await res.json().catch(() => ({}));
+  const link = d.url || d.link || d.checkout_url || (d.data && (d.data.url || d.data.link)) || '';
+  if (!res.ok || !link) throw new Error('InfinitePay recusou o link (' + res.status + '): ' + JSON.stringify(d).slice(0, 160));
+  return link;
+}
+async function webhookInfinitePay(req, env) {
+  let b = {};
+  try { b = await req.json(); } catch (e) { return json({ erro: 'json' }, 400); }
+  const id = String(b.order_nsu || '');
+  if (!/^OM[\w]{5,20}$/.test(id)) return json({ ok: true, ignorado: true });
+  const tarefa = confirmarPagamento(env, id, b.invoice_slug || b.slug, b.transaction_nsu, b).catch((e) => console.error('webhook', e));
+  if (env.__ctx && env.__ctx.waitUntil) { env.__ctx.waitUntil(tarefa); return json({ ok: true }); }
+  await tarefa; return json({ ok: true });
+}
+async function confirmarPagamento(env, id, slug, transacao, aviso) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
+  if (!row) return { ok: false, erro: 'Pedido não encontrado.' };
+  const p = JSON.parse(row.dados);
+  const resumo = () => ({ ok: true, pago: /pago|enviado|entregue/.test(p.status), status: p.status, livros: (p.leituras || []).map((x) => ({ codigo: x.codigo, titulo: x.titulo, formato: x.formato })), email: !!p.emailEnviado });
+  if (/pago|enviado|entregue/.test(p.status)) return resumo();
+  if (!env.INFINITEPAY_HANDLE || !slug || !transacao) return resumo();
+  const res = await fetch('https://api.checkout.infinitepay.io/payment_check', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({ handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(), order_nsu: id, transaction_nsu: String(transacao), slug: String(slug) })
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!(d && d.success && d.paid)) return resumo();
+  const esperado = Math.round(Number(p.totalServidor || 0) * 100);
+  if (esperado && Number(d.amount) < esperado) { p.pagamentoErro = 'Valor pago menor que o pedido (' + d.amount + ' < ' + esperado + ').'; await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); return resumo(); }
+  p.status = 'pago'; p.pagoEm = agora();
+  p.pagamentoOnline = Object.assign({}, p.pagamentoOnline || {}, { pago: true, valor: (Number(d.paid_amount || d.amount) || 0) / 100, metodo: d.capture_method || '', parcelas: d.installments || 1, transacao: String(transacao), slug: String(slug), recibo: (aviso && aviso.receipt_url) || '' });
+  if (Array.isArray(p.valesGerados)) for (const cod of p.valesGerados) { const vv = await lerVale(env, cod); if (vv && vv.status === 'pendente') { vv.status = 'ativo'; await gravarVale(env, vv); } }
+  const novas = await criarLeiturasDoPedido(env, p);
+  if (novas.length) p.leituras = (p.leituras || []).concat(novas);
+  await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
+  // Avisa o autor: o pedido dele passa para "em andamento".
+  const autores = {};
+  (p.itens || []).forEach((i) => { if (i && i.autorId) autores[i.autorId] = 1; });
+  for (const aid of Object.keys(autores)) {
+    const r2 = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(aid).first(); if (!r2) continue;
+    const u = JSON.parse(r2.dados); let mudou = false;
+    (u.pedidos || []).forEach((x) => { if (x.pedidoId === id && x.status === 'novo') { x.status = 'em_andamento'; mudou = true; } });
+    if (mudou) await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), aid).run();
+  }
+  if (!p.emailEnviado) {
+    const ok = await emailLivrosLiberados(env, p, p.leituras || []);
+    if (ok) { p.emailEnviado = agora(); await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); }
+  }
+  return resumo();
+}
+
+// ---------------------------------------------------------------- e-mail
+async function enviarEmail(env, para, assunto, html) {
+  const de = env.EMAIL_REMETENTE || 'Soluções Omega Livros <livros@solucoesomega.com.br>';
+  try {
+    if (env.RESEND_API_KEY) {
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { 'Authorization': 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: de, to: [para], subject: assunto, html }) });
+      if (!r.ok) console.error('Resend', r.status, await r.text());
+      return r.ok;
+    }
+    if (env.BREVO_API_KEY) {
+      const m = de.match(/^(.*?)\s*<([^>]+)>$/) || [null, 'Soluções Omega Livros', de];
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ sender: { name: m[1] || 'Soluções Omega Livros', email: m[2] }, to: [{ email: para }], subject: assunto, htmlContent: html }) });
+      if (!r.ok) console.error('Brevo', r.status, await r.text());
+      return r.ok;
+    }
+  } catch (e) { console.error('email', e); }
+  return false;
+}
+function escHtml(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+async function emailLivrosLiberados(env, p, leituras) {
+  const para = (p.cliente && p.cliente.email) || p.leitorEmail;
+  if (!para || !leituras || !leituras.length) return false;
+  const site = siteLivros(env), nome = String((p.cliente && p.cliente.nome) || '').split(' ')[0];
+  const lista = leituras.map((l) => '<tr><td style="padding:12px 0;border-bottom:1px solid #eee"><strong>' + escHtml(l.titulo || 'Seu livro') + '</strong>' + (l.formato === 'audio' ? ' (audiolivro)' : '') +
+    '<br><a href="' + site + '/ler.html?chave=' + encodeURIComponent(l.codigo) + '" style="display:inline-block;margin-top:8px;background:#f5b800;color:#0b1f3a;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">' + (l.formato === 'audio' ? 'Ouvir agora' : 'Ler agora') + '</a>' +
+    '<br><span style="font-size:12px;color:#666">Chave de leitura: ' + escHtml(l.codigo) + '</span></td></tr>').join('');
+  const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0b1f3a">' +
+    '<h2 style="margin:0 0 8px">Pagamento confirmado! 📚</h2><p>Olá' + (nome ? ', ' + escHtml(nome) : '') + '! Recebemos o pagamento do pedido <strong>' + escHtml(p.id) + '</strong>. Seus livros já estão liberados:</p>' +
+    '<table style="width:100%;border-collapse:collapse">' + lista + '</table>' +
+    '<p style="margin-top:18px">Eles também ficam guardados na sua conta: entre em <a href="' + site + '/livros.html?meus=1">Meus livros</a> com o e-mail <strong>' + escHtml(para) + '</strong> e a senha que você criou na compra.</p>' +
+    '<p style="font-size:12px;color:#888">Soluções Omega Livros · Dúvidas? Responda este e-mail.</p></div>';
+  return enviarEmail(env, para, 'Seus livros do pedido ' + p.id + ' estão liberados', html);
 }

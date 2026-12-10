@@ -371,8 +371,25 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
           </div>
           <div class="field"><label>Endere&ccedil;o (quando for o caso)</label><input id="ct-end" maxlength="200"></div>
           <div class="field"><label>Descri&ccedil;&atilde;o / apresenta&ccedil;&atilde;o</label><textarea id="ct-desc" rows="3" maxlength="4000"></textarea></div>
+          <div class="field"><label>Redes sociais (aparecem como botões no site; deixe vazio o que não tiver)</label>
+            <div class="grid2">
+              <input id="ct-rd-instagram" maxlength="200" placeholder="Instagram (ex.: @nome ou link)">
+              <input id="ct-rd-facebook" maxlength="200" placeholder="Facebook (link da página)">
+              <input id="ct-rd-tiktok" maxlength="200" placeholder="TikTok (ex.: @nome ou link)">
+              <input id="ct-rd-youtube" maxlength="200" placeholder="YouTube (link do canal)">
+              <input id="ct-rd-linkedin" maxlength="200" placeholder="LinkedIn (link do perfil)">
+              <input id="ct-rd-site" maxlength="200" placeholder="Site (ex.: www.meusite.com.br)">
+            </div></div>
           <div class="field"><label>Foto do perfil (autor ou prestador)</label><input id="ct-foto" type="file" accept="image/*"><div id="ct-foto-prev" style="margin-top:8px"></div><button class="btn btn-ghost btn-sm" type="button" id="ct-foto-rem" style="margin-top:6px">Remover foto</button></div>
           <div class="field" id="ct-senha-box"><label>Senha de acesso (deixe vazio e o sistema cria uma)</label><input id="ct-senha" maxlength="60" placeholder="M&iacute;nimo 6 caracteres"></div>
+          <div class="field hidden" id="ct-nsenha-box" style="background:#fff6d6;border:1px solid #f0d98a;border-radius:12px;padding:12px 14px">
+            <label for="ct-nsenha">Redefinir senha de acesso ao Painel do Prestador</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input id="ct-nsenha" maxlength="60" placeholder="Nova senha (vazio = o sistema cria uma)" style="flex:1 1 220px">
+              <button class="btn btn-gold" type="button" id="ct-nsenha-btn">Definir nova senha</button>
+            </div>
+            <div id="ct-nsenha-aviso" style="margin-top:8px;font-size:13px"></div>
+          </div>
           <button class="btn btn-navy" type="button" id="ct-salvar">Salvar cadastro</button>
           <div id="ct-aviso" style="margin-top:12px"></div>
         </div>
@@ -793,6 +810,11 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if (r && r.conta) { MEM = MEM.concat([r.conta]); snapList('contas', MEM); }
     return r;
   }
+  // O ADM define (ou gera) uma senha nova para um autor/prestador que perdeu o acesso.
+  function novaSenhaAdm(id, senha) {
+    if (!API.on) throw new Error('Conecte o Painel ADM ao servidor para redefinir senhas.');
+    return call('POST', '/api/admin/contas/' + encodeURIComponent(id) + '/senha', { senha: senha || '' }, adminKey());
+  }
   function saveAccounts(list) {
     if (!API.on) return write(ACCOUNTS, list);
     if (CTX === 'admin' || CTX === 'painel') {
@@ -1077,7 +1099,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     get CATEGORIAS() { return listaCategorias(); }, get GENEROS() { return catalogo().generos; }, catalogo: catalogo, salvarCatalogo: salvarCatalogo, SERVICOS_PADRAO: SERVICOS_PADRAO, LIMITS: LIMITS,
     norm: norm, categoria: categoria, esc: esc, hashPwd: hashPwd, mb: mb,
     accounts: accounts, saveAccounts: saveAccounts, account: account, byEmail: byEmail,
-    saveAccount: saveAccount, updateAccount: updateAccount, createAccount: createAccount, criarContaAdm: criarContaAdm,
+    saveAccount: saveAccount, updateAccount: updateAccount, createAccount: createAccount, criarContaAdm: criarContaAdm, novaSenhaAdm: novaSenhaAdm,
     login: login, session: session, logout: logout, isAutor: isAutor, isPrestador: isPrestador,
     publicName: publicName, providersByCategory: providersByCategory, publishedBooks: publishedBooks,
     legacyQueue: legacyQueue, saveLegacyQueue: saveLegacyQueue,
@@ -1242,6 +1264,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     for (var k in c) if ($(c[k])) $(c[k]).value = '';
     if ($('ct-tipo')) $('ct-tipo').value = 'prestador';
     if ($('ct-status')) $('ct-status').value = 'ativo';
+    ['instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'site'].forEach(function (k) { if ($('ct-rd-' + k)) $('ct-rd-' + k).value = ''; });
     CT_FOTO = undefined; if ($('ct-foto')) $('ct-foto').value = ''; ctMostrarFoto(null);
     $('ct-aviso').innerHTML = '';
   }
@@ -1253,6 +1276,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     $('ct-form-t').textContent = id ? 'Editar cadastro' : 'Novo cadastro';
     $('ct-email').disabled = !!id;
     $('ct-senha-box').style.display = id ? 'none' : '';
+    $('ct-nsenha-box').classList.toggle('hidden', !id);
+    $('ct-nsenha').value = ''; $('ct-nsenha-aviso').innerHTML = '';
     if (id) {
       var u = S.account(id); if (!u) { toast('Cadastro não encontrado.', true); return; }
       var c = u.cadastro || {};
@@ -1264,12 +1289,31 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       $('ct-espec').value = (c.especialidades || []).join(', ');
       $('ct-end').value = c.endereco || ''; $('ct-desc').value = u.desc || '';
       ctMostrarFoto((u.perfil && u.perfil.foto) || null);
+      var rd = (u.perfil && u.perfil.redes) || {};
+      REDES_CT.forEach(function (k) { $('ct-rd-' + k).value = rd[k] || ''; });
     }
     $('ct-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  var REDES_CT = ['instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'site'];
+  function ctRedes() { var o = {}; REDES_CT.forEach(function (k) { var v = $('ct-rd-' + k).value.trim(); if (v) o[k] = v.slice(0, 200); }); return o; }
   function ctFechar() { CT_ED = null; $('ct-form').classList.add('hidden'); ctLimpar(); }
 
   if ($('ct-novo')) $('ct-novo').onclick = function () { ctAbrir(null); };
+  if ($('ct-nsenha-btn')) $('ct-nsenha-btn').onclick = function () {
+    if (!CT_ED) return;
+    var nova = $('ct-nsenha').value.trim();
+    if (nova && nova.length < 6) { toast('A senha precisa ter pelo menos 6 caracteres.', true); return; }
+    var u = S.account(CT_ED) || {};
+    if (!confirm('Trocar a senha de ' + (u.nome || u.email || 'este cadastro') + '? A senha antiga deixa de funcionar.')) return;
+    guard(function () {
+      var r = S.novaSenhaAdm(CT_ED, nova);
+      $('ct-nsenha').value = '';
+      $('ct-nsenha-aviso').innerHTML = '<div class="notice ok">Senha trocada. Entregue estes dados de acesso por um canal seguro (WhatsApp ou pessoalmente):<br>' +
+        'E-mail: <strong>' + esc(r.email || u.email || '') + '</strong><br>Senha: <strong>' + esc(r.senha) + '</strong><br>' +
+        'Login em <strong>painel-prestador.html</strong>. Ela pode trocar a senha depois, em Minha conta.</div>';
+      toast('Senha redefinida.');
+    });
+  };
   if ($('ct-cancelar')) $('ct-cancelar').onclick = ctFechar;
 
   if ($('ct-salvar')) $('ct-salvar').onclick = function () {
@@ -1292,6 +1336,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           x.cadastro = Object.assign({}, x.cadastro || {}, cad);
           if (x.tipo !== 'prestador' && x.status === 'ativo') x.autorAprovado = true;
           if (CT_FOTO !== undefined) x.perfil = Object.assign({}, x.perfil || {}, { foto: CT_FOTO });
+          x.perfil = Object.assign({}, x.perfil || {}, { redes: ctRedes() });
         });
         if (!u) { toast('Cadastro não encontrado.', true); return; }
         toast('Cadastro atualizado.');
@@ -1301,8 +1346,9 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           nome: nome, email: email, whats: $('ct-whats').value.trim(), tipo: $('ct-tipo').value,
           status: $('ct-status').value, desc: $('ct-desc').value.trim(), cadastro: cad
         }, $('ct-senha').value.trim());
-        if (CT_FOTO && r2 && r2.conta && r2.conta.id) {
-          S.updateAccount(r2.conta.id, function (x) { x.perfil = Object.assign({}, x.perfil || {}, { foto: CT_FOTO }); });
+        if (r2 && r2.conta && r2.conta.id) {
+          var redesNovas = ctRedes();
+          S.updateAccount(r2.conta.id, function (x) { x.perfil = Object.assign({}, x.perfil || {}, CT_FOTO ? { foto: CT_FOTO } : {}, { redes: redesNovas }); });
         }
         $('ct-aviso').innerHTML = '<div class="notice ok">Cadastro criado. Entregue estes dados de acesso a ' + esc(nome) + ':<br>' +
           'E-mail: <strong>' + esc(email) + '</strong><br>Senha: <strong>' + esc((r2 && r2.senha) || '(a que você digitou)') + '</strong><br>' +
@@ -1500,14 +1546,15 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       '<div class="field"><label>Peso (gramas)</label><input id="lve-peso" type="number" min="0" step="1" value="' + esc(v(l.peso)) + '"></div>' +
       '<div class="field"><label>Altura (cm)</label><input id="lve-altura" type="number" min="0" step="0.1" value="' + esc(v(l.altura)) + '"></div>' +
       '<div class="field"><label>Largura (cm)</label><input id="lve-largura" type="number" min="0" step="0.1" value="' + esc(v(l.largura)) + '"></div>' +
-      '<div class="field"><label>Espessura (cm)</label><input id="lve-espessura" type="number" min="0" step="0.1" value="' + esc(v(l.espessura)) + '"></div></div>' +
+      '<div class="field"><label>Espessura (cm)</label><input id="lve-espessura" type="number" min="0" step="0.1" value="' + esc(v(l.espessura)) + '"></div>' +
+      '<div class="field"><label><input type="checkbox" id="lve-lanc" style="width:auto;height:auto;margin-right:6px"' + (l.lancamento ? ' checked' : '') + '>Lançamento</label><div class="hint">Aparece com o selo "Lançamento", primeiro na lista e no filtro Lançamentos da página de Livros.</div></div></div>' +
       '<div style="margin-top:12px;display:flex;gap:8px"><button class="btn btn-navy" type="button" id="lve-salvar">Salvar livro</button><button class="btn btn-ghost" type="button" id="lve-cancel">Cancelar</button></div>';
     $('lve-cancel').onclick = function () { fecharEdit('lv-edit'); };
     $('lve-salvar').onclick = function () {
       var num = function (id) { var n = parseFloat($(id).value); return isNaN(n) ? null : n; };
       var d = { titulo: $('lve-titulo').value.trim(), genero: $('lve-genero').value, sinopse: $('lve-sinopse').value.trim(), formato: $('lve-formato').value,
         preco: num('lve-preco'), precoAnterior: num('lve-preco-ant'), estoque: parseInt($('lve-estoque').value, 10) || 0, paginas: $('lve-paginas').value,
-        isbn: $('lve-isbn').value.trim(), peso: num('lve-peso'), altura: num('lve-altura'), largura: num('lve-largura'), espessura: num('lve-espessura') };
+        isbn: $('lve-isbn').value.trim(), peso: num('lve-peso'), altura: num('lve-altura'), largura: num('lve-largura'), espessura: num('lve-espessura'), lancamento: $('lve-lanc').checked };
       if (!d.titulo || !d.genero || d.preco == null || d.preco < 0) { toast('Preencha título, gênero e preço.', true); return; }
       if (d.formato !== 'ebook' && !d.peso) { toast('Informe o peso do livro físico (gramas).', true); return; }
       if (guard(function () { S.updateAccount(uid, function (x) { var y = (x.livros || []).find(function (z) { return z.id === lid; }); if (y) Object.assign(y, d, { editadoPeloAdmin: new Date().toISOString() }); }); })) { toast('Livro atualizado.'); fecharEdit('lv-edit'); renderAll(); }
@@ -1738,6 +1785,9 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           (p.frete ? '<br>Frete: ' + esc(p.frete.nome) + (p.frete.modo === 'combinar' ? ' — <strong>a informar ao leitor</strong>' : ' — ' + (p.frete.valor > 0 ? money(p.frete.valor) : 'grátis')) +
             (p.frete.modo === 'correios' && p.frete.prazo ? ' · até ' + esc(p.frete.prazo) + ' dias' : '') +
             (p.frete.divergente ? ' · <strong style="color:#b42318">Correios conferiu ' + money(p.frete.valorConferido) + '</strong>' : '') : '') + (p.obs ? '<br>Obs.: ' + esc(p.obs) : '') +
+          (p.pagamentoOnline ? '<br>💳 InfinitePay: ' + (p.pagamentoOnline.pago ? '<strong style="color:#067647">pago ' + money(p.pagamentoOnline.valor) + '</strong>' + (p.pagamentoOnline.metodo ? ' (' + esc(p.pagamentoOnline.metodo) + ')' : '') + (p.pagamentoOnline.recibo && /^https:/.test(p.pagamentoOnline.recibo) ? ' · <a href="' + esc(p.pagamentoOnline.recibo) + '" target="_blank" rel="noopener">recibo</a>' : '') : 'link de pagamento enviado, aguardando') : '') +
+          (p.emailEnviado ? '<br>✉️ Livros enviados por e-mail' : '') +
+          (p.avisoTotal ? '<br><strong style="color:#b42318">⚠️ ' + esc(p.avisoTotal) + '</strong>' : '') + (p.pagamentoErro ? '<br><strong style="color:#b42318">⚠️ ' + esc(p.pagamentoErro) + '</strong>' : '') +
           (e ? '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-rastro-cod="' + esc(p.id) + '" value="' + esc(p.rastreio || '') + '" placeholder="Código de rastreio (ex.: AB123456789BR)" maxlength="13" style="border:1.5px solid var(--line-2);border-radius:10px;padding:6px 10px;font:inherit;width:240px;text-transform:uppercase">' +
             '<button class="btn btn-ghost btn-sm" type="button" data-rastro-salvar="' + esc(p.id) + '">Salvar código</button>' +
             (p.rastreio ? '<button class="btn btn-ghost btn-sm" type="button" data-rastro-ver="' + esc(p.rastreio) + '">Rastrear</button>' : '') + '</div><div class="meta" data-rastro-res="' + esc(p.id) + '"></div>' : '') + '</div></div>' +

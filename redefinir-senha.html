@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Criar nova senha | Soluções Omega</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root { --navy:#0b2a4a; --navy-2:#0f3a66; --gold:#f7c52b; --gold-2:#e3ad12; --bg:#f3f5f9; --line:#d3dbe7; --text:#13233b; --muted:#66758c; --ok:#0f8a4f; --ok-soft:#e3f6ec; --bad:#c0352b; --bad-soft:#fdecea; }
+* { box-sizing:border-box; }
+body { margin:0; min-height:100vh; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:linear-gradient(160deg,var(--navy) 0%,var(--navy-2) 55%,var(--bg) 55.1%); color:var(--text); display:flex; align-items:center; justify-content:center; padding:24px 16px; }
+.box { width:100%; max-width:420px; background:#fff; border-radius:18px; box-shadow:0 10px 40px rgba(11,42,74,.18); padding:30px 26px; }
+.marca { font-weight:800; color:var(--navy); font-size:15px; margin-bottom:18px; letter-spacing:.2px; }
+.marca span { color:var(--gold-2); }
+h1 { font-size:22px; margin:0 0 6px; color:var(--navy); }
+p.sub { margin:0 0 20px; color:var(--muted); font-size:14px; line-height:1.5; }
+label { display:block; font-size:13px; font-weight:600; margin:14px 0 6px; }
+input[type=email], input[type=password], input[type=text] { width:100%; padding:12px 14px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:15px; }
+input:focus { outline:2px solid var(--gold); border-color:var(--gold-2); }
+.tipos { display:flex; gap:8px; margin-top:6px; }
+.tipos label { flex:1; margin:0; border:1px solid var(--line); border-radius:10px; padding:10px; font-weight:500; cursor:pointer; text-align:center; font-size:13px; }
+.tipos input { display:none; }
+.tipos input:checked + span { font-weight:700; color:var(--navy); }
+.tipos label:has(input:checked) { border-color:var(--gold-2); background:#fff6d6; }
+button { width:100%; margin-top:20px; padding:13px; border:0; border-radius:10px; background:var(--gold); color:var(--navy); font:inherit; font-weight:800; font-size:15px; cursor:pointer; }
+button:disabled { opacity:.6; cursor:wait; }
+.msg { margin-top:16px; padding:12px 14px; border-radius:10px; font-size:14px; line-height:1.5; }
+.msg.ok { background:var(--ok-soft); color:var(--ok); }
+.msg.bad { background:var(--bad-soft); color:var(--bad); }
+.hidden { display:none !important; }
+.links { margin-top:20px; font-size:13px; text-align:center; color:var(--muted); }
+.links a { color:var(--navy-2); font-weight:600; }
+.ver { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); margin-top:8px; font-weight:400; }
+</style>
+</head>
+<body>
+<main class="box">
+  <div class="marca">Soluções <span>Omega</span></div>
+
+  <!-- Pedir o link -->
+  <form id="f-pedir" class="hidden" novalidate>
+    <h1>Esqueci minha senha</h1>
+    <p class="sub">Informe o e-mail do seu cadastro. Enviaremos um link para você criar uma senha nova.</p>
+    <label>Qual acesso você quer recuperar?</label>
+    <div class="tipos">
+      <label><input type="radio" name="tipo" value="conta" checked><span>Autor ou prestador</span></label>
+      <label><input type="radio" name="tipo" value="leitor"><span>Leitor (comprei livro)</span></label>
+    </div>
+    <label for="p-email">E-mail</label>
+    <input id="p-email" type="email" autocomplete="email" placeholder="seu@email.com" required>
+    <button type="submit" id="p-btn">Enviar link</button>
+    <div id="p-msg" class="msg hidden"></div>
+  </form>
+
+  <!-- Criar a senha nova -->
+  <form id="f-nova" class="hidden" novalidate>
+    <h1>Criar nova senha</h1>
+    <p class="sub" id="n-sub">Escolha uma senha nova com pelo menos 6 caracteres.</p>
+    <label for="n-senha">Nova senha</label>
+    <input id="n-senha" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres" required>
+    <label for="n-conf">Repita a nova senha</label>
+    <input id="n-conf" type="password" autocomplete="new-password" required>
+    <label class="ver"><input type="checkbox" id="n-ver"> Mostrar senha</label>
+    <button type="submit" id="n-btn">Salvar nova senha</button>
+    <div id="n-msg" class="msg hidden"></div>
+  </form>
+
+  <div class="links" id="links">
+    <a href="/painel-prestador.html">Painel do Prestador</a> · <a href="/livros?meus=1">Meus livros</a> · <a href="/">Voltar ao site</a>
+  </div>
+</main>
+
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), token = q.get('t') || '';
+  function $(id) { return document.getElementById(id); }
+  function aviso(el, txt, ok) { el.className = 'msg ' + (ok ? 'ok' : 'bad'); el.innerHTML = txt; }
+  function api(metodo, caminho, corpo) {
+    return fetch(caminho, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d._status = r.status; return d; }); })
+      .catch(function () { return { _status: 0, erro: 'Sem conexão. Verifique a internet e tente de novo.' }; });
+  }
+  function destinoLogin(tipo) {
+    return tipo === 'leitor'
+      ? '<a href="/livros?meus=1">Abrir Meus livros</a>'
+      : '<a href="/painel-prestador.html">Entrar no Painel do Prestador</a>';
+  }
+
+  if (!token) {
+    $('f-pedir').classList.remove('hidden');
+    if (q.get('tipo') === 'leitor') document.querySelector('input[name=tipo][value=leitor]').checked = true;
+    if (q.get('email')) $('p-email').value = q.get('email');
+    $('f-pedir').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = $('p-email').value.trim(), tipo = document.querySelector('input[name=tipo]:checked').value;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { aviso($('p-msg'), 'Informe um e-mail válido.'); return; }
+      $('p-btn').disabled = true;
+      api('POST', '/api/senha/esqueci', { email: email, tipo: tipo }).then(function (d) {
+        $('p-btn').disabled = false;
+        if (d.ok) aviso($('p-msg'), d.mensagem || 'Enviamos o link para o seu e-mail.', true);
+        else aviso($('p-msg'), d.mensagem || d.erro || 'Não foi possível enviar agora. Tente de novo.');
+      });
+    });
+    return;
+  }
+
+  $('f-nova').classList.remove('hidden');
+  api('GET', '/api/senha/token/' + encodeURIComponent(token)).then(function (d) {
+    if (!d.ok) {
+      aviso($('n-msg'), (d.erro || 'Este link expirou ou já foi usado.') + ' <a href="/redefinir-senha.html">Pedir um novo link</a>');
+      $('n-btn').disabled = true; return;
+    }
+    $('n-sub').textContent = 'Crie uma senha nova para ' + d.email + (d.tipo === 'leitor' ? ' (conta de leitor).' : ' (Painel do Prestador).');
+  });
+  $('n-ver').addEventListener('change', function () { var t = this.checked ? 'text' : 'password'; $('n-senha').type = t; $('n-conf').type = t; });
+  $('f-nova').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = $('n-senha').value, b = $('n-conf').value;
+    if (a.length < 6) { aviso($('n-msg'), 'A senha precisa ter pelo menos 6 caracteres.'); return; }
+    if (a !== b) { aviso($('n-msg'), 'As duas senhas não são iguais.'); return; }
+    $('n-btn').disabled = true;
+    api('POST', '/api/senha/redefinir', { token: token, nova: a }).then(function (d) {
+      if (d.ok) {
+        aviso($('n-msg'), 'Pronto! Sua senha nova já está valendo. ' + destinoLogin(d.tipo), true);
+        $('n-senha').value = $('n-conf').value = '';
+        history.replaceState(null, '', location.pathname);
+      } else { $('n-btn').disabled = false; aviso($('n-msg'), d.erro || 'Não foi possível salvar. Tente de novo.'); }
+    });
+  });
+})();
+</script>
+</body>
+</html>
