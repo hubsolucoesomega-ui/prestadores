@@ -255,8 +255,8 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 /* Cartão de livro no estilo de loja (capa inteira, nota, formato e preço com centavos pequenos) */
 #livros-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));gap:44px 28px}
 .az-card{display:flex;flex-direction:column;gap:4px;min-width:0;height:100%}
-.az-capa{position:relative;aspect-ratio:2/3;display:flex;align-items:flex-end;justify-content:center;background:#f3f4f6;border-radius:4px;overflow:hidden;cursor:pointer}
-.az-capa img{width:100%;height:100%;object-fit:contain;background:#f7f7f7;transition:transform .2s}
+.az-capa{position:relative;flex:0 0 auto;width:100%;height:auto;aspect-ratio:2/3;display:flex;align-items:flex-end;justify-content:center;background:#f3f4f6;border-radius:4px;overflow:hidden;cursor:pointer}
+.az-capa img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f7f7f7;transition:transform .2s}
 .az-card:hover .az-capa img{transform:scale(1.03)}
 .az-capa .az-emoji{font-size:56px;align-self:center}
 .az-selo{position:absolute;top:8px;left:0;background:#cc0c39;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:0 3px 3px 0}
