@@ -253,30 +253,34 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 .descubra-generos{display:flex;flex-wrap:wrap;gap:10px}
 .lv-filtros{margin-bottom:22px}
 /* Cartão de livro no estilo de loja (capa inteira, nota, formato e preço com centavos pequenos) */
-#livros-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));gap:44px 28px}
-.az-card{display:flex;flex-direction:column;gap:4px;min-width:0;height:100%}
-.az-capa{position:relative;flex:0 0 auto;width:100%;height:auto;aspect-ratio:2/3;display:flex;align-items:flex-end;justify-content:center;background:#f3f4f6;border-radius:4px;overflow:hidden;cursor:pointer}
-.az-capa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#f7f7f7;transition:transform .2s}
+#livros-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px 18px;align-items:stretch}
+.az-card{display:flex;flex-direction:column;gap:0;min-width:0;height:100%}
+.az-capa{position:relative;flex:0 0 auto;width:100%;height:300px;display:flex;align-items:center;justify-content:center;background:#f3f4f6;border-radius:4px;overflow:hidden;cursor:pointer}
+.az-capa img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f3f4f6;transition:transform .2s}
 .az-card:hover .az-capa img{transform:scale(1.03)}
 .az-capa .az-emoji{font-size:56px;align-self:center}
 .az-selo{position:absolute;top:8px;left:0;background:#cc0c39;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:0 3px 3px 0}
 .az-selo.parceiro{background:var(--primary)}
 .az-tit{font-size:14.5px;line-height:1.3;color:#0f1111;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:8px;min-height:2.6em}
-.az-aut,.az-fmt,.az-nota,.az-preco,.az-amostra{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.az-aut,.az-fmt,.az-nota{min-height:1.3em}
-.az-aut{font-size:13px;color:#565959}
+.az-fmt,.az-nota,.az-preco,.az-amostra{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.az-fmt,.az-nota{min-height:1.3em}
+.az-aut{font-size:13px;color:#565959;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+.az-amos{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;min-height:46px;margin-top:4px}
+.az-amos .az-amostra{margin-top:0}
 .az-nota{font-size:13px;color:#0f1111;display:flex;align-items:center;gap:4px}
 .az-nota .st{color:#de7921;letter-spacing:-1px}
 .az-nota .n{color:#2162a1}
 .az-fmt{font-size:13px;color:#0f1111}
-.az-preco{color:#0f1111;font-weight:500;line-height:1.2;margin-top:6px;min-height:1.5em}
+.az-preco{color:#0f1111;font-weight:500;line-height:1.2;margin-top:6px;min-height:48px}
 .az-preco .de{display:block;font-size:11px;color:#565959;font-weight:400;margin-bottom:2px}
 .az-preco sup{font-size:12px;top:-.6em;position:relative;vertical-align:baseline}
 .az-preco .int{font-size:26px}
 .az-preco s{font-size:12px;color:#565959;margin-left:6px;font-weight:400}
 .az-info{flex:1 1 auto;display:flex;flex-direction:column;gap:4px}
-.az-add{margin-top:8px;background:#ffd814;border:1px solid #fcd200;border-radius:20px;padding:7px 10px;font:inherit;font-size:13px;font-weight:600;color:#0f1111;cursor:pointer}
+.az-add{display:flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;width:100%;min-height:42px;line-height:1.2;margin-top:8px;background:#ffd814;border:1px solid #fcd200;border-radius:20px;padding:7px 10px;font:inherit;font-size:13px;font-weight:600;color:#0f1111;cursor:pointer}
 .az-add:hover{background:#f7ca00}
+#livros-grid .az-add{height:42px;min-height:0;white-space:nowrap;overflow:hidden}
+#livros-grid .az-avisar{font-size:12.5px}
 .az-add[disabled]{opacity:.55;cursor:not-allowed}
 .sn-fundo{position:fixed;inset:0;background:rgba(11,31,58,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
 .sn-fundo[hidden]{display:none}
@@ -298,6 +302,25 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 .az-amostra{display:block;font-size:12.5px;color:#2162a1;text-decoration:none;margin-top:6px;min-height:1.3em}
 .az-amostra:hover{text-decoration:underline}
 @media(max-width:640px){#livros-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 16px}.az-preco .int{font-size:22px}}
+/* Tablet: menos colunas, mesma estrutura de cartão */
+@media(max-width:1100px){#livros-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 16px}}
+@media(max-width:860px){#livros-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 14px}}
+/* Celular: livros em fileira de rolagem lateral (estilo Amazon) e filtros numa linha que rola */
+@media(max-width:640px){
+  #livros-grid{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:14px;margin:0 -20px;padding:4px 20px 18px;scroll-snap-type:x mandatory;scroll-padding:0 20px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #livros-grid::-webkit-scrollbar{display:none}
+  #livros-grid > .az-card{flex:0 0 38vw;width:38vw;max-width:156px;min-width:124px;scroll-snap-align:start}
+  #livros-grid > .az-card .az-tit{font-size:13px;min-height:2.6em}
+  #livros-grid > .az-card .az-preco .int{font-size:20px}
+  #livros-grid .az-add{height:auto;white-space:normal;overflow:visible}
+  #livros-grid > .az-card .az-add{font-size:12px;padding:6px 8px;min-height:40px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center}
+  #livros-grid > .az-card .az-amostra{min-height:0}
+  #livros-grid > .az-card .az-capa{height:auto;aspect-ratio:2/3}
+  #livros-grid > .az-card .az-amos{min-height:0}  #livros-grid > div:not(.az-card){flex:1 0 100%}
+  .lv-filtros{flex-wrap:nowrap;overflow-x:auto;margin:0 -20px 16px;padding:2px 20px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .lv-filtros::-webkit-scrollbar{display:none}
+  .lv-filtros button{flex:0 0 auto;white-space:nowrap}
+}
 .redes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px}.rede-btn{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--rc);background:#fff;border:1.5px solid #e3e7ee;transition:all .15s}.rede-btn:hover{background:var(--rc);color:#fff;border-color:var(--rc)}
 .lj-conta-box{border:1.5px solid #e3e7ee;border-radius:12px;padding:12px 14px;background:#f8fafc}
 .lj-conta-tabs{display:flex;gap:6px;margin-bottom:10px}
@@ -1520,8 +1543,10 @@ function renderCardLoja(l) {
     + (esgotado
         ? '<button class="az-add az-avisar" type="button" onclick="abrirAvisoEstoque(\'' + l.id + '\')">🔔 Avise-me quando disponível</button>'
         : '<button class="az-add" type="button" onclick="adicionarCarrinho(\'' + l.id + '\')">Adicionar ao carrinho</button>')
+    + '<div class="az-amos">'
     + (l.sinopse ? '<a class="az-amostra" href="#" onclick="abrirSinopse(\'' + l.id + '\');return false">📖 Ler amostra grátis</a>' : '')
     + (l.pdf ? '<a class="az-amostra" href="' + l.pdf.src + '" download="' + escL(l.pdf.name || 'amostra.pdf') + '">📄 Baixar amostra</a>' : '')
+    + '</div>'
     + '</div>';
 }
 
