@@ -302,6 +302,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
       <a href="#importar" data-pane="importar"><svg><use href="#i-book"/></svg>Importar livros</a>
       <a href="#vales" data-pane="vales"><svg><use href="#i-mail"/></svg>Vales presente</a>
       <a href="#pedidos" data-pane="pedidos"><svg><use href="#i-cart"/></svg>Pedidos de livros<span class="count hidden" id="cnt-ped"></span></a>
+      <a href="#logistica" data-pane="logistica"><svg><use href="#i-cart"/></svg>Logística Correios</a>
       <a href="#banners" data-pane="banners"><svg><use href="#i-image"/></svg>Banners</a>
       <a href="#cartas" data-pane="cartas"><svg><use href="#i-mail"/></svg>Cartas<span class="count hidden" id="cnt-cartas"></span></a>
     </nav>
@@ -436,6 +437,45 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
       </section>
 
       <!-- VALES PRESENTE -->
+      <section class="pane" id="pane-logistica">
+        <div class="pane-head"><div><h2>Gestão Logística – Correios</h2><p>Frete, rastreio e expedição. Pré-postagem, coleta, locker, STER e LOG+ ficam desligados até a Voe Livre ter o contrato correspondente.</p></div></div>
+        <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
+          <div class="card" style="margin:0"><div class="meta">Aguardando envio</div><div style="font-size:26px;font-weight:800" id="lg-k-aguard">0</div></div>
+          <div class="card" style="margin:0"><div class="meta">Enviados</div><div style="font-size:26px;font-weight:800" id="lg-k-enviados">0</div></div>
+          <div class="card" style="margin:0"><div class="meta">Com rastreio</div><div style="font-size:26px;font-weight:800" id="lg-k-rastreio">0</div></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>1. Configurações e credenciais</h3></div>
+          <div id="lg-config" class="notice">Verificando conexão...</div>
+          <p class="meta" style="margin:8px 0 0">As credenciais ficam só no Cloudflare (variáveis CORREIOS_*). Nunca são mostradas aqui.</p>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-testar">Testar conexão</button></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>2. Cálculo de frete</h3></div>
+          <div class="grid2">
+            <div class="field"><label for="lg-cep">CEP de destino</label><input id="lg-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></div>
+            <div class="field"><label for="lg-qtd">Quantidade de livros</label><input id="lg-qtd" type="number" min="1" max="50" value="1"></div>
+          </div>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-frete">Calcular SEDEX e PAC</button></div>
+          <div id="lg-frete-res" style="margin-top:12px"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>3. Pedidos aguardando expedição</h3><button class="btn btn-ghost btn-sm" type="button" data-goto="pedidos">Abrir Pedidos de livros</button></div>
+          <div id="lg-aguardando"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>4. Rastreamento</h3></div>
+          <div class="grid2">
+            <div class="field"><label for="lg-codigo">Código de rastreio</label><input id="lg-codigo" maxlength="13" placeholder="AA123456789BR"></div>
+          </div>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-rastrear">Consultar</button></div>
+          <div id="lg-rastro-res" style="margin-top:12px"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>5. Serviços dos Correios</h3></div>
+          <div class="items" id="lg-servicos"></div>
+        </div>
+      </section>
       <section class="pane" id="pane-vales">
         <div class="pane-head"><div><h2>Vales presente</h2><p>C&oacute;digos que abatem do total na compra de livros.</p></div></div>
         <div class="card">
@@ -1134,7 +1174,72 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   }
   document.addEventListener('click', function (e) { var a = e.target.closest('[data-pane],[data-goto]'); if (!a) return; e.preventDefault(); go(a.dataset.pane || a.dataset.goto); });
 
-  function renderAll() { renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderCatalogo(); renderImportar(); renderVales(); }
+
+  // ---------- Gestão Logística – Correios ----------
+  var LG_SERVICOS = [
+    { k: 'pre', nome: 'Pré-postagem e etiquetas', desc: 'Gera a pré-postagem do pedido e a etiqueta de envio.' },
+    { k: 'coleta', nome: 'Coleta', desc: 'Pede ao Correios a retirada das encomendas no seu endereço.' },
+    { k: 'locker', nome: 'Locker', desc: 'Envio por armários de retirada.' },
+    { k: 'ster', nome: 'STER', desc: 'Serviços de entrega com contrato próprio.' },
+    { k: 'logplus', nome: 'LOG+ (fulfillment)', desc: 'Estoque no centro de distribuição, expedição e NF-e. Exige contrato LOG+, cadastro no WMS e NF-e.' }
+  ];
+  function logisticaPedidos() {
+    return pedidos().filter(function (p) { return /pago|em_andamento|enviad|entreg/i.test(String(p.status || '')); });
+  }
+  function renderLogistica() {
+    var todos = pedidos();
+    var aguard = todos.filter(function (p) { return /pago|em_andamento/i.test(String(p.status || '')) && !(p.rastreio || p.codigoRastreio); });
+    var enviados = todos.filter(function (p) { return /enviad|entreg/i.test(String(p.status || '')); });
+    var comRastreio = todos.filter(function (p) { return p.rastreio || p.codigoRastreio; });
+    $('lg-k-aguard').textContent = aguard.length; $('lg-k-enviados').textContent = enviados.length; $('lg-k-rastreio').textContent = comRastreio.length;
+    $('lg-aguardando').innerHTML = !aguard.length ? '<div class="empty">Nenhum pedido aguardando envio.</div>' :
+      '<div class="items">' + aguard.slice().reverse().map(function (p) {
+        var itens = (p.itens || []).map(function (i) { return esc(i.titulo || ''); }).join(', ');
+        return '<div class="item"><div class="bd"><strong>' + esc(p.id || '') + '</strong> · ' + esc((p.cliente && p.cliente.nome) || '') +
+          '<div class="meta">' + itens + ' · ' + esc(p.entrega || '') + '</div></div></div>';
+      }).join('') + '</div>';
+    $('lg-servicos').innerHTML = LG_SERVICOS.map(function (s) {
+      return '<div class="item"><div class="bd"><strong>' + esc(s.nome) + '</strong> <span class="badge b-gray">Desligado</span><div class="meta">' + esc(s.desc) + '</div></div>' +
+        '<div class="ac"><button class="btn btn-ghost btn-sm" type="button" disabled>Aguardando contrato</button></div></div>';
+    }).join('');
+    if ($('pane-logistica').classList.contains('active')) carregarConfigLogistica();
+  }
+  function carregarConfigLogistica() {
+    var box = $('lg-config');
+    try {
+      var r = S.call('GET', '/api/correios/estado', null, '');
+      box.innerHTML = r.ligado ? '✅ Credenciais configuradas. Use "Testar conexão" para confirmar o acesso.' : '⚠️ Os Correios ainda não estão configurados neste site. Peça a configuração das variáveis CORREIOS_* no Cloudflare.';
+    } catch (e) { box.textContent = '❌ Não foi possível verificar agora.'; }
+  }
+  $('lg-testar').onclick = function () {
+    var box = $('lg-config'); box.textContent = 'Testando...';
+    var r; try { r = correiosAdmin('POST', '/api/admin/correios/teste'); } catch (e) { box.textContent = '❌ ' + (e.message || 'Sem resposta do servidor.'); return; }
+    if (r.ok) box.innerHTML = '✅ Conectado aos Correios (' + esc(/apihom/.test(r.ambiente) ? 'homologação' : 'produção') + ').';
+    else if (r.faltando) box.innerHTML = '⚠️ Falta configurar no Cloudflare: <strong>' + esc(r.faltando.join(', ')) + '</strong>.';
+    else box.textContent = '❌ ' + (r.erro || 'Os Correios recusaram o acesso.');
+  };
+  $('lg-frete').onclick = function () {
+    var cep = String($('lg-cep').value).replace(/\D/g, ''), box = $('lg-frete-res');
+    if (cep.length !== 8) { box.innerHTML = '<div class="notice bad">Informe um CEP com 8 números.</div>'; return; }
+    box.textContent = 'Consultando...';
+    var r; try { r = S.call('POST', '/api/correios/frete', { cep: cep, quantidade: parseInt($('lg-qtd').value, 10) || 1 }, ''); } catch (e) { box.innerHTML = '<div class="notice bad">' + esc(e.message || 'Sem resposta.') + '</div>'; return; }
+    if (!r.ligado) { box.innerHTML = '<div class="notice bad">Correios não configurados.</div>'; return; }
+    box.innerHTML = (r.opcoes || []).map(function (o) {
+      return o.ok ? '<div class="item"><div class="bd"><strong>' + esc(o.nome) + '</strong><div class="meta">Prazo: ' + (o.prazo != null ? o.prazo + ' dia(s) úteis' : 'não informado') + '</div></div><div class="ac"><strong>R$ ' + esc(String(o.valor).replace('.', ',')) + '</strong></div></div>'
+                   : '<div class="item"><div class="bd"><strong>' + esc(o.nome) + '</strong><div class="meta">' + esc(o.erro || 'Indisponível') + '</div></div></div>';
+    }).join('') || '<div class="empty">Nenhum serviço disponível para este CEP.</div>';
+  };
+  $('lg-rastrear').onclick = function () {
+    var cod = String($('lg-codigo').value).trim().toUpperCase(), box = $('lg-rastro-res');
+    if (!/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(cod)) { box.innerHTML = '<div class="notice bad">O código tem 13 caracteres, como AA123456789BR.</div>'; return; }
+    box.textContent = 'Consultando...';
+    var r; try { r = S.call('GET', '/api/correios/rastro/' + cod, null, ''); } catch (e) { box.innerHTML = '<div class="notice bad">' + esc(e.message || 'Sem resposta.') + '</div>'; return; }
+    if (!r.ok) { box.innerHTML = '<div class="notice bad">' + esc(r.ligado === false ? 'Correios não configurados ainda.' : (r.erro || 'Código não encontrado.')) + '</div>'; return; }
+    box.innerHTML = '<div class="meta">' + esc(r.servico || '') + '</div><div class="items">' + (r.eventos || []).map(function (e) {
+      return '<div class="item"><div class="bd"><strong>' + esc(e.descricao) + '</strong>' + (e.detalhe ? ' · ' + esc(e.detalhe) : '') + '<div class="meta">' + esc(e.data) + (e.local ? ' · ' + esc(e.local) : '') + '</div></div></div>';
+    }).join('') + '</div>';
+  };
+  function renderAll() { renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderLogistica(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderCatalogo(); renderImportar(); renderVales(); }
 
   // ---------- visão geral ----------
   function renderDbStatus() {
@@ -1299,6 +1404,18 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   function ctFechar() { CT_ED = null; $('ct-form').classList.add('hidden'); ctLimpar(); }
 
   if ($('ct-novo')) $('ct-novo').onclick = function () { ctAbrir(null); };
+  var PAINEL_URL = 'https://livros.solucoesomega.com.br/painel-prestador';
+  // Copia um texto para a área de transferência (com plano B para navegadores antigos).
+  function copiarTexto(t, btn) {
+    function ok() { btn.textContent = 'Copiado! Cole no WhatsApp'; }
+    function plano() {
+      var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) { toast('Não consegui copiar. Selecione o texto e copie manualmente.', true); }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, plano); else plano();
+  }
   if ($('ct-nsenha-btn')) $('ct-nsenha-btn').onclick = function () {
     if (!CT_ED) return;
     var nova = $('ct-nsenha').value.trim();
@@ -1308,9 +1425,15 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     guard(function () {
       var r = S.novaSenhaAdm(CT_ED, nova);
       $('ct-nsenha').value = '';
-      $('ct-nsenha-aviso').innerHTML = '<div class="notice ok">Senha trocada. Entregue estes dados de acesso por um canal seguro (WhatsApp ou pessoalmente):<br>' +
-        'E-mail: <strong>' + esc(r.email || u.email || '') + '</strong><br>Senha: <strong>' + esc(r.senha) + '</strong><br>' +
-        'Login em <strong>painel-prestador.html</strong>. Ela pode trocar a senha depois, em Minha conta.</div>';
+      var txt = 'Olá' + (u.nome ? ', ' + String(u.nome).split(' ')[0] : '') + '! Seu acesso ao Painel do Prestador da Soluções Omega:\n\n' +
+        'Link: ' + PAINEL_URL + '\nE-mail: ' + (r.email || u.email || '') + '\nSenha: ' + r.senha + '\n\nVocê pode trocar a senha depois, em Minha conta.';
+      $('ct-nsenha-aviso').innerHTML = '<div class="notice ok" style="display:block"><strong>Senha definida.</strong><br>Copie a mensagem abaixo e envie pelo WhatsApp.' +
+        '<div style="margin-top:10px;display:grid;grid-template-columns:70px 1fr;gap:6px 10px;font-size:14px;line-height:1.4">' +
+        '<span>Link</span><span style="word-break:break-all">' + esc(PAINEL_URL) + '</span>' +
+        '<span>E-mail</span><strong style="word-break:break-all">' + esc(r.email || u.email || '') + '</strong>' +
+        '<span>Senha</span><strong>' + esc(r.senha) + '</strong></div>' +
+        '<button type="button" class="btn btn-gold" id="ct-nsenha-copiar" style="margin-top:12px">Copiar mensagem para WhatsApp</button></div>';
+      $('ct-nsenha-copiar').onclick = function () { copiarTexto(txt, this); };
       toast('Senha redefinida.');
     });
   };

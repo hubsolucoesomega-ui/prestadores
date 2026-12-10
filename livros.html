@@ -253,25 +253,28 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 .descubra-generos{display:flex;flex-wrap:wrap;gap:10px}
 .lv-filtros{margin-bottom:22px}
 /* Cartão de livro no estilo de loja (capa inteira, nota, formato e preço com centavos pequenos) */
-#livros-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:26px 20px}
-.az-card{display:flex;flex-direction:column;gap:4px;min-width:0}
+#livros-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));gap:44px 28px}
+.az-card{display:flex;flex-direction:column;gap:4px;min-width:0;height:100%}
 .az-capa{position:relative;aspect-ratio:2/3;display:flex;align-items:flex-end;justify-content:center;background:#f3f4f6;border-radius:4px;overflow:hidden;cursor:pointer}
 .az-capa img{width:100%;height:100%;object-fit:contain;background:#f7f7f7;transition:transform .2s}
 .az-card:hover .az-capa img{transform:scale(1.03)}
 .az-capa .az-emoji{font-size:56px;align-self:center}
 .az-selo{position:absolute;top:8px;left:0;background:#cc0c39;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:0 3px 3px 0}
 .az-selo.parceiro{background:var(--primary)}
-.az-tit{font-size:14.5px;line-height:1.3;color:#0f1111;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px}
+.az-tit{font-size:14.5px;line-height:1.3;color:#0f1111;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:8px;min-height:2.6em}
+.az-aut,.az-fmt,.az-nota,.az-preco,.az-amostra{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.az-aut,.az-fmt,.az-nota{min-height:1.3em}
 .az-aut{font-size:13px;color:#565959}
 .az-nota{font-size:13px;color:#0f1111;display:flex;align-items:center;gap:4px}
 .az-nota .st{color:#de7921;letter-spacing:-1px}
 .az-nota .n{color:#2162a1}
 .az-fmt{font-size:13px;color:#0f1111}
-.az-preco{color:#0f1111;font-weight:500;line-height:1;margin-top:2px}
+.az-preco{color:#0f1111;font-weight:500;line-height:1.2;margin-top:6px;min-height:1.5em}
 .az-preco .de{display:block;font-size:11px;color:#565959;font-weight:400;margin-bottom:2px}
 .az-preco sup{font-size:12px;top:-.6em;position:relative;vertical-align:baseline}
 .az-preco .int{font-size:26px}
 .az-preco s{font-size:12px;color:#565959;margin-left:6px;font-weight:400}
+.az-info{flex:1 1 auto;display:flex;flex-direction:column;gap:4px}
 .az-add{margin-top:8px;background:#ffd814;border:1px solid #fcd200;border-radius:20px;padding:7px 10px;font:inherit;font-size:13px;font-weight:600;color:#0f1111;cursor:pointer}
 .az-add:hover{background:#f7ca00}
 .az-add[disabled]{opacity:.55;cursor:not-allowed}
@@ -291,9 +294,10 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 .sn-bt button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer}
 .sn-sec{background:#eef2f7;color:#0b1f3a}
 .sn-ok{background:#f7c52b;color:#0b1f3a}
-.az-amostra{font-size:12.5px;color:#2162a1;text-decoration:none}
+.az-tit{text-decoration:none}
+.az-amostra{display:block;font-size:12.5px;color:#2162a1;text-decoration:none;margin-top:6px;min-height:1.3em}
 .az-amostra:hover{text-decoration:underline}
-@media(max-width:640px){#livros-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}.az-preco .int{font-size:22px}}
+@media(max-width:640px){#livros-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 16px}.az-preco .int{font-size:22px}}
 .redes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px}.rede-btn{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--rc);background:#fff;border:1.5px solid #e3e7ee;transition:all .15s}.rede-btn:hover{background:var(--rc);color:#fff;border-color:var(--rc)}
 .lj-conta-box{border:1.5px solid #e3e7ee;border-radius:12px;padding:12px 14px;background:#f8fafc}
 .lj-conta-tabs{display:flex;gap:6px;margin-bottom:10px}
@@ -489,7 +493,7 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
     <span class="hero-eyebrow">Livraria Digital</span>
     <h1>Que tal uma <span>sugestão de livro</span> para o seu momento?</h1>
     <div class="hero-sub-busca">
-      <p class="hero-sub">Milhares de títulos cuidadosamente selecionados. Autores nacionais e internacionais, com entrega rápida para todo o Brasil.</p>
+      <p class="hero-sub">Títulos cuidadosamente selecionados. Autores nacionais e internacionais, com entrega rápida para todo o Brasil.</p>
       <div class="hero-search">
         <span class="hs-campo">
           <input type="search" id="busca-livros" placeholder="Busque por título, autor, categoria ou assunto..." autocomplete="off" aria-label="Buscar livros">
@@ -1215,7 +1219,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if (u.status !== 'ativo' || !isAutor(u) || !u.autorAprovado) return;
       (u.livros || []).forEach(function (l) {
         if (l.ativo === false || l.oculto) return;
-        out.push({ livro: l, autor: publicName(u), whats: (u.perfil && u.perfil.whats) || u.whats, autorId: u.id, autorFoto: (u.perfil && u.perfil.foto) || null, autorRedes: (u.perfil && u.perfil.redes) || null });
+        out.push({ livro: l, autor: publicName(u), whats: (u.perfil && u.perfil.whats) || u.whats, autorId: u.id, autorSlug: u.slugAutor || '', autorFoto: (u.perfil && u.perfil.foto) || null, autorRedes: (u.perfil && u.perfil.redes) || null });
       });
     });
     return out;
@@ -1333,7 +1337,7 @@ var LIVROS_AUTORES = [];
   function brl(v){ return 'R$ '+Number(v||0).toFixed(2).replace('.',','); }
   OmegaStore.publishedBooks().forEach(function(x, i){
     var l = x.livro;
-    LIVROS_AUTORES.push({ id:'a_'+l.id, autorId:x.autorId, livroId:l.id, formato:l.formato||'fisico', estoque:(l.estoque==null?1:l.estoque), foto:l.capa, emoji:'📖', cor:'#e8f0fb', cat:l.genero||'', categoria:gl[l.genero]||'Livro', titulo:l.titulo, autor:x.autor,
+    LIVROS_AUTORES.push({ id:'a_'+l.id, slug:l.slug||'', autorSlug:x.autorSlug||'', autorId:x.autorId, livroId:l.id, formato:l.formato||'fisico', estoque:(l.estoque==null?1:l.estoque), foto:l.capa, emoji:'📖', cor:'#e8f0fb', cat:l.genero||'', categoria:gl[l.genero]||'Livro', titulo:l.titulo, autor:x.autor,
       preco:brl(l.preco), precoAnterior:l.precoAnterior?brl(l.precoAnterior):'', avaliacao:'', avaliacoes:0, badge:(l.lancamento?'Lançamento':'Autor parceiro'), lancamento:!!l.lancamento, autorFoto:x.autorFoto||null, autorRedes:x.autorRedes||null, pdf:l.pdf||null, whats:x.whats||'',
       sinopse: String(l.sinopse || '').trim(),
       formatos: l.formatos || null, temAudio: !!(l.audio && l.audio.length) });
@@ -1429,6 +1433,42 @@ function olhoSenhas() {
 // Botão de olho nos campos de senha (também os que aparecem depois, em Meus livros e na compra).
 if (!window.__olhoOk) { window.__olhoOk = 1; olhoSenhas(); new MutationObserver(function(){ olhoSenhas(); }).observe(document.body, { childList: true, subtree: true }); }
 
+// "Avise-me quando disponível": pede e-mail e/ou WhatsApp para um livro sem estoque.
+function abrirAvisoEstoque(id){
+  var l = LIVROS_AUTORES.filter(function(x){ return x.id === id; })[0] || todosOsLivros().filter(function(x){ return x.id === id; })[0]; if (!l) return;
+  var m = document.getElementById('aviso-modal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'aviso-modal'; m.className = 'sn-fundo';
+    m.addEventListener('click', function(e){ if (e.target === m || e.target.closest('[data-sn-fechar]')) m.hidden = true; });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') m.hidden = true; });
+    document.body.appendChild(m);
+  }
+  m.innerHTML = '<div class="sn-cx" role="dialog" aria-modal="true" aria-label="Avise-me quando disponível">'
+    + '<button type="button" class="sn-x" data-sn-fechar aria-label="Fechar">×</button>'
+    + '<div class="sn-rot">Sem estoque no momento</div>'
+    + '<h3 style="margin:4px 0 14px;font-size:18px;color:#0b1f3a">'+escL(l.titulo)+'</h3>'
+    + '<p style="margin:0 0 14px;color:#4b5563;font-size:14px;line-height:1.5">Deixe seu contato. Assim que este livro voltar ao estoque, avisamos você. Pode informar e-mail, WhatsApp ou os dois.</p>'
+    + '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px">Seu nome</label><input id="av-nome" style="width:100%;padding:10px;border:1px solid #d3dbe7;border-radius:8px;margin-bottom:10px">'
+    + '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px">E-mail</label><input id="av-email" type="email" style="width:100%;padding:10px;border:1px solid #d3dbe7;border-radius:8px;margin-bottom:10px">'
+    + '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px">WhatsApp (com DDD)</label><input id="av-whats" inputmode="tel" placeholder="(11) 99999-9999" style="width:100%;padding:10px;border:1px solid #d3dbe7;border-radius:8px">'
+    + '<div id="av-msg" style="margin-top:10px;font-size:13px;color:#b42318"></div>'
+    + '<div class="sn-bt"><button type="button" data-sn-fechar class="sn-sec">Cancelar</button><button type="button" class="sn-ok" id="av-enviar">Avisar quando chegar</button></div></div>';
+  m.hidden = false;
+  document.getElementById('av-enviar').onclick = function(){
+    var msg = document.getElementById('av-msg'), btn = this;
+    var body = { aviso: { livroId: l.id, livroTitulo: l.titulo, nome: document.getElementById('av-nome').value.trim(), email: document.getElementById('av-email').value.trim(), whats: document.getElementById('av-whats').value.trim() } };
+    btn.disabled = true; msg.style.color = '#b42318'; msg.textContent = '';
+    fetch('/api/avisos-estoque', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; }); })
+      .then(function(x){
+        btn.disabled = false;
+        if (x.ok) { msg.style.color = '#0f8a4f'; msg.textContent = x.d.mensagem || 'Pronto! Avisaremos assim que chegar.'; btn.textContent = 'Anotado!'; }
+        else { msg.textContent = x.d.erro || 'Não foi possível salvar agora. Tente de novo.'; }
+      })
+      .catch(function(){ btn.disabled = false; msg.textContent = 'Sem conexão. Tente de novo.'; });
+  };
+}
+
 // "Ler amostra grátis": mostra só a sinopse do livro, nunca o arquivo.
 function abrirSinopse(id){
   var l = LIVROS_AUTORES.filter(function(x){ return x.id === id; })[0]; if (!l) return;
@@ -1467,13 +1507,17 @@ function renderCardLoja(l) {
   var selo = eLancamento(l) ? '<div class="az-selo">Lançamento</div>' : (l.badge && l.badge !== 'Autor parceiro' ? '<div class="az-selo parceiro">' + escL(l.badge) + '</div>' : '');
   var capa = l.foto ? '<img src="' + l.foto + '" alt="' + escL(l.titulo) + '" loading="lazy" onerror="this.outerHTML=\'<span class=az-emoji>' + l.emoji + '</span>\'">' : '<span class="az-emoji">' + l.emoji + '</span>';
   return '<div class="az-card">'
-    + '<div class="az-capa" style="background:' + (l.foto ? '#f7f7f7' : l.cor) + '" onclick="adicionarCarrinho(\'' + l.id + '\')" title="Adicionar ao carrinho">' + capa + selo + '</div>'
-    + '<div class="az-tit" title="' + escL(l.titulo) + '">' + escL(l.titulo) + '</div>'
+    + '<div class="az-capa" style="background:' + (l.foto ? '#f7f7f7' : l.cor) + '" onclick="' + (l.slug ? 'location.href=\'/livros/' + l.slug + '\'' : 'adicionarCarrinho(\'' + l.id + '\')') + '" title="' + (l.slug ? 'Ver o livro' : 'Adicionar ao carrinho') + '">' + capa + selo + '</div>'
+    + '<div class="az-info">'
+    + (l.slug ? '<a class="az-tit" href="/livros/' + l.slug + '" title="' + escL(l.titulo) + '">' + escL(l.titulo) + '</a>' : '<div class="az-tit" title="' + escL(l.titulo) + '">' + escL(l.titulo) + '</div>')
     + '<div class="az-aut">' + escL(l.autor) + '</div>'
-    + (l.avaliacao ? '<div class="az-nota">' + escL(String(l.avaliacao).replace('.', ',')) + ' <span class="st">★★★★★</span> <span class="n">' + escL(l.avaliacoes) + '</span></div>' : '')
-    + '<div class="az-fmt">' + escL(rotuloFormato(l)) + '</div>'
+    + (l.avaliacao ? '<div class="az-nota">' + escL(String(l.avaliacao).replace('.', ',')) + ' <span class="st">★★★★★</span> <span class="n">' + escL(l.avaliacoes) + '</span></div>' : '<div class="az-nota">&nbsp;</div>')
+    + (esgotado ? '<div class="az-fmt" style="color:#b42318;font-weight:700">Sem estoque no momento</div>' : '<div class="az-fmt">' + escL(rotuloFormato(l)) + '</div>')
     + '<div class="az-preco">' + (contaFormatos(l) > 1 ? '<span class="de">a partir de</span>' : '') + precoPartido(menorPreco(l)) + (l.precoAnterior ? '<s>' + escL(l.precoAnterior) + '</s>' : '') + '</div>'
-    + '<button class="az-add" type="button" onclick="adicionarCarrinho(\'' + l.id + '\')"' + (esgotado ? ' disabled>Esgotado' : '>Adicionar ao carrinho') + '</button>'
+    + '</div>'
+    + (esgotado
+        ? '<button class="az-add az-avisar" type="button" onclick="abrirAvisoEstoque(\'' + l.id + '\')">🔔 Avise-me quando disponível</button>'
+        : '<button class="az-add" type="button" onclick="adicionarCarrinho(\'' + l.id + '\')">Adicionar ao carrinho</button>')
     + (l.sinopse ? '<a class="az-amostra" href="#" onclick="abrirSinopse(\'' + l.id + '\');return false">📖 Ler amostra grátis</a>' : '')
     + (l.pdf ? '<a class="az-amostra" href="' + l.pdf.src + '" download="' + escL(l.pdf.name || 'amostra.pdf') + '">📄 Baixar amostra</a>' : '')
     + '</div>';
@@ -1638,7 +1682,7 @@ function montarAutores(){
   var porId = {}, ordem = [];
   (LIVROS_AUTORES || []).forEach(function(l){
     if(!l.autorId || (l.cat && generoModo(l.cat) === 'ocultar')) return;
-    if(!porId[l.autorId]){ porId[l.autorId] = { id: l.autorId, nome: l.autor || 'Autor', foto: l.autorFoto, redes: l.autorRedes, n: 0 }; ordem.push(porId[l.autorId]); }
+    if(!porId[l.autorId]){ porId[l.autorId] = { id: l.autorId, slug: l.autorSlug, nome: l.autor || 'Autor', foto: l.autorFoto, redes: l.autorRedes, n: 0 }; ordem.push(porId[l.autorId]); }
     porId[l.autorId].n++;
     if(!porId[l.autorId].foto && l.autorFoto) porId[l.autorId].foto = l.autorFoto;
   });
@@ -1647,7 +1691,7 @@ function montarAutores(){
     return '<div class="autor-item"><button type="button" class="autor-card" data-autor="' + escL(a.id) + '"><div class="autor-foto">' +
       (a.foto ? '<img src="' + escL(a.foto) + '" alt="' + escL(a.nome) + '" loading="lazy" onerror="this.parentNode.textContent=\'' + escL(ini) + '\'">' : escL(ini)) +
       '</div><div class="autor-nome">' + escL(a.nome) + '</div><div class="autor-qtd">' + a.n + (a.n === 1 ? ' livro' : ' livros') + '</div></button>' +
-      redesSociaisHtml(a.redes) + '<button type="button" class="autor-carta" data-carta="' + escL(a.id) + '">✉️ Mandar carta</button></div>';
+      (a.slug ? '<a class="autor-loja" href="/autores/' + escL(a.slug) + '">Ver loja →</a>' : '') + redesSociaisHtml(a.redes) + '<button type="button" class="autor-carta" data-carta="' + escL(a.id) + '">✉️ Mandar carta</button></div>';
   }).join('');
   if(sec) sec.hidden = !ordem.length;
 }
@@ -2517,6 +2561,67 @@ var MeusLivros = (function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aoVoltarDoPagamento); else aoVoltarDoPagamento();
   return { abrir: abrir };
+})();
+</script>
+
+<script>
+// Página própria de cada livro (/livros/<slug>) e de cada autor (/autores/<slug>). O Worker entrega esta mesma página com os dados em OMEGA_PAGINA.
+(function () {
+  var P = window.OMEGA_PAGINA; if (!P) return;
+  function monta() {
+    var header = document.querySelector('header'); if (!header) return;
+    var cont = document.createElement('main');
+    cont.id = 'pagina-especial'; cont.style.cssText = 'max-width:1100px;margin:0 auto;padding:24px 18px 60px;background:#fff;min-height:70vh';
+    Array.prototype.forEach.call(header.parentNode.children, function (c) {
+      if (c === header || c.tagName === 'FOOTER' || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'LINK' || c.id === 'sinopse-modal' || c.id === 'aviso-modal') return;
+      c.style.display = 'none';
+    });
+    header.parentNode.insertBefore(cont, header.nextSibling);
+    var nav = '<nav style="font-size:13px;color:#565959;margin-bottom:16px"><a href="/livros">Livros</a> › ';
+    if (P.tipo === 'livro') {
+      var l = (typeof LIVROS_AUTORES !== 'undefined' ? LIVROS_AUTORES : []).filter(function (x) { return x.slug === P.slug; })[0];
+      if (!l) { cont.innerHTML = '<p>Livro não encontrado. <a href="/livros">Ver todos os livros</a></p>'; return; }
+      var capa = l.foto ? '<img src="' + escL(l.foto) + '" alt="' + escL(l.titulo) + '" style="width:100%;max-width:360px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.12)">' : '<div style="font-size:120px;text-align:center">📖</div>';
+      var esg = l.formato === 'fisico' && l.estoque === 0;
+      cont.innerHTML = nav + escL(l.titulo) + '</nav>' +
+        '<div style="display:grid;grid-template-columns:minmax(220px,360px) 1fr;gap:36px;align-items:start" class="pl-grid"><div>' + capa + '</div><div>' +
+        '<div style="font-size:12px;font-weight:700;color:#2162a1;text-transform:uppercase">' + escL(l.categoria || '') + '</div>' +
+        '<h1 style="font-size:30px;line-height:1.2;margin:6px 0 8px;color:#0f1111">' + escL(l.titulo) + '</h1>' +
+        '<div style="color:#565959">por <a href="/autores/' + escL(l.autorSlug || '') + '">' + escL(l.autor) + '</a></div>' +
+        '<div style="margin:14px 0 4px;font-size:28px;font-weight:600">' + precoPartido(menorPreco(l)) + (l.precoAnterior ? ' <s style="font-size:14px;color:#565959">' + escL(l.precoAnterior) + '</s>' : '') + '</div>' +
+        '<div style="margin:6px 0 16px;color:' + (esg ? '#b42318' : '#067d62') + ';font-weight:600">' + (esg ? 'Sem estoque no momento' : 'Disponível') + ' · ' + escL(rotuloFormato(l)) + '</div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+          (esg ? '<button class="az-add az-avisar" type="button" style="width:auto;padding:12px 22px" onclick="abrirAvisoEstoque(\'' + l.id + '\')">🔔 Avise-me quando disponível</button>'
+               : '<button class="az-add" type="button" style="width:auto;padding:12px 22px" onclick="adicionarCarrinho(\'' + l.id + '\')">Adicionar ao carrinho</button>') +
+          (l.sinopse ? '<button type="button" class="btn-amostra" style="width:auto;padding:12px 18px" onclick="abrirSinopse(\'' + l.id + '\')">📖 Ler amostra grátis</button>' : '') +
+        '</div>' +
+        '<h2 style="font-size:18px;margin:26px 0 8px">Sobre o livro</h2><div style="white-space:pre-wrap;line-height:1.6;color:#0f1111">' + escL(l.sinopse || '') + '</div>' +
+        '</div></div>';
+      document.title = l.titulo + ' – ' + l.autor + ' | Soluções Omega Livros';
+      return;
+    }
+    if (P.tipo === 'autor') {
+      var A = P.autor || {};
+      var livros = (typeof LIVROS_AUTORES !== 'undefined' ? LIVROS_AUTORES : []).filter(function (x) { return x.autorSlug === P.slug; });
+      if (!A.foto && livros.length && livros[0].autorFoto) A.foto = livros[0].autorFoto;
+      var ini = String(A.nome || '').trim().split(/\s+/).map(function (p) { return p.charAt(0); }).slice(0, 2).join('').toUpperCase();
+      cont.innerHTML = nav + escL(A.nome || 'Autor') + '</nav>' +
+        '<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin-bottom:26px">' +
+          '<div style="width:120px;height:120px;border-radius:50%;overflow:hidden;background:#e8f0fb;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:#0b2a4a">' +
+            (A.foto ? '<img src="' + escL(A.foto) + '" alt="' + escL(A.nome) + '" style="width:100%;height:100%;object-fit:cover">' : escL(ini)) + '</div>' +
+          '<div><h1 style="margin:0;font-size:28px">' + escL(A.nome || '') + '</h1>' +
+          (A.cidade ? '<div style="color:#565959">' + escL(A.cidade) + (A.uf ? ' - ' + escL(A.uf) : '') + '</div>' : '') +
+          (A.bio ? '<p style="margin:8px 0;max-width:620px;line-height:1.55;white-space:pre-wrap">' + escL(A.bio) + '</p>' : '') +
+          redesSociaisHtml(A.redes) +
+          '<button type="button" class="autor-carta" data-carta="' + escL(A.id || '') + '" style="margin-top:10px">✉️ Mandar carta para o autor</button></div></div>' +
+        '<h2 style="font-size:20px;margin:10px 0 16px">Livros de ' + escL(A.nome || '') + '</h2>' +
+        '<div id="pag-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));gap:40px 28px"></div>';
+      cont.querySelector('#pag-grid').innerHTML = livros.length ? livros.map(renderCardLoja).join('') : '<p style="color:#565959">Em breve, novos livros.</p>';
+      var cb = cont.querySelector('[data-carta]'); if (cb) cb.onclick = function () { abrirCarta(A.id); };
+      document.title = (A.nome || 'Autor') + ' – Livros | Soluções Omega Livros';
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', monta); else monta();
 })();
 </script>
 </body>

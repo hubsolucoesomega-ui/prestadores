@@ -36,6 +36,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS midia_partes (midia_id TEXT NOT NULL, n INTEGER NOT NULL, dados BLOB, PRIMARY KEY (midia_id, n))',
   'CREATE TABLE IF NOT EXISTS pedidos (id TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS cartas (id TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
+  'CREATE TABLE IF NOT EXISTS avisos_estoque (id TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, dados TEXT NOT NULL, atualizado TEXT)',
   'CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS vales (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
@@ -54,6 +55,8 @@ export default {
     const url = new URL(req.url);
     env.__ctx = ctx;
     if (!url.pathname.startsWith('/api/')) {
+      const seo = await rotaSeo(req, env, url);
+      if (seo) return seo;
       // Cada subdomínio abre a sua própria página inicial:
       // livros.<dominio> cai na livraria; o resto cai em Serviços.
       const host = (url.hostname || '').toLowerCase();
@@ -72,12 +75,7 @@ export default {
     }
     try {
       if (!env.DB) return json({ erro: 'Banco de dados ainda não ligado.', db: false }, 503);
-      if (!schemaPronto) {
-        await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
-        // Bancos antigos não têm a coluna "protegida": acrescenta sem derrubar nada.
-        try { await env.DB.prepare('ALTER TABLE midias ADD COLUMN protegida INTEGER NOT NULL DEFAULT 0').run(); } catch (e) {}
-        schemaPronto = true;
-      }
+      await garantirSchema(env);
       return await rotear(req, env, url);
     } catch (e) {
       if (e instanceof Falha) return json({ erro: e.message }, e.status);
@@ -120,6 +118,7 @@ async function rotear(req, env, url) {
   if (p === '/api/correios/frete' && m === 'POST') { await limitar(env, 'frete:' + ip(req), 40, 600, 'Muitas consultas de frete. Tente daqui a pouco.'); return correiosFrete(req, env); }
   if ((r = p.match(/^\/api\/correios\/rastro\/([A-Za-z]{2}\d{9}[A-Za-z]{2})$/)) && m === 'GET') { await limitar(env, 'rastro:' + ip(req), 30, 600, 'Muitas consultas de rastreio. Tente daqui a pouco.'); return json(await correiosRastro(env, r[1].toUpperCase())); }
   if (p === '/api/cartas' && m === 'POST') return novaCarta(req, env);
+  if (p === '/api/avisos-estoque' && m === 'POST') return novoAvisoEstoque(req, env);
   if (p === '/api/senha/esqueci' && m === 'POST') return esqueciSenha(req, env);
   if (p === '/api/senha/redefinir' && m === 'POST') return redefinirSenha(req, env);
   if ((r = p.match(/^\/api\/senha\/token\/([a-f0-9]{64})$/)) && m === 'GET') return conferirTokenSenha(env, r[1]);
@@ -173,6 +172,7 @@ async function rotear(req, env, url) {
 
 // ---------------------------------------------------------------- público
 async function publicoTudo(env) {
+  await resolverSlugs(env);
   const rs = await env.DB.prepare("SELECT dados FROM contas WHERE status = 'ativo'").all();
   const contas = rs.results.map((x) => vitrine(JSON.parse(x.dados)));
   return json({ contas, banners: await banners(env), ocultos: await ocultos(env), catalogo: await catalogoSalvo(env) }, 200, { 'Cache-Control': 'no-store' });
@@ -193,7 +193,7 @@ function vitrine(u) {
   ['cpf', 'cnpj', 'email', 'rg', 'endereco', 'documento', 'documentos'].forEach((k) => delete perfil[k]);
   const autorOk = (u.tipo === 'autor' || u.tipo === 'ambos') && u.autorAprovado;
   return {
-    id: u.id, nome: u.nome, tipo: u.tipo, status: u.status, autorAprovado: !!u.autorAprovado,
+    id: u.id, nome: u.nome, tipo: u.tipo, status: u.status, autorAprovado: !!u.autorAprovado, slugAutor: u.slugAutor || '',
     whats: u.whats || '', desc: u.desc || '', perfil,
     cadastro: { businessName: c.businessName, authorName: c.authorName, city: c.city, uf: c.uf, categorias: c.categorias || [], bio: c.bio, providerType: c.providerType },
     servicos: (u.servicos || []).filter((s) => s && s.ativo !== false && !s.oculto),
@@ -412,6 +412,7 @@ async function novoPedido(req, env) {
     const lt = await leitorPorToken(env, b.leitorToken);
     if (lt) { p.leitorEmail = lt.email; p.cliente.email = lt.email; }
   }
+  await conferirEstoque(env, p);
   const temDigital = p.itens.some((i) => i && i.tipo !== 'vale' && (i.formato === 'ebook' || i.formato === 'audio'));
   if (temDigital && !p.leitorEmail && env.INFINITEPAY_HANDLE) throw new Falha('Entre ou crie sua conta de leitor para comprar e-books: é nela que o livro fica guardado.', 401);
 
@@ -482,6 +483,182 @@ async function novoPedido(req, env) {
   return json({ pedido: p, checkoutUrl }, 201);
 }
 
+// "Avise-me quando disponível": o leitor deixa e-mail e/ou WhatsApp para um livro sem estoque.
+// ---------------------------------------------------------------- páginas por livro e por autor, feed Meta e sitemap
+async function garantirSchema(env) {
+  if (schemaPronto) return;
+  await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+  // Bancos antigos não têm a coluna "protegida": acrescenta sem derrubar nada.
+  try { await env.DB.prepare('ALTER TABLE midias ADD COLUMN protegida INTEGER NOT NULL DEFAULT 0').run(); } catch (e) {}
+  schemaPronto = true;
+}
+function slugify(t) {
+  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'item';
+}
+// Slug é gerado uma vez e gravado no cadastro: depois de publicado, nunca muda.
+async function resolverSlugs(env) {
+  const rs = await env.DB.prepare('SELECT id, dados FROM contas').all();
+  const contas = rs.results.map((x) => ({ id: x.id, u: JSON.parse(x.dados) }));
+  const autores = new Set(contas.map((c) => c.u.slugAutor).filter(Boolean));
+  const livros = new Set();
+  contas.forEach((c) => (c.u.livros || []).forEach((l) => { if (l && l.slug) livros.add(l.slug); }));
+  const gravar = [];
+  contas.forEach((c) => {
+    let mudou = false;
+    if (!c.u.slugAutor) {
+      const base = slugify(c.u.nome); let s = base, n = 2;
+      while (autores.has(s)) s = base + '-' + (n++);
+      c.u.slugAutor = s; autores.add(s); mudou = true;
+    }
+    (c.u.livros || []).forEach((l) => {
+      if (!l || l.slug) return;
+      const base = slugify(l.titulo); let s = base, n = 2;
+      while (livros.has(s)) s = base + '-' + (n++);
+      l.slug = s; livros.add(s); mudou = true;
+    });
+    if (mudou) gravar.push(c);
+  });
+  for (const c of gravar) await env.DB.prepare('UPDATE contas SET dados = ? WHERE id = ?').bind(JSON.stringify(c.u), c.id).run();
+}
+// Só o que é público: autores aprovados e seus livros ativos e não ocultos.
+async function catalogoPublico(env) {
+  await resolverSlugs(env);
+  const rs = await env.DB.prepare("SELECT dados FROM contas WHERE status = 'ativo'").all();
+  const autores = [], livros = [];
+  rs.results.map((x) => JSON.parse(x.dados)).forEach((u) => {
+    if (!((u.tipo === 'autor' || u.tipo === 'ambos') && u.autorAprovado)) return;
+    const c = u.cadastro || {};
+    const autor = { slug: u.slugAutor, id: u.id, nome: u.nome || '', cidade: c.city || '', uf: c.uf || c.state || '', bio: c.bio || u.desc || '', redes: (u.perfil && u.perfil.redes) || null, foto: (u.perfil && u.perfil.foto) || '' };
+    autores.push(autor);
+    vitrine(u).livros.forEach((l) => livros.push({ autor, livro: l }));
+  });
+  return { autores, livros };
+}
+function xmlEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c])); }
+function textoPuro(t) { return String(t || '').replace(/<[^>]*>/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim(); }
+function precoMeta(v) { return (Math.round(Number(v) * 100) / 100).toFixed(2) + ' BRL'; }
+function imagemPublica(src, base) {
+  const s = String(src || '');
+  if (/^https?:\/\//i.test(s)) return s;
+  if (s.startsWith('/api/')) return base + s;
+  return '';
+}
+async function feedMeta(env) {
+  const base = siteLivros(env);
+  const { livros } = await catalogoPublico(env);
+  const itens = [];
+  livros.forEach(({ autor, livro: l }) => {
+    if (!l || !l.slug || l.ativo === false || l.oculto) return;
+    const img = imagemPublica(l.capa, base);
+    if (!img) return; // o Catálogo da Meta exige imagem pública: sem capa pública, o livro fica fora do feed
+    const preco = Number(l.preco) || 0, ant = Number(l.precoAnterior) || 0;
+    const promo = ant > preco && preco > 0;
+    const semEstoque = l.formato !== 'ebook' && typeof l.estoque === 'number' && l.estoque <= 0;
+    const sinopse = textoPuro(l.sinopse);
+    itens.push('<item>' +
+      '<g:id>' + xmlEsc((autor.id + '_' + l.id).slice(0, 100)) + '</g:id>' +
+      '<g:title>' + xmlEsc(String(l.titulo).slice(0, 200)) + '</g:title>' +
+      '<g:description>' + xmlEsc((sinopse || ('Livro de ' + autor.nome + ': ' + l.titulo)).slice(0, 5000)) + '</g:description>' +
+      '<g:link>' + xmlEsc(base + '/livros/' + l.slug) + '</g:link>' +
+      '<g:image_link>' + xmlEsc(img) + '</g:image_link>' +
+      '<g:price>' + precoMeta(promo ? ant : preco) + '</g:price>' +
+      (promo ? '<g:sale_price>' + precoMeta(preco) + '</g:sale_price>' : '') +
+      '<g:availability>' + (semEstoque ? 'out of stock' : 'in stock') + '</g:availability>' +
+      '<g:condition>new</g:condition>' +
+      '<g:brand>' + xmlEsc('Soluções Omega') + '</g:brand>' +
+      '<g:google_product_category>Media &gt; Books</g:google_product_category>' +
+      '<g:product_type>' + xmlEsc(l.genero || 'Livros') + '</g:product_type>' +
+      '</item>');
+  });
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>' +
+    '<title>Soluções Omega Livros</title><link>' + xmlEsc(base) + '</link><description>Catálogo de livros</description>' + itens.join('') + '</channel></rss>';
+}
+async function sitemap(env) {
+  const base = siteLivros(env);
+  const { autores, livros } = await catalogoPublico(env);
+  const urls = [base + '/livros']
+    .concat(livros.filter((x) => x.livro && x.livro.slug && x.livro.ativo !== false && !x.livro.oculto).map((x) => base + '/livros/' + x.livro.slug))
+    .concat(autores.filter((a) => a.slug).map((a) => base + '/autores/' + a.slug));
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    urls.map((u) => '<url><loc>' + xmlEsc(u) + '</loc></url>').join('') + '</urlset>';
+}
+const HTML_HEADERS = { 'Content-Type': 'text/html; charset=utf-8' };
+function paginaNaoEncontrada(base, o) {
+  return new Response('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + escHtml(o.titulo) + ' | Soluções Omega</title></head>' +
+    '<body style="font-family:Arial,sans-serif;text-align:center;padding:60px 20px;color:#0b1f3a"><h1>' + escHtml(o.titulo) + '</h1><p>' + escHtml(o.texto) + '</p><p><a href="' + base + '/livros">Ver todos os livros</a></p></body></html>', { status: 404, headers: HTML_HEADERS });
+}
+// Entrega a própria página da livraria (livros.html) com o título, a descrição e as tags de compartilhamento deste item.
+async function paginaComSeo(req, env, m) {
+  const res = await env.ASSETS.fetch(new Request(new URL('/livros', req.url), req));
+  if (!res.ok) return res;
+  const meta = [
+    '<link rel="canonical" href="' + escHtml(m.url) + '">',
+    '<meta name="description" content="' + escHtml(m.desc) + '">',
+    '<meta property="og:type" content="' + (m.tipo === 'livro' ? 'book' : 'profile') + '">',
+    '<meta property="og:site_name" content="Soluções Omega Livros">',
+    '<meta property="og:title" content="' + escHtml(m.titulo) + '">',
+    '<meta property="og:description" content="' + escHtml(m.desc) + '">',
+    '<meta property="og:url" content="' + escHtml(m.url) + '">',
+    m.imagem ? '<meta property="og:image" content="' + escHtml(m.imagem) + '">' : '',
+    '<meta name="twitter:card" content="' + (m.imagem ? 'summary_large_image' : 'summary') + '">',
+    '<script>window.OMEGA_PAGINA=' + JSON.stringify(m.dados).replace(/</g, '\\u003c') + ';</script>'
+  ].join('');
+  return new HTMLRewriter()
+    .on('title', { element(el) { el.setInnerContent(m.titulo); } })
+    .on('meta[name="description"]', { element(el) { el.remove(); } })
+    .on('link[rel="canonical"]', { element(el) { el.remove(); } })
+    .on('head', { element(el) { el.append(meta, { html: true }); } })
+    .transform(res);
+}
+async function paginaLivroHtml(req, env, slug) {
+  const base = siteLivros(env);
+  const { livros } = await catalogoPublico(env);
+  const it = livros.find((x) => x.livro.slug === slug && x.livro.ativo !== false && !x.livro.oculto);
+  if (!it) return paginaNaoEncontrada(base, { titulo: 'Livro não encontrado', texto: 'Este livro não está mais disponível.' });
+  const l = it.livro, a = it.autor;
+  const desc = textoPuro(l.sinopse).slice(0, 155) || (l.titulo + ' por ' + a.nome);
+  return paginaComSeo(req, env, {
+    tipo: 'livro', titulo: l.titulo + ' – ' + a.nome + ' | Soluções Omega Livros', desc, url: base + '/livros/' + l.slug,
+    imagem: imagemPublica(l.capa, base), dados: { tipo: 'livro', slug: l.slug }
+  });
+}
+async function paginaAutorHtml(req, env, slug) {
+  const base = siteLivros(env);
+  const { autores } = await catalogoPublico(env);
+  const a = autores.find((x) => x.slug === slug);
+  if (!a) return paginaNaoEncontrada(base, { titulo: 'Autor não encontrado', texto: 'Esta loja não está mais disponível.' });
+  const desc = textoPuro(a.bio).slice(0, 155) || ('Livros de ' + a.nome + ' na Soluções Omega Livros.');
+  return paginaComSeo(req, env, {
+    tipo: 'autor', titulo: a.nome + ' – Livros | Soluções Omega Livros', desc, url: base + '/autores/' + a.slug,
+    imagem: /^https?:\/\//i.test(a.foto) ? a.foto : '',
+    dados: { tipo: 'autor', slug: a.slug, autor: { id: a.id, nome: a.nome, cidade: a.cidade, uf: a.uf, bio: a.bio, redes: a.redes } }
+  });
+}
+async function rotaSeo(req, env, url) {
+  const p = url.pathname.replace(/\/+$/, '');
+  const pagina = /^\/(livros|autores)\/([a-z0-9-]+)$/.exec(p);
+  const xml = ['/feed-meta.xml', '/catalogo-meta.xml', '/sitemap.xml', '/robots.txt'].includes(p);
+  if (!pagina && !xml) return null;
+  if (!env.DB) return null;
+  await garantirSchema(env);
+  if (p === '/catalogo-meta.xml') return Response.redirect(siteLivros(env) + '/feed-meta.xml', 301);
+  if (p === '/feed-meta.xml') return new Response(await feedMeta(env), { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+  if (p === '/sitemap.xml') return new Response(await sitemap(env), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+  if (p === '/robots.txt') return new Response('User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ' + siteLivros(env) + '/sitemap.xml\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  if (pagina[1] === 'livros') return paginaLivroHtml(req, env, pagina[2]);
+  return paginaAutorHtml(req, env, pagina[2]);
+}
+async function novoAvisoEstoque(req, env) {
+  await limitar(env, 'avisoest:' + ip(req), 10, 3600, 'Muitos pedidos a partir desta conexão. Tente mais tarde.');
+  const b = await corpo(req), a = b.aviso || {};
+  const email = limpaEmail(a.email), whats = texto(a.whats, 30).replace(/\D/g, '');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && whats.length < 10) throw new Falha('Informe um e-mail ou um WhatsApp com DDD.');
+  const livroId = texto(a.livroId, 80), livroTitulo = texto(a.livroTitulo, 200);
+  if (!livroId) throw new Falha('Livro não encontrado.');
+  const item = { id: 'av_' + rand(8), livroId, livroTitulo, email: /@/.test(email) ? email : '', whats, nome: texto(a.nome, 120), criado: agora(), avisado: false };
+  await env.DB.prepare('INSERT INTO avisos_estoque (id, dados, criado) VALUES (?, ?, ?)').bind(item.id, JSON.stringify(item), item.criado).run();
+  return json({ ok: true, mensagem: 'Pronto! Avisaremos por ' + (item.email ? 'e-mail' : 'WhatsApp') + ' assim que o livro voltar ao estoque.' }, 201);
+}
 async function novaCarta(req, env) {
   await limitar(env, 'carta:' + ip(req), 20, 3600, 'Muitas cartas a partir desta conexão. Tente mais tarde.');
   const b = await corpo(req), c = b.carta || {};
@@ -1224,6 +1401,21 @@ async function livrosDoLeitor(env, email) {
 // por isso todo aviso é conferido em /payment_check antes de liberar qualquer coisa.
 function siteLivros(env) { return String(env.SITE_LIVROS || 'https://livros.solucoesomega.com.br').replace(/\/+$/, ''); }
 function cfgDe(lista, nome) { const pre = 'cfg:frete-' + nome + '='; const x = (lista || []).find((s) => String(s).indexOf(pre) === 0); return x == null ? null : String(x).slice(pre.length); }
+// Estoque zero é esgotado: confere no banco, antes de gravar o pedido, se há unidades suficientes de cada livro físico.
+async function conferirEstoque(env, p) {
+  const contas = {};
+  for (const i of p.itens) {
+    if (!i || i.tipo === 'vale' || !i.autorId || !i.livroId) continue;
+    if (!contas[i.autorId]) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : {}; }
+    const l = (contas[i.autorId].livros || []).find((x) => x.id === i.livroId);
+    if (!l) continue;
+    const fmt = i.formato || l.formato || 'fisico';
+    const qtd = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
+    if (fmt === 'fisico' && typeof l.estoque === 'number' && (l.estoque <= 0 || qtd > l.estoque)) {
+      throw new Falha('Sem estoque suficiente: ' + (l.titulo || i.titulo) + (l.estoque > 0 ? ' (restam ' + l.estoque + ')' : ' (esgotado)') + '. Tire do carrinho ou use "Avise-me quando disponível".', 409);
+    }
+  }
+}
 async function totalDoServidor(env, p) {
   // Recalcula o total com os preços do banco: a tela pode ter sido alterada.
   let soma = 0, fisico = 0;
@@ -1236,6 +1428,8 @@ async function totalDoServidor(env, p) {
     const l = (contas[i.autorId].livros || []).find((x) => x.id === i.livroId);
     if (!l) return { ok: false, aviso: 'Livro não encontrado: ' + (i.titulo || i.livroId) };
     const fmt = i.formato || l.formato || 'fisico';
+    // Estoque zero é esgotado: o servidor não aceita venda de livro físico sem estoque suficiente.
+    if (fmt === 'fisico' && typeof l.estoque === 'number' && (l.estoque <= 0 || qtd > l.estoque)) return { ok: false, aviso: 'Sem estoque suficiente: ' + (l.titulo || i.titulo) + (l.estoque > 0 ? ' (restam ' + l.estoque + ')' : ' (esgotado)') };
     const pr = l.formatos && l.formatos[fmt] && Number(l.formatos[fmt].preco) > 0 ? Number(l.formatos[fmt].preco) : Number(l.preco) || 0;
     soma += pr * qtd;
     if (fmt !== 'ebook' && fmt !== 'audio') fisico += pr * qtd;

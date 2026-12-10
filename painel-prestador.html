@@ -1578,7 +1578,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       '<div class="items">' + list.map(function (l) {
         var fmt = { fisico: 'Físico', ebook: 'E-book', ambos: 'Físico + E-book' }[l.formato] || '';
         return '<div class="item"><div class="th book">' + (l.capa ? '<img src="' + l.capa + '" alt="">' : '📖') + '</div><div class="bd"><strong>' + esc(l.titulo) + '</strong> ' +
-          (l.oculto ? '<span class="badge b-gray">Oculto pela equipe</span>' : '<span class="badge b-ok">À venda</span>') +
+          (l.oculto ? '<span class="badge b-gray">Oculto pela equipe</span>' : ((l.formato !== 'ebook' && Number(l.estoque) === 0) ? '<span class="badge b-bad">Esgotado</span>' : '<span class="badge b-ok">À venda</span>')) +
           '<div class="meta">' + esc(gl[l.genero] || 'Sem gênero') + ' · ' + money(l.preco) + ' · ' + fmt + ' · Estoque ' + (l.estoque || 0) + (l.pdf ? ' · 📄 PDF' : '') + '</div><div class="desc">' + esc(l.sinopse) + '</div></div>' +
           '<div class="ac"><button class="btn btn-ghost btn-sm" type="button" data-lv-edit="' + l.id + '">Editar</button><button class="btn btn-bad btn-sm" type="button" data-lv-del="' + l.id + '">Excluir</button></div></div>';
       }).join('') + '</div>';
