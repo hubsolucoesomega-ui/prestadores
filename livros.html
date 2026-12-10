@@ -1401,6 +1401,34 @@ function renderBookCard(livro) {
   +'</div>';
 }
 
+function olhoSenhas() {
+  var OLHO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  function olho(p) {
+    if (p.getAttribute('data-olho')) return;
+    p.setAttribute('data-olho', '1');
+    var w = document.createElement('span');
+    w.style.cssText = 'position:relative;display:block;width:100%';
+    p.parentNode.insertBefore(w, p); w.appendChild(p);
+    p.style.paddingRight = '46px';
+    var b = document.createElement('button');
+    b.type = 'button'; b.innerHTML = OLHO;
+    b.setAttribute('aria-label', 'Mostrar senha'); b.title = 'Mostrar senha';
+    b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;padding:6px;color:#66758c;line-height:0';
+    b.onclick = function () {
+      var mostra = p.type === 'password';
+      p.type = mostra ? 'text' : 'password';
+      b.setAttribute('aria-label', mostra ? 'Ocultar senha' : 'Mostrar senha');
+      b.title = b.getAttribute('aria-label');
+      b.style.color = mostra ? '#0f3a66' : '#66758c';
+    };
+    w.appendChild(b);
+  }
+  document.querySelectorAll('input[type=password]').forEach(olho);
+}
+
+// Botão de olho nos campos de senha (também os que aparecem depois, em Meus livros e na compra).
+if (!window.__olhoOk) { window.__olhoOk = 1; olhoSenhas(); new MutationObserver(function(){ olhoSenhas(); }).observe(document.body, { childList: true, subtree: true }); }
+
 // "Ler amostra grátis": mostra só a sinopse do livro, nunca o arquivo.
 function abrirSinopse(id){
   var l = LIVROS_AUTORES.filter(function(x){ return x.id === id; })[0]; if (!l) return;

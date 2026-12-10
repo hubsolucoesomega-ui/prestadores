@@ -227,7 +227,7 @@ async function cadastro(req, env) {
 
 async function login(req, env) {
   const b = await corpo(req), email = String(b.email || '').trim().toLowerCase();
-  await limitar(env, 'login:' + email, 8, 900, 'Muitas tentativas. Aguarde 15 minutos e tente de novo.', true);
+  await limitar(env, 'login:' + email, 5, 30, 'Muitas tentativas. Aguarde 30 segundos e tente de novo.', true);
   const row = await env.DB.prepare('SELECT id, pwd, dados FROM contas WHERE email = ?').bind(email).first();
   if (!row || !(await conferirSenha(env, row, String(b.senha || '')))) throw new Falha('E-mail ou senha incorretos.', 401);
   await env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind('login:' + email).run();
@@ -348,10 +348,40 @@ async function adminNovaSenha(req, env, id) {
   ]);
   return json({ ok: true, senha, email: row.email });
 }
-const SCRIPT_ESQUECI = '<script>(function(){function por(){var p=document.getElementById("l-pwd")||document.querySelector("form input[type=password]");' +
-  'if(!p||document.getElementById("om-esqueci"))return;var c=p.closest(".field")||p.parentNode;var d=document.createElement("p");d.id="om-esqueci";' +
-  'd.style.cssText="margin:-4px 0 14px;text-align:right;font-size:13px";d.innerHTML=\'<a href="/redefinir-senha.html?tipo=conta" style="color:#0f3a66;font-weight:600">Esqueci minha senha</a>\';' +
-  'c.parentNode.insertBefore(d,c.nextSibling);}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",por);else por();})();</script>';
+// Ajudas injetadas na página do Painel do Prestador (que não fica nesta pasta): botão de olho e link "Esqueci minha senha".
+function olhoSenhas() {
+  var OLHO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  function olho(p) {
+    if (p.getAttribute('data-olho')) return;
+    p.setAttribute('data-olho', '1');
+    var w = document.createElement('span');
+    w.style.cssText = 'position:relative;display:block;width:100%';
+    p.parentNode.insertBefore(w, p); w.appendChild(p);
+    p.style.paddingRight = '46px';
+    var b = document.createElement('button');
+    b.type = 'button'; b.innerHTML = OLHO;
+    b.setAttribute('aria-label', 'Mostrar senha'); b.title = 'Mostrar senha';
+    b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;padding:6px;color:#66758c;line-height:0';
+    b.onclick = function () {
+      var mostra = p.type === 'password';
+      p.type = mostra ? 'text' : 'password';
+      b.setAttribute('aria-label', mostra ? 'Ocultar senha' : 'Mostrar senha');
+      b.title = b.getAttribute('aria-label');
+      b.style.color = mostra ? '#0f3a66' : '#66758c';
+    };
+    w.appendChild(b);
+  }
+  document.querySelectorAll('input[type=password]').forEach(olho);
+}
+
+function linkEsqueci() {
+  var p = document.getElementById('l-pwd'); if (!p || document.getElementById('om-esqueci')) return;
+  var c = p.closest('.field') || p.parentNode; var d = document.createElement('p'); d.id = 'om-esqueci';
+  d.style.cssText = 'margin:-4px 0 14px;text-align:right;font-size:13px';
+  d.innerHTML = '<a href="/redefinir-senha.html?tipo=conta" style="color:#0f3a66;font-weight:600">Esqueci minha senha</a>';
+  c.parentNode.insertBefore(d, c.nextSibling);
+}
+const SCRIPT_ESQUECI = '<script>' + olhoSenhas.toString() + ';' + linkEsqueci.toString() + ';olhoSenhas();linkEsqueci();</script>';
 function comLinkEsqueci(res) {
   if (!res.ok || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
   return new HTMLRewriter().on('body', { element(el) { el.append(SCRIPT_ESQUECI, { html: true }); } }).transform(res);
@@ -1160,7 +1190,7 @@ async function leitorCadastro(req, env) {
 }
 async function leitorLogin(req, env) {
   const b = await corpo(req), email = limpaEmail(b.email);
-  await limitar(env, 'llog:' + email, 8, 900, 'Muitas tentativas. Aguarde 15 minutos e tente de novo.', true);
+  await limitar(env, 'llog:' + email, 5, 30, 'Muitas tentativas. Aguarde 30 segundos e tente de novo.', true);
   const row = await env.DB.prepare('SELECT email, pwd, dados FROM leitores WHERE email = ?').bind(email).first();
   if (!row || !(await conferirSenha(env, { id: null, pwd: row.pwd }, String(b.senha || '')))) throw new Falha('E-mail ou senha incorretos.', 401);
   await env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind('llog:' + email).run();
