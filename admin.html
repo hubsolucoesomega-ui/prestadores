@@ -431,6 +431,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
       <!-- LIVROS -->
       <section class="pane" id="pane-livros">
         <div class="pane-head"><div><h2>Livros</h2><p>Livros publicados pelos autores aprovados.</p></div><a class="btn btn-ghost" href="livros.html" target="_blank" rel="noopener"><svg><use href="#i-ext"/></svg>Ver página de livros</a></div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-h"><h3>Promoção da semana</h3></div>
+          <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="of-on" style="width:auto;height:auto">Mostrar o painel "Semana do Livro" na livraria</label>
+          <p class="meta" style="margin:6px 0 10px">Desligado, o painel some do site. Ligado, ele aparece no topo da seção de ofertas, com o contador de tempo.</p>
+          <button class="btn btn-navy" type="button" id="of-salvar">Salvar</button>
+        </div>
         <div id="lv-edit" class="card" style="display:none;margin-bottom:14px"></div>
         <div class="toolbar"><input class="search" id="lv-busca" type="search" placeholder="Buscar título ou autor"></div>
         <div class="card"><div class="table-wrap" id="lv-tabela"></div></div>
@@ -1239,7 +1245,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       return '<div class="item"><div class="bd"><strong>' + esc(e.descricao) + '</strong>' + (e.detalhe ? ' · ' + esc(e.detalhe) : '') + '<div class="meta">' + esc(e.data) + (e.local ? ' · ' + esc(e.local) : '') + '</div></div></div>';
     }).join('') + '</div>';
   };
-  function renderAll() { renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderLogistica(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderCatalogo(); renderImportar(); renderVales(); }
+  function renderOferta() {
+    if (!$('of-on')) return;
+    var box = $('of-on'); if (document.activeElement === box) return;
+    box.checked = S.oculto('cfg:oferta=1');
+  }
+  if ($('of-salvar')) $('of-salvar').onclick = function () {
+    var lista = S.ocultos().filter(function (x) { return String(x) !== 'cfg:oferta=1'; });
+    if ($('of-on').checked) lista.push('cfg:oferta=1');
+    if (guard(function () { S.salvarOcultos(lista); })) { toast($('of-on').checked ? 'Promoção ligada na livraria.' : 'Promoção desligada.'); }
+  };
+  function renderAll() { renderOferta(); renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderLogistica(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderCatalogo(); renderImportar(); renderVales(); }
 
   // ---------- visão geral ----------
   function renderDbStatus() {
