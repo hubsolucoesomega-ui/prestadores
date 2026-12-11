@@ -28,6 +28,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo'];
 
+const VERSAO_WORKER = '2026-12-11 InfinitePay+diagnostico';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -110,6 +111,12 @@ async function rotear(req, env, url) {
   if (p === '/api/vale/validar' && m === 'POST') return validarVale(req, env);
     if ((r = p.match(/^\/api\/leitura\/([A-Za-z0-9]{10,24})$/)) && m === 'GET') return abrirLeitura(env, r[1].toUpperCase());
   if (p === '/api/pedidos' && m === 'POST') return novoPedido(req, env);
+  if (p === '/api/diagnostico' && m === 'GET') {
+    // Só diz SE cada variável existe (sim/não), nunca o valor.
+    const nomes = ['INFINITEPAY_HANDLE', 'CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM', 'RESEND_API_KEY', 'BREVO_API_KEY', 'EMAIL_REMETENTE', 'ADMIN_KEY'];
+    const vars = {}; nomes.forEach((k) => { vars[k] = env[k] ? 'sim' : 'NÃO'; });
+    return json({ versao: VERSAO_WORKER, banco: !!env.DB, arquivos: !!env.ASSETS, r2: !!env.R2, variaveis: vars });
+  }
   if (p === '/api/pagamento/estado' && m === 'GET') return json({ ok: true, online: !!env.INFINITEPAY_HANDLE, email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) });
   if (p === '/api/infinitepay/webhook' && m === 'POST') return webhookInfinitePay(req, env);
   if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/confirmar$/)) && m === 'POST') { await limitar(env, 'conf:' + ip(req), 30, 600, 'Muitas tentativas. Aguarde alguns minutos.'); const b = await corpo(req); return json(await confirmarPagamento(env, r[1], b.slug, b.transaction_nsu)); }
