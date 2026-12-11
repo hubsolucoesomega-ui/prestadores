@@ -170,6 +170,7 @@ async function rotear(req, env, url) {
     }
     if ((r = p.match(/^\/api\/admin\/config\/([\w-]+)$/)) && m === 'PUT') return salvarConfig(req, env, r[1]);
     if (p === '/api/admin/correios/teste' && m === 'POST') return correiosTeste(env);
+    if (p === '/api/admin/infinitepay/teste' && m === 'POST') return infinitePayTeste(env);
   }
   return json({ erro: 'Rota não encontrada.' }, 404);
 }
@@ -480,7 +481,9 @@ async function novoPedido(req, env) {
         p.pagamentoOnline = { gateway: 'infinitepay', link: checkoutUrl, criado: agora() };
         await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
       }
-    } catch (e) { console.error('InfinitePay:', e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 200); }
+      else p.pagamentoErro = tot.ok ? 'Total abaixo de R$ 1,00: a InfinitePay não aceita valores menores.' : 'Não foi possível conferir o total do pedido.';
+    } catch (e) { console.error('InfinitePay:', e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 300); }
+    if (p.pagamentoErro) { try { await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); } catch (e) {} }
   }
   return json({ pedido: p, checkoutUrl }, 201);
 }
@@ -1475,8 +1478,21 @@ async function criarLinkInfinitePay(env, p, total) {
   const res = await fetch('https://api.checkout.infinitepay.io/links', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(corpoReq) });
   const d = await res.json().catch(() => ({}));
   const link = d.url || d.link || d.checkout_url || (d.data && (d.data.url || d.data.link)) || '';
-  if (!res.ok || !link) throw new Error('InfinitePay recusou o link (' + res.status + '): ' + JSON.stringify(d).slice(0, 160));
+  if (!res.ok || !link) {
+    const bruto = JSON.stringify(d);
+    if (/external_checkout_not_enabled/i.test(bruto)) throw new Error('O checkout integrado está desligado na conta InfinitePay. No app InfinitePay, abra Checkout e ligue "Habilitar checkout integrado".');
+    if (res.status === 404 || /handle|not.?found|infinite.?tag/i.test(bruto)) throw new Error('A InfinitePay não reconheceu a InfiniteTag "' + corpoReq.handle + '". Confira INFINITEPAY_HANDLE no Worker (sem o $). Resposta: ' + bruto.slice(0, 160));
+    throw new Error('InfinitePay recusou o link (' + res.status + '): ' + bruto.slice(0, 200));
+  }
   return link;
+}
+// Teste do Painel ADM: cria um link real de R$ 1,00 (não cobra nada; só vira cobrança se alguém pagar).
+async function infinitePayTeste(env) {
+  if (!env.INFINITEPAY_HANDLE) return json({ ok: false, erro: 'INFINITEPAY_HANDLE não está definido neste Worker. Confira em Settings → Variables and Secrets e faça um novo deploy.' });
+  try {
+    const link = await criarLinkInfinitePay(env, { id: 'TESTE' + String(Date.now()).slice(-6), cliente: {} }, 1);
+    return json({ ok: true, handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(), link });
+  } catch (e) { return json({ ok: false, handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(), erro: String(e && e.message || e) }); }
 }
 async function webhookInfinitePay(req, env) {
   let b = {};

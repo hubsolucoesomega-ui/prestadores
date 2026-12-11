@@ -2312,7 +2312,7 @@ var Loja = (function () {
       try {
         var lt = Leitor.sessao();
         var resp = OmegaStore.call('POST', '/api/pedidos', { pedido: pedido, leitorToken: lt ? lt.token : '' });
-        pedido = resp.pedido || pedido; id = pedido.id; checkoutUrl = resp.checkoutUrl || '';
+        pedido = resp.pedido || pedido; id = pedido.id; checkoutUrl = resp.checkoutUrl || ''; if (pedido.pagamentoErro) console.warn('InfinitePay:', pedido.pagamentoErro);
       }
       catch (e) { if (e.status === 401) { Leitor.sair(true); passo = 1; mostrar(); desenharConta(); } alert(e.message); return; }
     }
@@ -2340,6 +2340,9 @@ var Loja = (function () {
     $('lj-ok').innerHTML = '<div style="font-size:52px">🎉</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
       '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Envie o resumo pelo WhatsApp para receber ' + (!freteInfo || freteInfo.modo === 'combinar' ? 'o valor do frete e ' : '') + 'as instruções de pagamento (' + esc(pg) + '). O pedido também fica salvo em <strong>Meus pedidos</strong>, no carrinho.</p>' +
       '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><a class="lj-btn lj-wa" target="_blank" rel="noopener" href="https://wa.me/' + WHATS_LOJA + '?text=' + encodeURIComponent(msg) + '">Enviar pedido pelo WhatsApp</a><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>';
+    if (!checkoutUrl && pedido.pagamentoErro) {
+      $('lj-ok').innerHTML += '<p style="margin:14px auto 0;max-width:460px;font-size:12px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px">O pagamento online não abriu desta vez, então finalize pelo WhatsApp. <span style="opacity:.8">Detalhe: ' + esc(pedido.pagamentoErro) + '</span></p>';
+    }
     if (checkoutUrl) {
       $('lj-ok').innerHTML = '<div style="font-size:52px">💳</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
         '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Agora é só pagar na página segura da <strong>InfinitePay</strong> (Pix ou cartão). Assim que o pagamento for aprovado, seus e-books são liberados na sua conta e enviados para <strong>' + esc(cliente.email) + '</strong>.</p>' +

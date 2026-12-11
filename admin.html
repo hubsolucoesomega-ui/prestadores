@@ -457,6 +457,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
           <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-testar">Testar conexão</button></div>
         </div>
         <div class="card">
+          <div class="card-h"><h3>Pagamento online (InfinitePay)</h3></div>
+          <div id="ip-res" class="notice">Clique em "Testar InfinitePay" para conferir se o checkout abre.</div>
+          <p class="meta" style="margin:8px 0 0">O teste cria um link real de R$ 1,00. Nada é cobrado se ninguém pagar.</p>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="ip-testar">Testar InfinitePay</button></div>
+        </div>
+        <div class="card">
           <div class="card-h"><h3>2. Cálculo de frete</h3></div>
           <div class="grid2">
             <div class="field"><label for="lg-cep">CEP de destino</label><input id="lg-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></div>
@@ -1223,6 +1229,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if (r.ok) box.innerHTML = '✅ Conectado aos Correios (' + esc(/apihom/.test(r.ambiente) ? 'homologação' : 'produção') + ').';
     else if (r.faltando) box.innerHTML = '⚠️ Falta configurar no Cloudflare: <strong>' + esc(r.faltando.join(', ')) + '</strong>.';
     else box.textContent = '❌ ' + (r.erro || 'Os Correios recusaram o acesso.');
+  };
+  $('ip-testar').onclick = function () {
+    var box = $('ip-res'); box.textContent = 'Testando...';
+    var r; try { r = correiosAdmin('POST', '/api/admin/infinitepay/teste'); } catch (e) { box.textContent = '❌ ' + (e.status === 404 ? 'O Worker no ar ainda é a versão antiga (sem este teste). Suba o worker.js novo.' : (e.message || 'Sem resposta do servidor.')); return; }
+    if (r.ok) box.innerHTML = '✅ InfinitePay funcionando com a tag <strong>$' + esc(r.handle) + '</strong>. <a href="' + esc(r.link) + '" target="_blank" rel="noopener">Abrir link de teste</a>';
+    else box.textContent = '❌ ' + (r.erro || 'A InfinitePay recusou.');
   };
   $('lg-frete').onclick = function () {
     var cep = String($('lg-cep').value).replace(/\D/g, ''), box = $('lg-frete-res');
