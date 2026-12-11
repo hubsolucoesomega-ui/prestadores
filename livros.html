@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Livros — Soluções Omega Marketplace</title>
+<link rel="icon" href="assets/img/logo-livros.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/img/logo-livros.png">
 <meta name="description" content="Um universo de livros para inspirar, aprender e transformar sua vida. Compre com segurança e receba em todo o Brasil.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
@@ -39,6 +41,25 @@ nav.main a.active{color:var(--primary);border-bottom-color:var(--gold);font-weig
 .header-actions a:hover{background:var(--primary);color:#fff}
 .header-actions a.link-simples{padding:0;border:0;font-weight:600;text-decoration:underline}
 .header-actions a.link-simples:hover{background:none;color:var(--primary)}
+/* Cabeçalho novo: topo branco com logo e busca; faixa azul-marinho com o menu */
+.hdr-top{flex-wrap:wrap;justify-content:flex-start;gap:14px 18px}
+.hdr-busca{flex:1 1 300px;max-width:460px;display:flex;margin-left:auto}
+.hdr-busca input{flex:1;min-width:0;height:42px;border:1.5px solid #cfd6e0;border-right:0;border-radius:8px 0 0 8px;padding:0 14px;font:inherit;font-size:14px;color:var(--primary);background:#fff}
+.hdr-busca input:focus{outline:2px solid var(--gold);outline-offset:-1px}
+.hdr-busca button{width:48px;height:42px;border:0;border-radius:0 8px 8px 0;background:var(--gold);color:var(--primary);display:grid;place-items:center;cursor:pointer}
+.hdr-busca button:hover{background:var(--gold-dark)}
+header.site .header-actions{flex-wrap:wrap}
+nav.hdr-menu{display:block;background:#0b2a4a;box-shadow:none;border:0}
+nav.hdr-menu .wrap{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;padding-top:0;padding-bottom:0}
+nav.hdr-menu a{color:#fff;padding:12px 20px;font-weight:700;font-size:14px;border-bottom:3px solid transparent;border-radius:8px 8px 0 0}
+nav.hdr-menu a:hover{background:rgba(255,255,255,.1);color:#fff}
+nav.hdr-menu a.active{background:var(--gold);color:var(--primary);border-bottom-color:var(--gold)}
+header.site .burger{margin-left:auto}
+@media(max-width:768px){
+  .hdr-top{flex-wrap:wrap;gap:10px}
+  .hdr-busca{order:5;flex:1 1 100%;max-width:none;margin:0}
+  nav.hdr-menu{display:none}
+}
 .btn-cta-gold{background:var(--gold)!important;color:var(--primary)!important;border-color:var(--gold)!important;font-weight:700!important}
 
 /* HERO */
@@ -471,18 +492,14 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 
 <!-- HEADER -->
 <header class="site">
-  <div class="wrap">
+  <div class="wrap hdr-top">
     <a class="brand" href="https://servicos.solucoesomega.com.br/" aria-label="Soluções Omega, início">
       <img class="brand-logo" src="assets/img/logo-livros.png" alt="Soluções Omega Livros" onerror="this.src='assets/img/logo-solucoes-omega.png'">
     </a>
-    <button class="burger" type="button" id="burger" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu">
-      <span></span><span></span><span></span>
-    </button>
-    <nav class="main" aria-label="Principal">
-      <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
-      <a href="https://livros.solucoesomega.com.br/livros.html" class="active" aria-current="page">Livros</a>
-      <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
-    </nav>
+    <form class="hdr-busca" role="search" onsubmit="return buscaTopo(event)">
+      <input type="search" id="busca-topo" placeholder="Buscar por título, autor ou tema" aria-label="Buscar livros" autocomplete="off">
+      <button type="submit" aria-label="Buscar livros"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
+    </form>
     <div class="header-actions">
       <a href="painel-prestador.html">Entrar / Cadastrar</a>
       <a href="cadastro-prestador.html" class="btn-cta-gold">Anunciar</a>
@@ -492,14 +509,26 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
         <span style="position:absolute;top:-4px;right:-4px;background:var(--gold);color:var(--primary);font-size:9px;font-weight:900;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center" id="cart-count">0</span>
       </a>
     </div>
+    <button class="burger" type="button" id="burger" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu">
+      <span></span><span></span><span></span>
+    </button>
   </div>
+  <nav class="main hdr-menu" aria-label="Principal">
+    <div class="wrap">
+      <a href="https://servicos.solucoesomega.com.br/#roleta">Roleta</a>
+      <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
+      <a href="https://servicos.solucoesomega.com.br/">Prestadores</a>
+      <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
+    </div>
+  </nav>
 </header>
 
 <div class="menu-fundo" id="menu-fundo" hidden></div>
 <div class="mobile-menu" id="mobile-menu" hidden>
   <div class="menu-topo"><span>Menu</span><button type="button" class="menu-fechar" id="menu-fechar" aria-label="Fechar menu">&times;</button></div>
-  <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
-  <a href="https://livros.solucoesomega.com.br/livros.html" class="active">Livros</a>
+  <a href="https://servicos.solucoesomega.com.br/#roleta">Roleta</a>
+  <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
+  <a href="https://servicos.solucoesomega.com.br/">Prestadores</a>
   <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
   <a href="painel-prestador.html">Entrar / Cadastrar</a>
   <a href="painel-prestador.html">Acessar o painel</a>
@@ -1624,6 +1653,15 @@ function esconderVazios(){
 // Carrinho: ver módulo Loja no fim da página
 function adicionarCarrinho(id) { Loja.adicionar(id, window.event); }
 
+// Busca do cabeçalho: copia o texto para a busca do catálogo e leva até a lista de livros
+function buscaTopo(e){
+  if(e) e.preventDefault();
+  var v = (document.getElementById('busca-topo')||{}).value || '';
+  var campo = document.getElementById('busca-livros');
+  if (campo) { campo.value = v; if (typeof buscarLivros === 'function') buscarLivros(); }
+  var sec = document.getElementById('sec-livros'); if (sec) sec.scrollIntoView({behavior:'smooth', block:'start'});
+  return false;
+}
 function buscarLivros() {
   var q = document.getElementById('busca-livros');
   if(q && q.value.trim()) {
