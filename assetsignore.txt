@@ -1,9 +1,10 @@
-worker.js
-wrangler.toml
-schema-d1.sql
-supabase
-README.md
-SETUP-BANCO.md
+.git
 .wrangler
 node_modules
+worker.js
+worker-js.txt
+wrangler.toml
+wrangler.jsonc
+.assetsignore
+*.md
 *.zip
