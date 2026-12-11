@@ -503,7 +503,7 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 <!-- HEADER -->
 <header class="site">
   <div class="wrap hdr-top">
-    <a class="brand" href="https://servicos.solucoesomega.com.br/" aria-label="Soluções Omega, início">
+    <a class="brand" href="https://livros.solucoesomega.com.br/" aria-label="Soluções Omega Livros, início">
       <img class="brand-logo" src="assets/img/logo-livros.png" alt="Soluções Omega Livros" onerror="this.src='assets/img/logo-solucoes-omega.png'">
     </a>
     <form class="hdr-busca" role="search" onsubmit="return buscaTopo(event)">
@@ -513,7 +513,7 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
     </form>
     <div class="header-actions">
       <a href="painel-prestador.html">Entrar / Cadastrar</a>
-      <a href="cadastro-prestador.html" class="btn-cta-gold">Anunciar</a>
+      <a href="cadastro-prestador.html" class="btn-cta-gold">Seja Autor</a>
       <a href="#" id="abrir-chave" class="link-simples" style="white-space:nowrap">Já comprei um ebook — abrir meu livro</a>
       <a href="#" id="btn-carrinho" onclick="Loja.abrirCarrinho();return false;" style="color:var(--primary);position:relative;padding:8px 10px;border:1.5px solid var(--primary);border-radius:8px" title="Carrinho" aria-label="Abrir carrinho">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
@@ -526,10 +526,10 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
   </div>
   <nav class="main hdr-menu" aria-label="Principal">
     <div class="wrap">
-      <a href="https://servicos.solucoesomega.com.br/#roleta">Roleta</a>
-      <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
-      <a href="https://servicos.solucoesomega.com.br/">Prestadores</a>
-      <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
+      <a href="/livros" class="active" aria-current="page">Livros</a>
+      <a href="#sec-autores">Autores</a>
+      <a href="/livros.html?meus=1">Meus livros</a>
+      <a href="cadastro-prestador.html">Seja Autor</a>
     </div>
   </nav>
 </header>
@@ -537,14 +537,14 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 <div class="menu-fundo" id="menu-fundo" hidden></div>
 <div class="mobile-menu" id="mobile-menu" hidden>
   <div class="menu-topo"><span>Menu</span><button type="button" class="menu-fechar" id="menu-fechar" aria-label="Fechar menu">&times;</button></div>
-  <a href="https://servicos.solucoesomega.com.br/#roleta">Roleta</a>
-  <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
-  <a href="https://servicos.solucoesomega.com.br/">Prestadores</a>
-  <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
+  <a href="/livros">Livros</a>
+  <a href="#sec-autores">Autores</a>
+  <a href="/livros.html?meus=1">Meus livros</a>
+  <a href="cadastro-prestador.html">Seja Autor</a>
   <a href="painel-prestador.html">Entrar / Cadastrar</a>
-  <a href="painel-prestador.html">Acessar o painel</a>
+  <a href="painel-prestador.html">Painel do Autor</a>
   <a href="#" id="abrir-chave-cel">Já comprei um ebook — abrir meu livro</a>
-  <a href="cadastro-prestador.html" class="destaque">Seja Prestador</a>
+  <a href="cadastro-prestador.html" class="destaque">Seja Autor</a>
 </div>
 
 
@@ -553,9 +553,9 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 <!-- BENEFITS -->
 <div class="faixa" role="region" aria-label="Destaques da livraria">
   <span>Livros que inspiram, desenvolvem e transformam</span>
-  <span>Entrega para todo o Brasil</span>
+  <span>E-book: leia na hora, no site, estilo Kindle</span>
+  <span>Livro físico: entrega para todo o Brasil</span>
   <span>Compra segura</span>
-  <span>Acesso imediato aos e-books</span>
 </div>
 
 <!-- LIVROS: o catálogo vem logo depois dos benefícios, com filtros (Todos, Lançamentos e gêneros) -->
@@ -620,6 +620,7 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
         t+='</div></div>';
       }
       sl.innerHTML=media+(temTexto&&b.type!=='pdf'?'<div class="lb-ov"></div>':'')+t;
+      if(!temTexto&&b.fromFile){sl.style.cursor='pointer';sl.addEventListener('click',function(){var s=document.getElementById('sec-livros');if(s)s.scrollIntoView({behavior:'smooth'});});}
       track.appendChild(sl);
       var d=document.createElement('button');d.type='button';d.setAttribute('aria-label','Banner '+(i+1));
       d.addEventListener('click',function(){go(i);restart();});dots.appendChild(d);
@@ -784,9 +785,9 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
       </div>
       <div class="footer-col">
         <h4>Navegação</h4>
-        <a href="https://servicos.solucoesomega.com.br/">Início</a>
-        <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
+        <a href="https://livros.solucoesomega.com.br/">Início</a>
         <a href="https://livros.solucoesomega.com.br/livros.html">Livros</a>
+        <a href="https://livros.solucoesomega.com.br/livros.html#sec-autores">Autores</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
       </div>
       <div class="footer-col">
