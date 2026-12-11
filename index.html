@@ -760,8 +760,57 @@
   <a href="cadastro-prestador.html" class="destaque">Seja Prestador</a>
 </div>
 
-<!-- Hero Banner Carrossel -->
-<section class="hc" id="topo" aria-roledescription="carrossel" aria-label="Destaques">
+<!-- Hero novo: busca em destaque + diferencial "Ganhe para contratar" -->
+<style>
+.hero-novo{background:linear-gradient(135deg,#0b2a4a 0%,#123a5e 60%,#0f3a66 100%);color:#fff;padding:52px 0 0}
+.hero-novo .wrap{max-width:1200px;margin:0 auto;padding:0 20px}
+.hero-novo h1{font-size:clamp(28px,4.5vw,44px);line-height:1.15;margin:0 0 10px;font-weight:800}
+.hero-novo h1 span{color:var(--gold)}
+.hero-novo .hero-sub{margin:0 0 20px;font-size:16px;color:rgba(255,255,255,.85);max-width:640px}
+.hero-busca{display:flex;gap:8px;flex-wrap:wrap;background:#fff;border-radius:12px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:860px}
+.hero-busca input{flex:1 1 220px;min-width:0;height:48px;border:1.5px solid #dfe3ea;border-radius:8px;padding:0 14px;font:inherit;font-size:15px;color:#1e293b}
+.hero-busca input:focus{outline:2px solid var(--gold);outline-offset:-1px}
+.hero-busca button{flex:0 0 auto;height:48px;border:0;border-radius:8px;background:var(--gold);color:var(--primary);font:inherit;font-size:15px;font-weight:800;padding:0 22px;cursor:pointer}
+.hero-busca button:hover{background:var(--gold-dark)}
+.hero-conf{display:flex;gap:18px;flex-wrap:wrap;margin:16px 0 0;font-size:13.5px;color:rgba(255,255,255,.9)}
+.hero-conf b{color:var(--gold)}
+.hero-prof{margin:18px 0 0;font-size:13.5px}
+.hero-prof a{color:var(--gold);font-weight:700;text-decoration:underline}
+.hero-faixa{background:var(--gold);color:var(--primary);margin-top:32px;padding:14px 0}
+.hero-faixa .wrap{display:flex;gap:10px 22px;flex-wrap:wrap;align-items:center;justify-content:center;text-align:center;font-size:14px;font-weight:700}
+.hero-faixa a{color:var(--primary);text-decoration:underline;font-weight:800;white-space:nowrap}
+@media(max-width:640px){.hero-novo{padding:36px 0 0}.hero-busca button{flex:1 1 100%}}
+</style>
+<section class="hero-novo" id="topo" aria-label="Encontre um profissional">
+  <div class="wrap">
+    <h1>Encontre o profissional certo.<br><span>E ganhe para contratar.</span></h1>
+    <p class="hero-sub">Orçamentos grátis de profissionais verificados perto de você. Sem compromisso.</p>
+    <form class="hero-busca" role="search" onsubmit="return heroBuscar(event)">
+      <label class="sr-only" for="hero-q">O que você precisa?</label>
+      <input id="hero-q" type="search" placeholder="O que você precisa? Ex.: limpeza, eletricista, advogado..." autocomplete="off">
+      <label class="sr-only" for="hero-cidade">Sua cidade</label>
+      <input id="hero-cidade" type="text" placeholder="Sua cidade" autocomplete="off">
+      <button type="submit">Pedir orçamentos</button>
+    </form>
+    <p class="hero-conf"><span>✓ Profissionais verificados</span><span>★ <b>4,9</b> de avaliação</span><span>🔒 Pagamento seguro</span></p>
+    <p class="hero-prof">É profissional? <a href="cadastro-prestador.html">Cadastre-se grátis →</a></p>
+  </div>
+  <div class="hero-faixa" role="region" aria-label="Ganhe para contratar">
+    <div class="wrap">
+      <span>🎁 Ganhe para contratar</span>
+      <span>Check-in todo dia: R$1 em crédito</span>
+      <span>Roleta: descontos todos os dias</span>
+      <a href="#checkin">Fazer check-in →</a>
+      <a href="#roleta">Girar a Roleta →</a>
+    </div>
+  </div>
+</section>
+<script>
+function heroBuscar(e){ if(e) e.preventDefault(); var q=document.getElementById('q'), s=document.getElementById('hero-q'), c=document.getElementById('hero-cidade'); var termo=[s?s.value:'', c?c.value:''].join(' ').trim(); if(q) q.value=termo; if(typeof filtrarBusca==='function'){ filtrarBusca(); } else { var g=document.getElementById('catalogo'); if(g) g.scrollIntoView({behavior:'smooth'}); } return false; }
+</script>
+
+<!-- Carrossel de banners (Painel ADM) -->
+<section class="hc" aria-roledescription="carrossel" aria-label="Destaques">
   <div class="hc-track" id="hc-track"><!-- banners inseridos via JS --></div>
   <button class="hc-arrow hc-prev" id="hc-prev" type="button" aria-label="Banner anterior">‹</button>
   <button class="hc-arrow hc-next" id="hc-next" type="button" aria-label="Próximo banner">›</button>
