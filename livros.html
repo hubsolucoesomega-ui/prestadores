@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Livros — Soluções Omega Marketplace</title>
-<link rel="icon" href="assets/img/logo-livros.png" type="image/png">
-<link rel="apple-touch-icon" href="assets/img/logo-livros.png">
+<link rel="icon" href="/assets/img/logo-livros.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/img/logo-livros.png">
 <meta name="description" content="Um universo de livros para inspirar, aprender e transformar sua vida. Compre com segurança e receba em todo o Brasil.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
@@ -40,16 +40,12 @@ nav.main a.active{color:var(--primary);border-bottom-color:var(--gold);font-weig
 .header-actions a{padding:8px 14px;border-radius:8px;font-size:13px;font-weight:700;color:var(--primary);border:1.5px solid var(--primary);transition:all .2s}
 .header-actions a:hover{background:var(--primary);color:#fff}
 .header-actions a.link-simples{padding:0;border:0;font-weight:600;text-decoration:underline}
-.header-actions a.entrar-simples{padding:8px 4px;border:0;font-weight:700}
-.header-actions a.entrar-simples:hover{background:none;color:var(--primary);text-decoration:underline}
-.header-actions a.icone-carrinho{padding:8px;border:0}
-.header-actions a.icone-carrinho:hover{background:rgba(11,42,74,.05);color:var(--primary)}
 .header-actions a.link-simples:hover{background:none;color:var(--primary)}
 /* Faixa amarela logo abaixo do cabeçalho (substitui os benefícios) */
-.faixa{background:var(--gold);color:var(--primary);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 0;padding:9px 16px;font-size:13.5px;font-weight:700;text-align:center}
-.faixa span{white-space:nowrap;padding:2px 22px}
-.faixa span + span{border-left:1.5px solid rgba(11,42,74,.35)}
-@media(max-width:768px){.faixa{font-size:12px}.faixa span{white-space:normal;padding:2px 12px}}
+.faixa{background:var(--gold);color:var(--primary);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 26px;padding:9px 16px;font-size:13.5px;font-weight:700;text-align:center}
+.faixa span{white-space:nowrap}
+.faixa span + span:before{content:'•';margin-right:26px;opacity:.5}
+@media(max-width:768px){.faixa{gap:4px 14px;font-size:12px}.faixa span + span:before{display:none}.faixa span{white-space:normal}}
 #sec-livros #indicador-cel{margin:0 0 14px}
 #sec-livros #generos-filtro{background:#fff;border:1px solid var(--border);color:var(--primary)}
 #sec-livros #generos-filtro .ind-chamada,#sec-livros .ind-chamada{color:var(--primary)}
@@ -65,12 +61,10 @@ nav.main a.active{color:var(--primary);border-bottom-color:var(--gold);font-weig
 .hdr-busca button:hover{background:var(--gold-dark)}
 header.site .header-actions{flex-wrap:wrap}
 nav.hdr-menu{display:block;background:#0b2a4a;box-shadow:none;border:0}
-nav.hdr-menu .wrap{display:flex;justify-content:flex-start;align-items:center;gap:2px;flex-wrap:wrap;padding-top:4px;padding-bottom:4px}
-nav.hdr-menu a{color:#fff;padding:8px 10px;font-weight:600;font-size:13.5px;border:1px solid transparent;border-radius:4px}
-nav.hdr-menu a:hover{background:transparent;border-color:#fff;color:#fff}
-nav.hdr-menu a.active{background:rgba(255,255,255,.12);border-color:transparent;font-weight:700}
-.btn-todos{background:none;border:1px solid rgba(255,255,255,.5);color:#fff;font-weight:700;font-size:13.5px;padding:8px 12px;border-radius:4px;cursor:pointer;font-family:inherit}
-.btn-todos:hover{border-color:#fff}
+nav.hdr-menu .wrap{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;padding-top:0;padding-bottom:0}
+nav.hdr-menu a{color:#fff;padding:12px 20px;font-weight:700;font-size:14px;border-bottom:3px solid transparent;border-radius:8px 8px 0 0}
+nav.hdr-menu a:hover{background:rgba(255,255,255,.1);color:#fff}
+nav.hdr-menu a.active{background:var(--gold);color:var(--primary);border-bottom-color:var(--gold)}
 header.site .burger{margin-left:auto}
 @media(max-width:768px){
   .hdr-top{flex-wrap:wrap;gap:10px}
@@ -509,8 +503,8 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 <!-- HEADER -->
 <header class="site">
   <div class="wrap hdr-top">
-    <a class="brand" href="https://livros.solucoesomega.com.br/" aria-label="Soluções Omega Livros, início">
-      <img class="brand-logo" src="assets/img/logo-livros.png" alt="Soluções Omega Livros" onerror="this.src='assets/img/logo-solucoes-omega.png'">
+    <a class="brand" href="/" aria-label="Soluções Omega, início">
+      <img class="brand-logo" src="/assets/img/logo-livros.png" alt="Soluções Omega Livros" onerror="this.src='/assets/img/logo-solucoes-omega.png'">
     </a>
     <form class="hdr-busca" role="search" onsubmit="return buscaTopo(event)">
       <input type="search" id="busca-livros" placeholder="Buscar por título, autor ou tema" aria-label="Buscar livros" autocomplete="off">
@@ -518,9 +512,10 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
       <button type="submit" aria-label="Buscar livros"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
     </form>
     <div class="header-actions">
-      <a href="painel-prestador.html" class="entrar-simples">Entrar</a>
-      <a href="cadastro-prestador.html" class="btn-cta-gold">Seja Autor</a>
-      <a href="#" id="btn-carrinho" class="icone-carrinho" onclick="Loja.abrirCarrinho();return false;" style="color:var(--primary);position:relative" title="Carrinho" aria-label="Abrir carrinho">
+      <a href="/painel-prestador.html">Entrar / Cadastrar</a>
+      <a href="/cadastro-prestador.html" class="btn-cta-gold">Anunciar</a>
+      <a href="#" id="abrir-chave" class="link-simples" style="white-space:nowrap">Já comprei um ebook — abrir meu livro</a>
+      <a href="#" id="btn-carrinho" onclick="Loja.abrirCarrinho();return false;" style="color:var(--primary);position:relative;padding:8px 10px;border:1.5px solid var(--primary);border-radius:8px" title="Carrinho" aria-label="Abrir carrinho">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
         <span style="position:absolute;top:-4px;right:-4px;background:var(--gold);color:var(--primary);font-size:9px;font-weight:900;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center" id="cart-count">0</span>
       </a>
@@ -531,12 +526,10 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
   </div>
   <nav class="main hdr-menu" aria-label="Principal">
     <div class="wrap">
-      <button type="button" class="btn-todos" onclick="document.getElementById('burger').click()" aria-label="Abrir todos os departamentos">☰ Todos</button>
-      <a href="/livros" class="active" aria-current="page">Todos os Livros</a>
-      <a href="#sec-maisvendidos">Mais Vendidos</a>
-      <a href="#sec-lancamentos">Lançamentos</a>
-      <a href="#sec-autores">Autores</a>
-      <a href="/livros.html?meus=1">Meus livros</a>
+      <a href="/prestadores#roleta">Roleta</a>
+      <a href="/prestadores#checkin">Check-in</a>
+      <a href="/prestadores">Prestadores</a>
+      <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
     </div>
   </nav>
 </header>
@@ -544,16 +537,14 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 <div class="menu-fundo" id="menu-fundo" hidden></div>
 <div class="mobile-menu" id="mobile-menu" hidden>
   <div class="menu-topo"><span>Menu</span><button type="button" class="menu-fechar" id="menu-fechar" aria-label="Fechar menu">&times;</button></div>
-  <a href="/livros">Todos os Livros</a>
-  <a href="#sec-maisvendidos">Mais Vendidos</a>
-  <a href="#sec-lancamentos">Lançamentos</a>
-  <a href="#sec-autores">Autores</a>
-  <a href="/livros.html?meus=1">Meus livros</a>
-  <a href="cadastro-prestador.html">Seja Autor</a>
-  <a href="painel-prestador.html">Entrar / Cadastrar</a>
-  <a href="painel-prestador.html">Painel do Autor</a>
+  <a href="/prestadores#roleta">Roleta</a>
+  <a href="/prestadores#checkin">Check-in</a>
+  <a href="/prestadores">Prestadores</a>
+  <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
+  <a href="/painel-prestador.html">Entrar / Cadastrar</a>
+  <a href="/painel-prestador.html">Acessar o painel</a>
   <a href="#" id="abrir-chave-cel">Já comprei um ebook — abrir meu livro</a>
-  <a href="cadastro-prestador.html" class="destaque">Seja Autor</a>
+  <a href="/cadastro-prestador.html" class="destaque">Seja Prestador</a>
 </div>
 
 
@@ -562,9 +553,9 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 <!-- BENEFITS -->
 <div class="faixa" role="region" aria-label="Destaques da livraria">
   <span>Livros que inspiram, desenvolvem e transformam</span>
-  <span>E-book: leia na hora, no site, estilo Kindle</span>
-  <span>Livro físico: entrega para todo o Brasil</span>
+  <span>Entrega para todo o Brasil</span>
   <span>Compra segura</span>
+  <span>Acesso imediato aos e-books</span>
 </div>
 
 <!-- LIVROS: o catálogo vem logo depois dos benefícios, com filtros (Todos, Lançamentos e gêneros) -->
@@ -596,7 +587,7 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 
   // Banners publicados como arquivos (assets/img/banners/<pagina>-1.jpg, -2.jpg ...) valem para todos os aparelhos
 window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png','webp'];
-    function tryN(){var i=0;(function next(){if(i>=exts.length||n>8){cb(found);return;}var url='assets/img/banners/'+prefix+'-'+n+'.'+exts[i];var im=new Image();
+    function tryN(){var i=0;(function next(){if(i>=exts.length||n>8){cb(found);return;}var url='/assets/img/banners/'+prefix+'-'+n+'.'+exts[i];var im=new Image();
       im.onload=function(){found.push({type:'image',src:url,title:'Banner '+n,fromFile:true});n++;tryN();};im.onerror=function(){i++;next();};im.src=url;})();}
     tryN();};
 (function(){
@@ -793,9 +784,9 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
       </div>
       <div class="footer-col">
         <h4>Navegação</h4>
-        <a href="https://livros.solucoesomega.com.br/">Início</a>
+        <a href="/prestadores">Início</a>
+        <a href="/prestadores">Serviços</a>
         <a href="https://livros.solucoesomega.com.br/livros.html">Livros</a>
-        <a href="https://livros.solucoesomega.com.br/livros.html#sec-autores">Autores</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
       </div>
       <div class="footer-col">
@@ -803,7 +794,7 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
         <a href="#">Central de Ajuda</a>
         <a href="#">Política de Trocas</a>
         <a href="#">Rastrear Pedido</a>
-        <a href="cadastro-prestador.html">Seja Autor Parceiro</a>
+        <a href="/cadastro-prestador.html">Seja Autor Parceiro</a>
       </div>
       <div class="footer-col">
         <h4>Receba novidades</h4>
@@ -1396,7 +1387,7 @@ var LIVROS_AUTORES = [];
     if (c === null) return;
     c = String(c).toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (c.length < 10) { alert('Essa chave não parece completa. Confira o código que você recebeu.'); return; }
-    location.href = 'ler.html?chave=' + encodeURIComponent(c);
+    location.href = '/ler.html?chave=' + encodeURIComponent(c);
   }
   window.pedirChaveLeitura = pedirChave;
   ['abrir-chave', 'abrir-chave-cel'].forEach(function (id) {
@@ -2579,7 +2570,7 @@ var MeusLivros = (function () {
     var livros = r.livros || [];
     m.innerHTML = '<div class="cx" role="dialog" aria-modal="true" aria-label="Meus livros"><h3>📚 Meus livros</h3><p style="margin:0 0 6px;color:var(--muted);font-size:13.5px">Conta: <strong>' + E(r.leitor.email) + '</strong></p>' +
       (livros.length ? livros.map(function (l) {
-        return '<div class="meu-livro"><div><strong>' + E(l.titulo || 'Livro') + '</strong>' + (l.autor ? '<br><small style="color:var(--muted)">' + E(l.autor) + '</small>' : '') + '</div><a href="ler.html?chave=' + encodeURIComponent(l.codigo) + '">' + (l.formato === 'audio' ? '🎧 Ouvir' : '📖 Ler') + '</a></div>';
+        return '<div class="meu-livro"><div><strong>' + E(l.titulo || 'Livro') + '</strong>' + (l.autor ? '<br><small style="color:var(--muted)">' + E(l.autor) + '</small>' : '') + '</div><a href="/ler.html?chave=' + encodeURIComponent(l.codigo) + '">' + (l.formato === 'audio' ? '🎧 Ouvir' : '📖 Ler') + '</a></div>';
       }).join('') : '<p style="color:var(--muted)">Você ainda não tem e-books liberados. Eles aparecem aqui assim que o pagamento é confirmado.</p>') +
       '<div class="bt"><button type="button" class="meus-link" id="mm-sair" style="margin-right:auto;border:0;padding:0">Sair da conta</button><button type="button" class="ok" data-mm-fechar>Fechar</button></div></div>';
     document.getElementById('mm-sair').onclick = function () { Leitor.sair(); m.hidden = true; };

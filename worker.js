@@ -66,6 +66,10 @@ export default {
       if (host.startsWith('livros.') && (url.pathname === '/index.html' || url.pathname === '/index')) {
         return Response.redirect('https://servicos.solucoesomega.com.br/', 302);
       }
+      // Prestadores fica numa rota própria do domínio da livraria: /prestadores
+      if (host.startsWith('livros.') && (url.pathname === '/prestadores' || url.pathname === '/prestadores/')) {
+        return env.ASSETS.fetch(new Request(new URL('/index.html', url), req));
+      }
       if ((url.pathname === '/' || url.pathname === '') && host.startsWith('livros.')) {
         return env.ASSETS.fetch(new Request(new URL('/livros', url), req));
       }
@@ -222,6 +226,7 @@ async function cadastro(req, env) {
   stmts.push(env.DB.prepare('INSERT INTO contas (id, email, pwd, status, dados, criado, atualizado) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(u.id, email, await hashNovo(b.senha), u.status, JSON.stringify(u), agora(), agora()));
   await env.DB.batch(stmts);
+  try { await emailBoasVindasConta(env, u); } catch (e) { console.error('boas-vindas', e); }
   return json({ conta: u }, 201);
 }
 
@@ -276,11 +281,12 @@ async function trocarSenha(req, env, conta) {
 async function esqueciSenha(req, env) {
   const b = await corpo(req), email = limpaEmail(b.email), tipo = b.tipo === 'leitor' ? 'leitor' : 'conta';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Falha('Informe um e-mail válido.');
-  await limitar(env, 'esq-ip:' + ip(req), 10, 3600, 'Muitos pedidos a partir desta conexão. Tente daqui a uma hora.');
-  await limitar(env, 'esq:' + tipo + ':' + email, 3, 3600, 'Já enviamos o link algumas vezes. Confira a caixa de spam ou tente daqui a uma hora.');
   const semEmail = !(env.RESEND_API_KEY || env.BREVO_API_KEY);
   const msg = 'Se este e-mail tiver cadastro, enviamos agora um link para criar uma nova senha. Ele vale por 1 hora. Confira também a caixa de spam.';
   if (semEmail) return json({ ok: false, semEmail: true, mensagem: 'O envio de e-mails do site ainda não está ligado. Fale com o suporte da Soluções Omega para redefinir a sua senha.' });
+  await limitar(env, 'esq-ip:' + ip(req), 10, 3600, 'Muitos pedidos a partir desta conexão. Tente daqui a uma hora.');
+  const chaveEmail = 'esq:' + tipo + ':' + email;
+  await verLimite(env, chaveEmail, 3, 'Já enviamos o link algumas vezes. Confira a caixa de spam ou tente daqui a uma hora.');
   const row = tipo === 'conta'
     ? await env.DB.prepare('SELECT email, dados FROM contas WHERE email = ?').bind(email).first()
     : await env.DB.prepare('SELECT email, dados FROM leitores WHERE email = ?').bind(email).first();
@@ -292,12 +298,8 @@ async function esqueciSenha(req, env) {
   ]);
   let nome = ''; try { nome = String(JSON.parse(row.dados || '{}').nome || '').split(' ')[0]; } catch (e) {}
   const link = siteLivros(env) + '/redefinir-senha.html?t=' + token;
-  const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0b1f3a">' +
-    '<h2 style="margin:0 0 8px">Criar nova senha</h2><p>Olá' + (nome ? ', ' + escHtml(nome) : '') + '! Recebemos um pedido para criar uma nova senha ' +
-    (tipo === 'conta' ? 'do seu acesso ao <strong>Painel do Prestador</strong>' : 'da sua conta de leitor') + ' na Soluções Omega.</p>' +
-    '<p><a href="' + link + '" style="display:inline-block;background:#f5b800;color:#0b1f3a;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Criar nova senha</a></p>' +
-    '<p style="font-size:13px;color:#555">O link vale por 1 hora e só pode ser usado uma vez. Se não foi você que pediu, ignore este e-mail: sua senha atual continua valendo.</p></div>';
-  await enviarEmail(env, email, 'Soluções Omega: criar nova senha', html);
+  const enviado = await emailRecuperarSenha(env, email, nome, tipo, link);
+  if (enviado) await limitar(env, chaveEmail, 1000, 3600, '');
   return json({ ok: true, mensagem: msg });
 }
 async function lerTokenSenha(env, token) {
@@ -815,7 +817,10 @@ async function adminSalvarConta(req, env, id) {
   const atual = JSON.parse(row.dados);
   d.id = id; d.email = atual.email; d.createdAt = atual.createdAt;
   if (!['pendente', 'ativo', 'recusado', 'bloqueado'].includes(d.status)) d.status = atual.status;
-  return json({ conta: await gravarConta(env, d) });
+  const salvo = await gravarConta(env, d);
+  // Aviso de aprovação: só quando a conta passa a ativa agora (não repete a cada salvamento)
+  if (atual.status !== 'ativo' && salvo.status === 'ativo') { try { await emailContaAprovada(env, salvo); } catch (e) { console.error('aprovacao', e); } }
+  return json({ conta: salvo });
 }
 async function adminExcluirConta(env, id) {
   const ids = (await env.DB.prepare('SELECT id FROM midias WHERE dono = ?').bind(id).all()).results.map((x) => x.id);
@@ -1208,6 +1213,11 @@ async function limitar(env, chave, max, janela, msg, soContar) {
   if (!row || row.ate <= now) await env.DB.prepare('INSERT INTO tentativas (chave, n, ate) VALUES (?, 1, ?) ON CONFLICT(chave) DO UPDATE SET n = 1, ate = excluded.ate').bind(chave, now + janela * 1000).run();
   else await env.DB.prepare('UPDATE tentativas SET n = n + 1 WHERE chave = ?').bind(chave).run();
 }
+// Só consulta o limite (não conta). Conta-se depois, quando o e-mail é de fato enviado.
+async function verLimite(env, chave, max, msg) {
+  const row = await env.DB.prepare('SELECT n, ate FROM tentativas WHERE chave = ?').bind(chave).first();
+  if (row && row.ate > Date.now() && row.n >= max) throw new Falha(msg, 429);
+}
 async function corpo(req) {
   const len = +(req.headers.get('Content-Length') || 0);
   if (len > MAX_BODY) throw new Falha('Envio grande demais. Reduza os arquivos ou use links do YouTube.', 413);
@@ -1363,6 +1373,7 @@ async function leitorCadastro(req, env) {
   if (await env.DB.prepare('SELECT 1 FROM leitores WHERE email = ?').bind(email).first()) throw new Falha('Este e-mail já tem conta. Use "Já tenho conta" e entre com a sua senha.', 409);
   const dados = { nome: texto(b.nome, 120), whats: texto(b.whats, 30) };
   await env.DB.prepare('INSERT INTO leitores (email, pwd, dados, criado) VALUES (?, ?, ?, ?)').bind(email, await hashNovo(senha), JSON.stringify(dados), agora()).run();
+  try { await emailBoasVindasLeitor(env, email, dados.nome); } catch (e) { console.error('boas-vindas leitor', e); }
   return json({ token: await novaSessaoLeitor(env, email), leitor: { email, nome: dados.nome, whats: dados.whats } }, 201);
 }
 async function leitorLogin(req, env) {
@@ -1530,6 +1541,50 @@ async function enviarEmail(env, para, assunto, html) {
     }
   } catch (e) { console.error('email', e); }
   return false;
+}
+// ---------------------------------------------------------------- e-mails da marca
+// Layout único dos e-mails: fundo claro, faixa azul-marinho com o título e botão amarelo.
+// Nunca leva senha no e-mail.
+function emailPadrao(env, titulo, corpo, botao) {
+  const site = siteLivros(env), logo = site + '/assets/img/logo-livros.png';
+  const btn = botao ? '<p style="margin:26px 0 8px;text-align:center"><a href="' + botao.link + '" style="display:inline-block;background:#f7c52b;color:#0b2a4a;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px">' + escHtml(botao.texto) + '</a></p>' : '';
+  return '<!doctype html><html lang="pt-BR"><body style="margin:0;padding:0;background:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#0b2a4a">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f9;padding:24px 12px"><tr><td align="center">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden">' +
+    '<tr><td style="background:#ffffff;padding:22px 24px;text-align:center;border-bottom:4px solid #f7c52b"><img src="' + logo + '" alt="Soluções Omega" width="180" style="max-width:180px;height:auto;display:inline-block;border:0"></td></tr>' +
+    '<tr><td style="background:#0b2a4a;padding:18px 24px;text-align:center"><h1 style="margin:0;font-size:20px;line-height:1.3;color:#ffffff;font-weight:700">' + escHtml(titulo) + '</h1></td></tr>' +
+    '<tr><td style="padding:26px 24px;font-size:15px;line-height:1.6;color:#1f2937">' + corpo + btn + '</td></tr>' +
+    '<tr><td style="background:#0b2a4a;padding:16px 24px;text-align:center;font-size:12px;line-height:1.5;color:#cfd8e6">Soluções Omega · Conecta · Soluciona · Impulsiona<br>Mensagem automática. Dúvidas? Fale com a gente pelo site.</td></tr>' +
+    '</table></td></tr></table></body></html>';
+}
+function emailBoasVindasConta(env, u) {
+  const nome = String(u.nome || '').split(' ')[0];
+  const corpo = '<p style="margin:0 0 12px">Olá' + (nome ? ', ' + escHtml(nome) : '') + '! Que bom ter você na Soluções Omega.</p>' +
+    '<p style="margin:0 0 12px">Recebemos o seu cadastro. Antes de aparecer no site, a nossa equipe confere as suas informações. Isso costuma levar pouco tempo, e avisaremos por e-mail quando tudo estiver liberado.</p>' +
+    '<p style="margin:0 0 12px">Enquanto isso, você já pode entrar no Painel do Prestador com o seu e-mail e a senha que escolheu.</p>' +
+    '<p style="margin:0;font-size:13px;color:#555">Não reconhece este cadastro? Ignore esta mensagem ou responda este e-mail.</p>';
+  return enviarEmail(env, u.email, 'Bem-vindo à Soluções Omega', emailPadrao(env, 'Bem-vindo à Soluções Omega', corpo, { link: siteLivros(env) + '/painel-prestador.html', texto: 'Entrar no painel' }));
+}
+function emailContaAprovada(env, u) {
+  const nome = String(u.nome || '').split(' ')[0];
+  const corpo = '<p style="margin:0 0 12px">Olá' + (nome ? ', ' + escHtml(nome) : '') + '! Boa notícia: o seu cadastro na Soluções Omega foi aprovado.</p>' +
+    '<p style="margin:0 0 12px">Você já pode entrar no Painel do Prestador com o seu e-mail e a sua senha para conferir e completar as suas informações.</p>';
+  return enviarEmail(env, u.email, 'Seu cadastro foi aprovado', emailPadrao(env, 'Cadastro aprovado', corpo, { link: siteLivros(env) + '/painel-prestador.html', texto: 'Entrar no painel' }));
+}
+function emailBoasVindasLeitor(env, email, nome) {
+  const n = String(nome || '').split(' ')[0];
+  const corpo = '<p style="margin:0 0 12px">Olá' + (n ? ', ' + escHtml(n) : '') + '! Sua conta de leitor está criada.</p>' +
+    '<p style="margin:0 0 12px">Os livros que você comprar ficam guardados em <strong>Meus livros</strong>. Para ver, entre com o seu e-mail (<strong>' + escHtml(email) + '</strong>) e a senha que você escolheu na compra.</p>' +
+    '<p style="margin:0;font-size:13px;color:#555">Esqueceu a senha? Use "Esqueci minha senha" na tela de entrada.</p>';
+  return enviarEmail(env, email, 'Bem-vindo à Soluções Omega', emailPadrao(env, 'Bem-vindo à Soluções Omega', corpo, { link: siteLivros(env) + '/livros.html?meus=1', texto: 'Ir para Meus livros' }));
+}
+function emailRecuperarSenha(env, email, nome, tipo, link) {
+  const n = String(nome || '').split(' ')[0];
+  const quem = tipo === 'conta' ? 'do seu acesso ao <strong>Painel do Prestador</strong>' : 'da sua conta de leitor';
+  const corpo = '<p style="margin:0 0 12px">Olá' + (n ? ', ' + escHtml(n) : '') + '! Recebemos um pedido para criar uma nova senha ' + quem + ' na Soluções Omega.</p>' +
+    '<p style="margin:0 0 12px">Clique no botão abaixo e escolha uma senha nova.</p>' +
+    '<p style="margin:0;font-size:13px;color:#555">O link vale por 1 hora e só pode ser usado uma vez. Se não foi você que pediu, ignore este e-mail: sua senha atual continua valendo.</p>';
+  return enviarEmail(env, email, 'Soluções Omega: criar nova senha', emailPadrao(env, 'Criar nova senha', corpo, { link: link, texto: 'Criar nova senha' }));
 }
 function escHtml(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 async function emailLivrosLiberados(env, p, leituras) {
