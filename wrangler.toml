@@ -1,17 +1,34 @@
+# Configuração do Worker "prestadores" (Soluções Omega)
+# Deploy pelo GitHub: o Cloudflare usa este arquivo a cada deploy.
+# Os valores secretos e as variáveis (chaves, CORREIOS_*, EMAIL_REMETENTE, etc.)
+# ficam SOMENTE no painel do Cloudflare. Não coloque nada secreto aqui.
+
 name = "prestadores"
 main = "worker.js"
+
+# CONFIRA: se o arquivo atual do repositório tiver outra data, use a dele.
 compatibility_date = "2025-09-01"
+
+# Mantém as variáveis e secrets que estão no painel a cada deploy
 keep_vars = true
 
+# Arquivos estáticos (livros.html, admin.html, index.html, etc.)
 [assets]
 directory = "."
 binding = "ASSETS"
+# O Worker responde antes dos arquivos estáticos: assim o domínio da livraria abre a loja em "/"
+run_worker_first = true
 
+# Banco de dados D1 ("servicoshub")
 [[d1_databases]]
 binding = "DB"
 database_name = "servicoshub"
-database_id = "6dc0c3de-d61b-4e5c-acf7-0b8f0e0dc7d8"
+database_id = "2a66e1a8-714d-49be-8e38-f4f8d3eb6f4d"
 
+# Armazenamento R2 ("omega-arquivos")
 [[r2_buckets]]
 binding = "R2"
 bucket_name = "omega-arquivos"
+
+# Domínio: se livros.solucoesomega.com.br estiver como Custom Domain no painel do Cloudflare,
+# ele continua funcionando sem linha aqui. Se o arquivo atual tiver "routes", copie para cá.
