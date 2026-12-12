@@ -70,6 +70,16 @@ button { font: inherit; }
 .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
 .card-h h3 { font-size: 17px; font-weight: 800; }
 .card-h .sub { color: var(--muted); font-size: 13px; }
+.lv-lista-h > div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.lv-form .lv-form-h { margin-bottom: 16px; }
+.lv-form.fechado .lv-form-h { margin-bottom: 0; }
+.lv-form.fechado #lv-form-corpo { display: none; }
+#lv-form, #lv-lista { scroll-margin-top: 120px; }
+#pane-livros input[type=checkbox] { width: 20px; height: 20px; min-width: 20px; padding: 0; margin: 0; flex: none; accent-color: var(--navy); }
+.lv-toggle { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 4px 0; margin: 0; cursor: pointer; text-align: left; color: inherit; width: auto; min-width: 0; }
+.lv-seta { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.lv-form:not(.fechado) .lv-seta { transform: rotate(180deg); }
+@media (max-width: 520px) { .lv-lista-h { flex-wrap: wrap; } #lv-novo { width: 100%; } }
 .grid { display: grid; gap: 16px; align-items: start; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -406,8 +416,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
         <div class="pane-head"><div><h2>Meus Livros</h2><p>Seus livros aparecem na página de Livros para os leitores comprarem.</p></div></div>
         <div id="lv-aviso"></div>
         <div id="lv-area">
-          <div class="card">
-            <div class="card-h"><h3 id="lv-form-t">Novo livro</h3><button class="btn btn-ghost btn-sm hidden" id="lv-cancel" type="button">Cancelar edição</button></div>
+          <div class="card"><div class="card-h lv-lista-h"><div><h3>Livros cadastrados</h3><span class="sub" id="lv-count"></span></div><button class="btn btn-gold btn-sm" id="lv-novo" type="button"><svg><use href="#i-plus"/></svg><span>Adicionar livro</span></button></div><div id="lv-lista"></div></div>
+          <div class="card lv-form fechado" id="lv-form">
+            <div class="card-h lv-form-h"><button class="lv-toggle" id="lv-toggle" type="button" aria-expanded="false" aria-controls="lv-form-corpo"><h3 id="lv-form-t">Adicionar novo livro</h3><svg class="lv-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><button class="btn btn-ghost btn-sm hidden" id="lv-cancel" type="button">Cancelar edição</button></div>
+            <div id="lv-form-corpo">
             <div class="grid grid-2">
               <div class="field"><label for="lv-titulo">Título <span class="req">*</span></label><input id="lv-titulo" placeholder="Título completo"></div>
               <div class="field"><label for="lv-genero">Gênero <span class="req">*</span></label><select id="lv-genero"></select></div>
@@ -458,8 +470,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
               <div class="field span-2"><label>Vídeo de apresentação (opcional)</label><div id="lv-midias"></div></div>
             </div>
             <div class="form-actions"><button class="btn btn-gold" id="lv-salvar" type="button"><svg><use href="#i-plus"/></svg><span>Publicar livro</span></button><span class="msg" id="lv-msg"></span></div>
+            </div>
           </div>
-          <div class="card"><div class="card-h"><h3>Livros cadastrados</h3><span class="sub" id="lv-count"></span></div><div id="lv-lista"></div></div>
         </div>
       </section>
 
@@ -1546,9 +1558,13 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     ['lv-titulo', 'lv-sinopse', 'lv-preco', 'lv-preco-ant', 'lv-paginas', 'lv-isbn', 'lv-peso', 'lv-altura', 'lv-largura', 'lv-espessura'].forEach(function (id) { $(id).value = ''; });
     $('lv-genero').value = ''; $('lv-formato').value = 'fisico'; $('lv-estoque').value = '1';
     lvAudio = []; mostrarAudio(); porFormatoNoForm(null);
-    $('lv-form-t').textContent = 'Novo livro'; $('lv-salvar').querySelector('span').textContent = 'Publicar livro'; $('lv-cancel').classList.add('hidden');
+    $('lv-form-t').textContent = 'Adicionar novo livro'; $('lv-salvar').querySelector('span').textContent = 'Publicar livro'; $('lv-cancel').classList.add('hidden');
   }
-  $('lv-cancel').onclick = lvReset;
+  function lvAbrir(rolar) { $('lv-form').classList.remove('fechado'); $('lv-toggle').setAttribute('aria-expanded', 'true'); if (rolar) $('lv-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  function lvFechar() { $('lv-form').classList.add('fechado'); $('lv-toggle').setAttribute('aria-expanded', 'false'); }
+  $('lv-toggle').onclick = function () { if ($('lv-form').classList.contains('fechado')) lvAbrir(false); else lvFechar(); };
+  $('lv-novo').onclick = function () { if (lvEdit) lvReset(); lvAbrir(true); setTimeout(function () { $('lv-titulo').focus({ preventScroll: true }); }, 350); };
+  $('lv-cancel').onclick = function () { lvReset(); lvFechar(); };
   $('lv-salvar').onclick = function () {
     var d = { titulo: $('lv-titulo').value.trim(), genero: $('lv-genero').value, sinopse: $('lv-sinopse').value.trim(), preco: parseFloat($('lv-preco').value),
       precoAnterior: parseFloat($('lv-preco-ant').value) || null, formato: $('lv-formato').value, estoque: parseInt($('lv-estoque').value, 10) || 0,
@@ -1565,7 +1581,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if (editing) { var l = u.livros.find(function (x) { return x.id === editing; }); if (l) Object.assign(l, d, { updatedAt: new Date().toISOString() }); }
       else u.livros.push(Object.assign({ id: 'lv_' + Date.now(), ativo: true, createdAt: new Date().toISOString() }, d));
     });
-    if (ok) { toast(editing ? 'Livro atualizado!' : 'Livro publicado!'); lvReset(); renderLivros(); renderInicio(); }
+    if (ok) { toast(editing ? 'Livro atualizado!' : 'Livro publicado!'); lvReset(); lvFechar(); renderLivros(); renderInicio(); $('lv-lista').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   };
   function renderLivros() {
     if (!S.isAutor(user)) return;
@@ -1574,7 +1590,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var list = user.livros || [];
     $('lv-count').textContent = list.length ? list.length + ' no total' : '';
     var gl = {}; S.GENEROS.forEach(function (g) { gl[g.key] = g.label; });
-    $('lv-lista').innerHTML = !list.length ? '<div class="empty"><div class="big">📚</div>Nenhum livro ainda. Publique o primeiro acima.</div>' :
+    $('lv-lista').innerHTML = !list.length ? '<div class="empty"><div class="big">📚</div>Nenhum livro ainda. Toque em <b>Adicionar livro</b> para publicar o primeiro.</div>' :
       '<div class="items">' + list.map(function (l) {
         var fmt = { fisico: 'Físico', ebook: 'E-book', ambos: 'Físico + E-book' }[l.formato] || '';
         return '<div class="item"><div class="th book">' + (l.capa ? '<img src="' + l.capa + '" alt="">' : '📖') + '</div><div class="bd"><strong>' + esc(l.titulo) + '</strong> ' +
@@ -1598,7 +1614,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if ($('lv-epub-aviso')) $('lv-epub-aviso').textContent = lvEpub ? 'Este livro já tem o arquivo digital. Envie outro só se quiser trocar.' : '';
       mostrarEpub();
       $('lv-form-t').textContent = 'Editar livro'; $('lv-salvar').querySelector('span').textContent = 'Salvar alterações'; $('lv-cancel').classList.remove('hidden');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      lvAbrir(true);
     }
     if (dl && confirm('Excluir este livro da loja?')) {
       if (persist(function (u) { u.livros = (u.livros || []).filter(function (x) { return x.id !== dl.dataset.lvDel; }); })) { toast('Livro excluído.'); renderLivros(); renderInicio(); }
@@ -1696,14 +1712,19 @@ function olhoSenhas() {
   function olho(p) {
     if (p.getAttribute('data-olho')) return;
     p.setAttribute('data-olho', '1');
+    if (!document.getElementById('om-olho-css')) { var cs = document.createElement('style'); cs.id = 'om-olho-css';
+      cs.textContent = '.om-olho-w{position:relative!important;display:block!important;width:100%!important}'
+        + '.om-olho{position:absolute!important;right:8px!important;top:50%!important;bottom:auto!important;left:auto!important;transform:translateY(-50%)!important;width:36px!important;height:36px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;color:#66758c;cursor:pointer;display:flex!important;align-items:center!important;justify-content:center!important;line-height:0!important;z-index:2}'
+        + '.om-olho svg{width:20px!important;height:20px!important;display:block}';
+      document.head.appendChild(cs); }
     var w = document.createElement('span');
-    w.style.cssText = 'position:relative;display:block;width:100%';
+    w.className = 'om-olho-w';
     p.parentNode.insertBefore(w, p); w.appendChild(p);
-    p.style.paddingRight = '46px';
+    p.style.paddingRight = '48px'; p.style.width = '100%'; p.style.boxSizing = 'border-box';
     var b = document.createElement('button');
     b.type = 'button'; b.innerHTML = OLHO;
     b.setAttribute('aria-label', 'Mostrar senha'); b.title = 'Mostrar senha';
-    b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;padding:6px;color:#66758c;line-height:0';
+    b.className = 'om-olho';
     b.onclick = function () {
       var mostra = p.type === 'password';
       p.type = mostra ? 'text' : 'password';

@@ -77,14 +77,19 @@ function olhoSenhas() {
   function olho(p) {
     if (p.getAttribute('data-olho')) return;
     p.setAttribute('data-olho', '1');
+    if (!document.getElementById('om-olho-css')) { var cs = document.createElement('style'); cs.id = 'om-olho-css';
+      cs.textContent = '.om-olho-w{position:relative!important;display:block!important;width:100%!important}'
+        + '.om-olho{position:absolute!important;right:8px!important;top:50%!important;bottom:auto!important;left:auto!important;transform:translateY(-50%)!important;width:36px!important;height:36px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;color:#66758c;cursor:pointer;display:flex!important;align-items:center!important;justify-content:center!important;line-height:0!important;z-index:2}'
+        + '.om-olho svg{width:20px!important;height:20px!important;display:block}';
+      document.head.appendChild(cs); }
     var w = document.createElement('span');
-    w.style.cssText = 'position:relative;display:block;width:100%';
+    w.className = 'om-olho-w';
     p.parentNode.insertBefore(w, p); w.appendChild(p);
-    p.style.paddingRight = '46px';
+    p.style.paddingRight = '48px'; p.style.width = '100%'; p.style.boxSizing = 'border-box';
     var b = document.createElement('button');
     b.type = 'button'; b.innerHTML = OLHO;
     b.setAttribute('aria-label', 'Mostrar senha'); b.title = 'Mostrar senha';
-    b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;padding:6px;color:#66758c;line-height:0';
+    b.className = 'om-olho';
     b.onclick = function () {
       var mostra = p.type === 'password';
       p.type = mostra ? 'text' : 'password';
