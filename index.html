@@ -713,38 +713,140 @@
   .footer-newsletter { grid-column: 1 / -1; }
 }
 @media (min-width: 1025px) { .cta-passos { display: none; } }
+
+/* ===== CABEÇALHO ESTILO MARKETPLACE (3 linhas: topo, navegação, faixa) ===== */
+header.site.omh{position:sticky;top:0;z-index:200;background:#0b2a4a;box-shadow:0 2px 10px rgba(0,0,0,.18);border-bottom:0}
+header.site.omh a{text-decoration:none}
+header.site.omh .wrap{max-width:1280px;margin:0 auto;padding:0 20px;display:flex;align-items:center;flex-wrap:nowrap;justify-content:flex-start}
+.omh-top{background:#0b2a4a}
+header.site.omh .omh-row1{gap:18px;min-height:68px;padding-top:10px;padding-bottom:10px}
+.omh-brand{flex:0 0 auto;display:flex;align-items:center;background:#fff;border-radius:8px;padding:4px 10px;line-height:0}
+header.site.omh .omh-brand .brand-logo{height:44px;max-width:190px;width:auto;display:block}
+.omh-brand-fallback{display:none;align-items:center;gap:8px;color:var(--primary);line-height:1.1}
+.omh-busca{flex:1 1 auto;min-width:0;max-width:none;margin:0;display:flex;align-items:stretch;height:44px;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 0 0 2px transparent;transition:box-shadow .15s;position:relative}
+.omh-busca:focus-within{box-shadow:0 0 0 3px var(--gold)}
+.omh-busca .omh-busca-cat{flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 12px;background:#eef1f5;color:#3b4a5e;font-size:12.5px;font-weight:600;border-right:1px solid #d5dbe3;white-space:nowrap}
+header.site.omh .omh-busca input{flex:1 1 auto;min-width:0;height:44px;border:0;border-radius:0;padding:0 48px 0 14px;font:inherit;font-size:14.5px;color:var(--primary);background:#fff;outline:none}
+header.site.omh .omh-busca .hdr-mic{position:absolute;right:56px;top:0;height:44px;width:40px;min-width:0;padding:0;display:grid;place-items:center;background:transparent;border:0;border-radius:0;color:#66758c;cursor:pointer;z-index:1}
+header.site.omh .omh-busca .hdr-mic:hover{color:var(--primary)}
+header.site.omh .omh-busca .hdr-mic.ouvindo{color:#c81e1e}
+header.site.omh .omh-busca button[type=submit]{flex:0 0 auto;width:54px;height:44px;border:0;border-radius:0;background:var(--gold);color:var(--primary);display:grid;place-items:center;cursor:pointer;transition:background .15s}
+header.site.omh .omh-busca button[type=submit]:hover{background:var(--gold-dark)}
+.omh-acoes{flex:0 0 auto;display:flex;align-items:center;gap:4px;margin-left:auto}
+header.site.omh .omh-acao{position:relative;display:flex;align-items:center;gap:8px;height:48px;padding:0 10px;border:1px solid transparent;border-radius:6px;color:#fff;background:none;font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap;cursor:pointer;transition:border-color .15s,background .15s}
+header.site.omh .omh-acao:hover,header.site.omh .omh-acao:focus-visible{border-color:rgba(255,255,255,.75);background:rgba(255,255,255,.04);color:#fff;outline:none}
+.omh-acao svg{flex:0 0 auto;color:#fff}
+.omh-txt{display:flex;flex-direction:column}
+.omh-txt small{font-size:11px;font-weight:500;color:rgba(255,255,255,.75)}
+.omh-txt b{font-size:13px;font-weight:700;color:#fff}
+.omh-cart-ic{position:relative;display:inline-flex}
+.omh-cart-n,.omh-fav-n{position:absolute;top:-7px;right:-9px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--gold);color:var(--primary);font-size:10.5px;font-weight:900;display:flex;align-items:center;justify-content:center;line-height:1}
+.omh-fav-n[hidden]{display:none}
+/* Segunda linha: navegação */
+.omh-nav{background:#0f3a66;border-top:1px solid rgba(255,255,255,.08)}
+header.site.omh .omh-row2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:44px}
+.omh-links{grid-column:2;display:flex;align-items:stretch;justify-content:center}
+header.site.omh .omh-links a{position:relative;display:flex;align-items:center;justify-content:center;min-width:120px;height:44px;padding:0 26px;color:#fff;font-size:14px;font-weight:600;letter-spacing:.01em;border:0;border-radius:0;background:none;cursor:pointer;transition:color .15s,background .15s}
+header.site.omh .omh-links a + a::before{content:'';position:absolute;left:0;top:50%;width:1px;height:18px;margin-top:-9px;background:rgba(255,255,255,.28)}
+header.site.omh .omh-links a::after{content:'';position:absolute;left:18px;right:18px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--gold);transform:scaleX(0);transition:transform .2s ease}
+header.site.omh .omh-links a:hover{background:rgba(255,255,255,.07);color:#fff}
+header.site.omh .omh-links a:hover::after{transform:scaleX(.6)}
+header.site.omh .omh-links a.active{color:var(--gold);font-weight:700;background:none}
+header.site.omh .omh-links a.active::after{transform:scaleX(1)}
+header.site.omh .omh-links a:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+.omh-extra{grid-column:3;display:flex;align-items:center;justify-content:flex-end;gap:14px}
+header.site.omh .omh-extra a{color:rgba(255,255,255,.85);font-size:12.5px;font-weight:600;white-space:nowrap;border:0;padding:0;background:none;text-decoration:none;cursor:pointer}
+header.site.omh .omh-extra a:hover{color:var(--gold);background:none}
+header.site.omh .omh-extra a.omh-anunciar{color:var(--primary);background:var(--gold);padding:6px 14px;border-radius:4px;font-weight:700}
+header.site.omh .omh-extra a.omh-anunciar:hover{background:var(--gold-dark);color:var(--primary)}
+/* Botão do menu (celular) */
+header.site.omh .omh-burger{display:none;flex:0 0 auto;flex-direction:column;justify-content:center;gap:5px;width:40px;height:40px;padding:8px;margin:0;background:none;border:1px solid transparent;border-radius:6px;cursor:pointer}
+header.site.omh .omh-burger:hover{border-color:rgba(255,255,255,.6)}
+header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:#fff;border-radius:2px}
+/* Tablet */
+@media(max-width:1100px){
+  header.site.omh .omh-row1{gap:12px}
+  .omh-acao .omh-txt small{display:none}
+  header.site.omh .omh-acao{padding:0 7px;gap:6px}
+  header.site.omh .omh-links a{min-width:0;padding:0 20px}
+  header.site.omh .omh-row2{grid-template-columns:auto 1fr;gap:12px}
+  .omh-links{grid-column:1;justify-content:flex-start}
+  .omh-extra{grid-column:2}
+}
+@media(max-width:1180px){
+  .omh-busca .omh-busca-cat{display:none}
+  .omh-acao .omh-txt{display:none}
+  header.site.omh .omh-acao{padding:0 9px}
+  header.site.omh .omh-acao.omh-cart .omh-txt{display:none}
+}
+/* Celular: menu hambúrguer, busca em linha própria, carrinho sempre à mão */
+@media(max-width:768px){
+  header.site.omh .wrap{padding:0 12px}
+  header.site.omh .omh-row1{flex-wrap:wrap;gap:8px 6px;min-height:0;padding-top:8px;padding-bottom:10px}
+  header.site.omh .omh-burger{display:flex}
+  .omh-brand{padding:3px 8px}
+  header.site.omh .omh-brand .brand-logo{height:34px;max-width:140px}
+  .omh-acoes{gap:0}
+  .omh-acoes .omh-so-desk{display:none!important}
+  header.site.omh .omh-acao{height:42px;padding:0 8px}
+  .omh-busca{order:5;flex:1 1 100%;height:42px}
+  header.site.omh .omh-busca input,header.site.omh .omh-busca button[type=submit],header.site.omh .omh-busca .hdr-mic{height:42px}
+  header.site.omh .omh-busca input{font-size:16px}
+  .omh-nav{display:none}
+}
+/* Faixa de benefícios (terceira linha) */
+.faixa.omh-faixa{display:flex;flex-wrap:nowrap;justify-content:center;align-items:center;gap:0;padding:0 16px;min-height:40px;background:var(--gold);color:var(--primary);font-size:13px;font-weight:700;text-align:left}
+.faixa.omh-faixa span{position:relative;display:inline-flex;align-items:center;gap:8px;padding:9px 24px;white-space:nowrap}
+.faixa.omh-faixa span + span:before{content:'';position:absolute;left:0;top:50%;width:1px;height:18px;margin:-9px 0 0;background:rgba(11,42,74,.3);opacity:1}
+.faixa.omh-faixa svg{flex:0 0 auto}
+.faixa.omh-faixa{overflow-x:auto;justify-content:safe center;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.faixa.omh-faixa::-webkit-scrollbar{display:none}
+@media(max-width:1100px){.faixa.omh-faixa{font-size:12px;justify-content:flex-start}.faixa.omh-faixa span{padding:9px 14px}}
+@media(max-width:768px){
+  .faixa.omh-faixa{min-height:34px;padding:0 4px;font-size:11.5px}
+  .faixa.omh-faixa span{padding:7px 12px;gap:6px}
+  .faixa.omh-faixa svg{width:15px;height:15px}
+}
+
+/* index: logo sem busca no topo, as ações ficam à direita */
+header.site.omh .omh-brand .brand-fallback{color:var(--primary)}
 </style>
 </head>
 <body>
 
-<header class="site">
-  <div class="wrap">
-    <a class="brand" href="#" aria-label="Soluções Omega, início">
+<header class="site omh">
+  <div class="omh-top">
+  <div class="wrap omh-row1">
+    <button class="burger omh-burger" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu" id="burger">
+      <span></span><span></span><span></span>
+    </button>
+    <a class="brand omh-brand" href="#" aria-label="Soluções Omega, início">
       <img class="brand-logo" src="assets/img/logo-prestadores.png" alt="Soluções Omega Prestadores de Serviços" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-      <div class="brand-fallback" style="display:none;align-items:center;gap:8px;color:#fff">
+      <div class="brand-fallback" style="display:none;align-items:center;gap:8px;color:var(--primary)">
         <div style="width:40px;height:40px;border-radius:50%;background:var(--gold);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;font-family:'Playfair Display',serif">Ω</div>
         <div><div style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Soluções</div><div style="font-size:16px;font-weight:900;font-family:'Playfair Display',serif;line-height:1">Omega</div></div>
       </div>
     </a>
-    <button class="burger" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu" id="burger">
-      <span></span><span></span><span></span>
-    </button>
-    <nav class="main" aria-label="Principal">
-      <a href="#topo" class="active" aria-current="page">Serviços</a>
-      <a href="https://livros.solucoesomega.com.br/livros.html">Livros</a>
-      <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
-      <a href="#checkin" id="nav-checkin-btn">Check-in</a>
-      <a href="#roleta">Roleta</a>
-    </nav>
-    <div class="header-actions">
-      <a href="painel-prestador.html">Entrar / Cadastrar</a>
-      <a href="cadastro-prestador.html" class="btn-header-cta">Anunciar</a>
-      <a href="#" style="color:var(--primary);position:relative;padding:8px 10px;border:1.5px solid var(--primary);border-radius:8px" title="Carrinho">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
-        <span style="position:absolute;top:-4px;right:-4px;background:var(--gold);color:var(--primary);font-size:9px;font-weight:900;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center">0</span>
-      </a>
+    <div class="omh-acoes">
+      <a class="omh-acao" href="painel-prestador.html" title="Entrar / Cadastrar"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg><span class="omh-txt"><small>Olá, faça seu login</small><b>Entrar / Cadastrar</b></span></a>
+      <a class="omh-acao omh-cart" href="#" title="Carrinho"><span class="omh-cart-ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg><span class="omh-cart-n">0</span></span><span class="omh-txt"><b>Carrinho</b></span></a>
     </div>
   </div>
+  </div>
+  <nav class="omh-nav" aria-label="Principal">
+    <div class="wrap omh-row2">
+      <div class="omh-links">
+        <a href="#roleta">Roleta</a>
+        <a href="#checkin" id="nav-checkin-btn">Check-in</a>
+        <a href="#topo" class="active" aria-current="page">Serviços</a>
+        <a href="https://livros.solucoesomega.com.br/livros.html">Livros</a>
+        <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
+      </div>
+      <div class="omh-extra">
+        <a href="cadastro-prestador.html" class="omh-anunciar">Anunciar</a>
+      </div>
+    </div>
+  </nav>
 </header>
 
 <div class="menu-fundo" id="menu-fundo" hidden></div>

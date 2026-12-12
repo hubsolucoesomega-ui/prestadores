@@ -496,40 +496,148 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
   .footer-brand img { width: 150px !important; }
   .footer-newsletter { grid-column: 1 / -1; }
 }
+
+/* ===== CABEÇALHO ESTILO MARKETPLACE (3 linhas: topo, navegação, faixa) ===== */
+header.site.omh{position:sticky;top:0;z-index:200;background:#0b2a4a;box-shadow:0 2px 10px rgba(0,0,0,.18);border-bottom:0}
+header.site.omh a{text-decoration:none}
+header.site.omh .wrap{max-width:1280px;margin:0 auto;padding:0 20px;display:flex;align-items:center;flex-wrap:nowrap;justify-content:flex-start}
+.omh-top{background:#0b2a4a}
+header.site.omh .omh-row1{gap:18px;min-height:68px;padding-top:10px;padding-bottom:10px}
+.omh-brand{flex:0 0 auto;display:flex;align-items:center;background:#fff;border-radius:8px;padding:4px 10px;line-height:0}
+header.site.omh .omh-brand .brand-logo{height:44px;max-width:190px;width:auto;display:block}
+.omh-brand-fallback{display:none;align-items:center;gap:8px;color:var(--primary);line-height:1.1}
+.omh-busca{flex:1 1 auto;min-width:0;max-width:none;margin:0;display:flex;align-items:stretch;height:44px;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 0 0 2px transparent;transition:box-shadow .15s;position:relative}
+.omh-busca:focus-within{box-shadow:0 0 0 3px var(--gold)}
+.omh-busca .omh-busca-cat{flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 12px;background:#eef1f5;color:#3b4a5e;font-size:12.5px;font-weight:600;border-right:1px solid #d5dbe3;white-space:nowrap}
+header.site.omh .omh-busca input{flex:1 1 auto;min-width:0;height:44px;border:0;border-radius:0;padding:0 48px 0 14px;font:inherit;font-size:14.5px;color:var(--primary);background:#fff;outline:none}
+header.site.omh .omh-busca .hdr-mic{position:absolute;right:56px;top:0;height:44px;width:40px;min-width:0;padding:0;display:grid;place-items:center;background:transparent;border:0;border-radius:0;color:#66758c;cursor:pointer;z-index:1}
+header.site.omh .omh-busca .hdr-mic:hover{color:var(--primary)}
+header.site.omh .omh-busca .hdr-mic.ouvindo{color:#c81e1e}
+header.site.omh .omh-busca button[type=submit]{flex:0 0 auto;width:54px;height:44px;border:0;border-radius:0;background:var(--gold);color:var(--primary);display:grid;place-items:center;cursor:pointer;transition:background .15s}
+header.site.omh .omh-busca button[type=submit]:hover{background:var(--gold-dark)}
+.omh-acoes{flex:0 0 auto;display:flex;align-items:center;gap:4px;margin-left:auto}
+header.site.omh .omh-acao{position:relative;display:flex;align-items:center;gap:8px;height:48px;padding:0 10px;border:1px solid transparent;border-radius:6px;color:#fff;background:none;font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap;cursor:pointer;transition:border-color .15s,background .15s}
+header.site.omh .omh-acao:hover,header.site.omh .omh-acao:focus-visible{border-color:rgba(255,255,255,.75);background:rgba(255,255,255,.04);color:#fff;outline:none}
+.omh-acao svg{flex:0 0 auto;color:#fff}
+.omh-txt{display:flex;flex-direction:column}
+.omh-txt small{font-size:11px;font-weight:500;color:rgba(255,255,255,.75)}
+.omh-txt b{font-size:13px;font-weight:700;color:#fff}
+.omh-cart-ic{position:relative;display:inline-flex}
+.omh-cart-n,.omh-fav-n{position:absolute;top:-7px;right:-9px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--gold);color:var(--primary);font-size:10.5px;font-weight:900;display:flex;align-items:center;justify-content:center;line-height:1}
+.omh-fav-n[hidden]{display:none}
+/* Segunda linha: navegação */
+.omh-nav{background:#0f3a66;border-top:1px solid rgba(255,255,255,.08)}
+header.site.omh .omh-row2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:44px}
+.omh-links{grid-column:2;display:flex;align-items:stretch;justify-content:center}
+header.site.omh .omh-links a{position:relative;display:flex;align-items:center;justify-content:center;min-width:120px;height:44px;padding:0 26px;color:#fff;font-size:14px;font-weight:600;letter-spacing:.01em;border:0;border-radius:0;background:none;cursor:pointer;transition:color .15s,background .15s}
+header.site.omh .omh-links a + a::before{content:'';position:absolute;left:0;top:50%;width:1px;height:18px;margin-top:-9px;background:rgba(255,255,255,.28)}
+header.site.omh .omh-links a::after{content:'';position:absolute;left:18px;right:18px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--gold);transform:scaleX(0);transition:transform .2s ease}
+header.site.omh .omh-links a:hover{background:rgba(255,255,255,.07);color:#fff}
+header.site.omh .omh-links a:hover::after{transform:scaleX(.6)}
+header.site.omh .omh-links a.active{color:var(--gold);font-weight:700;background:none}
+header.site.omh .omh-links a.active::after{transform:scaleX(1)}
+header.site.omh .omh-links a:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+.omh-extra{grid-column:3;display:flex;align-items:center;justify-content:flex-end;gap:14px}
+header.site.omh .omh-extra a{color:rgba(255,255,255,.85);font-size:12.5px;font-weight:600;white-space:nowrap;border:0;padding:0;background:none;text-decoration:none;cursor:pointer}
+header.site.omh .omh-extra a:hover{color:var(--gold);background:none}
+header.site.omh .omh-extra a.omh-anunciar{color:var(--primary);background:var(--gold);padding:6px 14px;border-radius:4px;font-weight:700}
+header.site.omh .omh-extra a.omh-anunciar:hover{background:var(--gold-dark);color:var(--primary)}
+/* Botão do menu (celular) */
+header.site.omh .omh-burger{display:none;flex:0 0 auto;flex-direction:column;justify-content:center;gap:5px;width:40px;height:40px;padding:8px;margin:0;background:none;border:1px solid transparent;border-radius:6px;cursor:pointer}
+header.site.omh .omh-burger:hover{border-color:rgba(255,255,255,.6)}
+header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:#fff;border-radius:2px}
+/* Tablet */
+@media(max-width:1100px){
+  header.site.omh .omh-row1{gap:12px}
+  .omh-acao .omh-txt small{display:none}
+  header.site.omh .omh-acao{padding:0 7px;gap:6px}
+  header.site.omh .omh-links a{min-width:0;padding:0 20px}
+  header.site.omh .omh-row2{grid-template-columns:auto 1fr;gap:12px}
+  .omh-links{grid-column:1;justify-content:flex-start}
+  .omh-extra{grid-column:2}
+}
+@media(max-width:1180px){
+  .omh-busca .omh-busca-cat{display:none}
+  .omh-acao .omh-txt{display:none}
+  header.site.omh .omh-acao{padding:0 9px}
+  header.site.omh .omh-acao.omh-cart .omh-txt{display:none}
+}
+/* Celular: menu hambúrguer, busca em linha própria, carrinho sempre à mão */
+@media(max-width:768px){
+  header.site.omh .wrap{padding:0 12px}
+  header.site.omh .omh-row1{flex-wrap:wrap;gap:8px 6px;min-height:0;padding-top:8px;padding-bottom:10px}
+  header.site.omh .omh-burger{display:flex}
+  .omh-brand{padding:3px 8px}
+  header.site.omh .omh-brand .brand-logo{height:34px;max-width:140px}
+  .omh-acoes{gap:0}
+  .omh-acoes .omh-so-desk{display:none!important}
+  header.site.omh .omh-acao{height:42px;padding:0 8px}
+  .omh-busca{order:5;flex:1 1 100%;height:42px}
+  header.site.omh .omh-busca input,header.site.omh .omh-busca button[type=submit],header.site.omh .omh-busca .hdr-mic{height:42px}
+  header.site.omh .omh-busca input{font-size:16px}
+  .omh-nav{display:none}
+}
+/* Faixa de benefícios (terceira linha) */
+.faixa.omh-faixa{display:flex;flex-wrap:nowrap;justify-content:center;align-items:center;gap:0;padding:0 16px;min-height:40px;background:var(--gold);color:var(--primary);font-size:13px;font-weight:700;text-align:left}
+.faixa.omh-faixa span{position:relative;display:inline-flex;align-items:center;gap:8px;padding:9px 24px;white-space:nowrap}
+.faixa.omh-faixa span + span:before{content:'';position:absolute;left:0;top:50%;width:1px;height:18px;margin:-9px 0 0;background:rgba(11,42,74,.3);opacity:1}
+.faixa.omh-faixa svg{flex:0 0 auto}
+.faixa.omh-faixa{overflow-x:auto;justify-content:safe center;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.faixa.omh-faixa::-webkit-scrollbar{display:none}
+@media(max-width:1100px){.faixa.omh-faixa{font-size:12px;justify-content:flex-start}.faixa.omh-faixa span{padding:9px 14px}}
+@media(max-width:768px){
+  .faixa.omh-faixa{min-height:34px;padding:0 4px;font-size:11.5px}
+  .faixa.omh-faixa span{padding:7px 12px;gap:6px}
+  .faixa.omh-faixa svg{width:15px;height:15px}
+}
+
+.fav-cx h3{margin:0 0 12px;font-size:20px;color:var(--primary)}
+.fav-item{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.fav-item img,.fav-item .fav-em{width:48px;height:68px;object-fit:cover;border-radius:4px;background:#f1f4f8;display:grid;place-items:center;font-size:26px;flex:0 0 auto}
+.fav-item .fav-i{flex:1;min-width:0}.fav-item strong{display:block;font-size:14px;color:var(--primary)}.fav-item small{color:var(--muted);font-size:12.5px}
+.fav-item button,.fav-item a.fav-ver{border:1.5px solid var(--primary);background:#fff;color:var(--primary);border-radius:6px;padding:6px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.fav-item a.fav-ver{background:var(--primary);color:#fff}
+.fav-vazio{color:var(--muted);font-size:14px;padding:10px 0}
 </style>
 </head>
 <body>
 
-<!-- HEADER -->
-<header class="site">
-  <div class="wrap hdr-top">
-    <a class="brand" href="/" aria-label="Soluções Omega, início">
+<!-- HEADER (estilo marketplace: topo, navegação e faixa de benefícios) -->
+<header class="site omh">
+  <div class="omh-top">
+  <div class="wrap omh-row1">
+    <button class="burger omh-burger" type="button" id="burger" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu">
+      <span></span><span></span><span></span>
+    </button>
+    <a class="brand omh-brand" href="/" aria-label="Soluções Omega, início">
       <img class="brand-logo" src="/assets/img/logo-livros.png" alt="Soluções Omega Livros" onerror="this.src='/assets/img/logo-solucoes-omega.png'">
     </a>
-    <form class="hdr-busca" role="search" onsubmit="return buscaTopo(event)">
+    <form class="hdr-busca omh-busca" role="search" onsubmit="return buscaTopo(event)">
+      <span class="omh-busca-cat" aria-hidden="true">Livros</span>
       <input type="search" id="busca-livros" placeholder="Buscar por título, autor ou tema" aria-label="Buscar livros" autocomplete="off">
       <button type="button" id="busca-livros-mic" class="hs-mic hdr-mic" aria-label="Buscar livros por voz" title="Buscar por voz"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
       <button type="submit" aria-label="Buscar livros"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
     </form>
-    <div class="header-actions">
-      <a href="/painel-prestador.html">Entrar / Cadastrar</a>
-      <a href="/cadastro-prestador.html" class="btn-cta-gold">Anunciar</a>
-      <a href="#" id="abrir-chave" class="link-simples" style="white-space:nowrap">Já comprei um ebook — abrir meu livro</a>
-      <a href="#" id="btn-carrinho" onclick="Loja.abrirCarrinho();return false;" style="color:var(--primary);position:relative;padding:8px 10px;border:1.5px solid var(--primary);border-radius:8px" title="Carrinho" aria-label="Abrir carrinho">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
-        <span style="position:absolute;top:-4px;right:-4px;background:var(--gold);color:var(--primary);font-size:9px;font-weight:900;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center" id="cart-count">0</span>
-      </a>
+    <div class="omh-acoes">
+      <a class="omh-acao" href="/painel-prestador.html" title="Entrar / Cadastrar"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg><span class="omh-txt"><small>Olá, faça seu login</small><b>Entrar / Cadastrar</b></span></a>
+      <a class="omh-acao omh-so-desk" href="#" id="btn-pedidos" onclick="omhAbaCarrinho('pedidos');return false;" title="Meus pedidos"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg><span class="omh-txt"><small>Meus</small><b>Pedidos</b></span></a>
+      <a class="omh-acao omh-so-desk" href="#" id="btn-favoritos" onclick="Favoritos.abrir();return false;" title="Favoritos"><span class="omh-cart-ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span class="omh-fav-n" id="fav-count" hidden>0</span></span><span class="omh-txt"><small>Seus</small><b>Favoritos</b></span></a>
+      <a class="omh-acao omh-cart" href="#" id="btn-carrinho" onclick="omhAbaCarrinho('carrinho');return false;" title="Carrinho" aria-label="Abrir carrinho"><span class="omh-cart-ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg><span class="omh-cart-n" id="cart-count">0</span></span><span class="omh-txt"><b>Carrinho</b></span></a>
     </div>
-    <button class="burger" type="button" id="burger" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu">
-      <span></span><span></span><span></span>
-    </button>
   </div>
-  <nav class="main hdr-menu" aria-label="Principal">
-    <div class="wrap">
-      <a href="/prestadores#roleta">Roleta</a>
-      <a href="/prestadores#checkin">Check-in</a>
-      <a href="/prestadores">Prestadores</a>
-      <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
+  </div>
+  <nav class="omh-nav" aria-label="Principal">
+    <div class="wrap omh-row2">
+      <div class="omh-links">
+        <a href="https://servicos.solucoesomega.com.br/#roleta">Roleta</a>
+        <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
+        <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
+        <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
+      </div>
+      <div class="omh-extra">
+        <a href="#" id="abrir-chave" title="Já comprei um ebook — abrir meu livro">Já comprei um ebook</a>
+        <a href="/cadastro-prestador.html" class="omh-anunciar">Anunciar</a>
+      </div>
     </div>
   </nav>
 </header>
@@ -537,12 +645,14 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 <div class="menu-fundo" id="menu-fundo" hidden></div>
 <div class="mobile-menu" id="mobile-menu" hidden>
   <div class="menu-topo"><span>Menu</span><button type="button" class="menu-fechar" id="menu-fechar" aria-label="Fechar menu">&times;</button></div>
-  <a href="/prestadores#roleta">Roleta</a>
-  <a href="/prestadores#checkin">Check-in</a>
-  <a href="/prestadores">Prestadores</a>
+  <a href="https://servicos.solucoesomega.com.br/#roleta">Roleta</a>
+  <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
+  <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
   <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
   <a href="/painel-prestador.html">Entrar / Cadastrar</a>
   <a href="/painel-prestador.html">Acessar o painel</a>
+  <a href="#" onclick="omhAbaCarrinho('pedidos');return false;">Meus pedidos</a>
+  <a href="#" onclick="Favoritos.abrir();return false;">Favoritos</a>
   <a href="#" id="abrir-chave-cel">Já comprei um ebook — abrir meu livro</a>
   <a href="/cadastro-prestador.html" class="destaque">Seja Prestador</a>
 </div>
@@ -551,11 +661,11 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 
 
 <!-- BENEFITS -->
-<div class="faixa" role="region" aria-label="Destaques da livraria">
-  <span>Livros que inspiram, desenvolvem e transformam</span>
-  <span>Entrega para todo o Brasil</span>
-  <span>Compra segura</span>
-  <span>Acesso imediato aos e-books</span>
+<div class="faixa omh-faixa" role="region" aria-label="Destaques da livraria">
+  <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>Livros que inspiram, desenvolvem e transformam</span>
+  <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4h14v12H1z"/><path d="M15 9h4l3 3v4h-7z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg>Entrega para todo o Brasil</span>
+  <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Compra segura</span>
+  <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Acesso imediato aos e-books</span>
 </div>
 
 <!-- LIVROS: o catálogo vem logo depois dos benefícios, com filtros (Todos, Lançamentos e gêneros) -->
@@ -784,8 +894,8 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
       </div>
       <div class="footer-col">
         <h4>Navegação</h4>
-        <a href="/prestadores">Início</a>
-        <a href="/prestadores">Serviços</a>
+        <a href="https://servicos.solucoesomega.com.br/">Início</a>
+        <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
         <a href="https://livros.solucoesomega.com.br/livros.html">Livros</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
       </div>
@@ -2627,6 +2737,50 @@ var MeusLivros = (function () {
 </script>
 
 <script>
+// Topo: "Carrinho" e "Meus pedidos" abrem a mesma gaveta do carrinho, já na aba certa.
+function omhAbaCarrinho(aba) {
+  if (!window.Loja) return;
+  Loja.abrirCarrinho();
+  var t = document.querySelector('.lj-tab[data-tab="' + aba + '"]'); if (t) t.click();
+}
+// Favoritos: guardados neste aparelho (sem conta). Marca-se na página do livro.
+var Favoritos = (function () {
+  var K = 'omega_favoritos';
+  function lista() { try { var a = JSON.parse(localStorage.getItem(K)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function salvar(a) { try { localStorage.setItem(K, JSON.stringify(a)); } catch (e) {} contar(); }
+  function tem(id) { return lista().indexOf(id) >= 0; }
+  function alternar(id) { var a = lista(), i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.push(id); salvar(a); if (m && !m.hidden) render(); return i < 0; }
+  function contar() { var n = lista().length, el = document.getElementById('fav-count'); if (el) { el.textContent = n; el.hidden = !n; } }
+  var m = null;
+  function render() {
+    var livros = (typeof LIVROS_AUTORES !== 'undefined' ? LIVROS_AUTORES : []), ids = lista();
+    var itens = ids.map(function (id) { return livros.filter(function (l) { return l.id === id; })[0]; }).filter(Boolean);
+    var corpo = itens.length ? itens.map(function (l) {
+      var capa = l.foto ? '<img src="' + escL(l.foto) + '" alt="">' : '<span class="fav-em">' + (l.emoji || '📖') + '</span>';
+      var ver = l.slug ? '<a class="fav-ver" href="/livros/' + escL(l.slug) + '">Ver</a>' : '<button type="button" onclick="adicionarCarrinho(\'' + l.id + '\')">Comprar</button>';
+      return '<div class="fav-item">' + capa + '<div class="fav-i"><strong>' + escL(l.titulo) + '</strong><small>' + escL(l.autor || '') + '</small></div>' + ver + '<button type="button" onclick="Favoritos.alternar(\'' + l.id + '\')" aria-label="Tirar dos favoritos">Remover</button></div>';
+    }).join('') : '<p class="fav-vazio">Você ainda não tem favoritos. Abra um livro e toque em <strong>♡ Favoritar</strong> para guardar aqui.</p>';
+    m.innerHTML = '<div class="sn-cx fav-cx" role="dialog" aria-modal="true" aria-label="Favoritos"><button type="button" class="sn-x" data-fav-fechar aria-label="Fechar">×</button><h3>♡ Favoritos</h3>' + corpo + '</div>';
+  }
+  function abrir() {
+    if (!m) {
+      m = document.createElement('div'); m.id = 'favoritos-modal'; m.className = 'sn-fundo'; m.hidden = true;
+      m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-fav-fechar]')) m.hidden = true; });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m) m.hidden = true; });
+      document.body.appendChild(m);
+    }
+    render(); m.hidden = false;
+  }
+  function botao(id) {
+    var on = tem(id);
+    return '<button type="button" class="btn-amostra" style="width:auto;padding:12px 18px" aria-pressed="' + on + '" onclick="var s=Favoritos.alternar(\'' + id + '\');this.setAttribute(\'aria-pressed\',s);this.textContent=s?\'♥ Nos favoritos\':\'♡ Favoritar\'">' + (on ? '♥ Nos favoritos' : '♡ Favoritar') + '</button>';
+  }
+  contar();
+  return { abrir: abrir, alternar: alternar, tem: tem, botao: botao };
+})();
+</script>
+
+<script>
 // Página própria de cada livro (/livros/<slug>) e de cada autor (/autores/<slug>). O Worker entrega esta mesma página com os dados em OMEGA_PAGINA.
 (function () {
   var P = window.OMEGA_PAGINA; if (!P) return;
@@ -2635,7 +2789,7 @@ var MeusLivros = (function () {
     var cont = document.createElement('main');
     cont.id = 'pagina-especial'; cont.style.cssText = 'max-width:1100px;margin:0 auto;padding:24px 18px 60px;background:#fff;min-height:70vh';
     Array.prototype.forEach.call(header.parentNode.children, function (c) {
-      if (c === header || c.tagName === 'FOOTER' || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'LINK' || c.id === 'sinopse-modal' || c.id === 'aviso-modal') return;
+      if (c === header || c.tagName === 'FOOTER' || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'LINK' || c.id === 'sinopse-modal' || c.id === 'aviso-modal' || c.id === 'mobile-menu' || c.id === 'menu-fundo' || c.id === 'favoritos-modal' || c.className.indexOf('lj-') === 0) return;
       c.style.display = 'none';
     });
     header.parentNode.insertBefore(cont, header.nextSibling);
@@ -2656,6 +2810,7 @@ var MeusLivros = (function () {
           (esg ? '<button class="az-add az-avisar" type="button" style="width:auto;padding:12px 22px" onclick="abrirAvisoEstoque(\'' + l.id + '\')">🔔 Avise-me quando disponível</button>'
                : '<button class="az-add" type="button" style="width:auto;padding:12px 22px" onclick="adicionarCarrinho(\'' + l.id + '\')">Adicionar ao carrinho</button>') +
           (l.sinopse ? '<button type="button" class="btn-amostra" style="width:auto;padding:12px 18px" onclick="abrirSinopse(\'' + l.id + '\')">📖 Ler amostra grátis</button>' : '') +
+          Favoritos.botao(l.id) +
         '</div>' +
         '<h2 style="font-size:18px;margin:26px 0 8px">Sobre o livro</h2><div style="line-height:1.6;color:#0f1111">' + mdL(l.sinopse || '') + '</div>' +
         '</div></div>';
