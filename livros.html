@@ -2064,7 +2064,7 @@ html,body{overflow-x:clip}
       <div class="lj-grid">
         <div class="lj-field lj-full"><label for="lj-nome">Nome completo *</label><input id="lj-nome" autocomplete="name"><div class="e" data-e="nome"></div></div>
         <div class="lj-field"><label for="lj-email">E-mail *</label><input id="lj-email" type="email" autocomplete="email"><div class="e" data-e="email"></div></div>
-        <div class="lj-field"><label for="lj-whats">WhatsApp *</label><input id="lj-whats" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000"><div class="e" data-e="whats"></div></div>
+        <div class="lj-field"><label for="lj-whats">Celular com DDD *</label><input id="lj-whats" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000"><div class="e" data-e="whats"></div></div>
         <div class="lj-field"><label for="lj-cpf">CPF (para nota fiscal)</label><input id="lj-cpf" inputmode="numeric" placeholder="000.000.000-00"><div class="e" data-e="cpf"></div></div>
         <div class="lj-field lj-full" id="lj-conta" hidden></div>
       </div>
@@ -2084,7 +2084,7 @@ html,body{overflow-x:clip}
         <div class="lj-field"><label for="lj-comp">Complemento</label><input id="lj-comp"></div>
         <div class="lj-field"><label for="lj-bairro">Bairro *</label><input id="lj-bairro"><div class="e" data-e="bairro"></div></div>
         <div class="lj-field"><label for="lj-cidade">Cidade *</label><input id="lj-cidade" autocomplete="address-level2"><div class="e" data-e="cidade"></div></div>
-        <div class="lj-full lj-note" id="lj-nota-frete" style="margin-top:0">O frete é calculado pelo vendedor conforme o seu CEP e informado junto com as instruções de pagamento.</div>
+        <div class="lj-full lj-note" id="lj-nota-frete" style="margin-top:0;display:none"></div>
       </div>
     </div>
     <div class="lj-pane" data-p="3">
@@ -2095,7 +2095,7 @@ html,body{overflow-x:clip}
         <label><input type="radio" name="lj-pg" value="Boleto">Boleto<small>Vence em 3 dias</small></label>
       </div>
       <div class="lj-field" style="margin-top:14px"><label for="lj-obs">Observações (opcional)</label><textarea id="lj-obs" placeholder="Ex.: dedicatória, presente, melhor horário de entrega"></textarea></div>
-      <div class="lj-note" id="lj-nota-pg"><strong>Nenhum valor é cobrado agora.</strong> Ao confirmar, seu pedido é registrado e você recebe pelo WhatsApp o valor do frete e as instruções de pagamento da forma escolhida.</div>
+      <div class="lj-note" id="lj-nota-pg"><strong>Pagamento aqui no site.</strong> Ao confirmar, você vai para a página segura de pagamento com o valor do frete já incluído.</div>
       <div class="lj-sum" id="lj-resumo"></div>
     </div>
     <div class="lj-pane" data-p="4"><div class="lj-ok" id="lj-ok"></div></div>
@@ -2106,7 +2106,6 @@ html,body{overflow-x:clip}
 
 <script>
 var Loja = (function () {
-  var WHATS_LOJA = '5541999999999'; // ⚠️ troque pelo WhatsApp oficial da loja
   var KEY_CART = 'omega_carrinho_livros', KEY_PED = 'omega_pedidos', KEY_MEUS = 'omega_meus_pedidos';
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
@@ -2147,9 +2146,9 @@ var Loja = (function () {
       else ops.push({ modo: 'gratis', nome: 'Frete grátis', desc: 'A partir de ' + brl(min) + ' (faltam ' + brl(min - fis) + ')', valor: 0, ok: false });
     }
     if (f !== null && nf(f) > 0) ops.push({ modo: 'fixo', nome: 'Frete fixo', desc: brl(nf(f)) + ' para todo o Brasil', valor: nf(f), ok: true });
-    if (r !== null) ops.push({ modo: 'retirada', nome: 'Retirar no local', desc: r ? r : 'Sem custo. Combinamos o local pelo WhatsApp.', valor: 0, ok: true, local: r || '' });
-    var co = cfgFrete('correios'), pendente = false;
-    if (co !== null) {
+    if (r !== null) ops.push({ modo: 'retirada', nome: 'Retirar no local', desc: r ? r : 'Sem custo.', valor: 0, ok: true, local: r || '' });
+    var pendente = false;
+    if (correiosAtivo()) {
       var cepAtual = ($('lj-cep') && $('lj-cep').value || '').replace(/\D/g, '');
       if (COTACAO && COTACAO.cep === cepAtual && COTACAO.opcoes) {
         COTACAO.opcoes.forEach(function (x) {
@@ -2157,18 +2156,26 @@ var Loja = (function () {
         });
       } else if (COTACAO && COTACAO.cep === cepAtual && COTACAO.carregando) {
         pendente = true; ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: 'Calculando o frete para o seu CEP...', valor: null, ok: false });
-      } else if (!(COTACAO && COTACAO.cep === cepAtual && COTACAO.falhou)) {
+      } else if (COTACAO && COTACAO.cep === cepAtual && COTACAO.falhou) {
+        ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: COTACAO.erro || 'Não conseguimos calcular o frete para este CEP. Confira o CEP e tente de novo.', valor: null, ok: false, falhou: true });
+      } else {
         pendente = true; ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: 'Digite o CEP abaixo para ver o valor e o prazo', valor: null, ok: false });
       }
     }
-    var temOutra = pendente || ops.some(function (o) { return o.ok; });
-    if (cb !== null || !temOutra) ops.push({ modo: 'combinar', nome: 'Frete pelo CEP', desc: 'Calculado pelo vendedor e informado pelo WhatsApp', valor: null, ok: true });
     return ops;
   }
   function freteEscolhido(c) {
     var ops = freteOpcoes(c).filter(function (o) { return o.ok; });
     if (!ops.length) return null;
     return ops.find(function (o) { return o.modo === FRETE_SEL; }) || ops[0];
+  }
+  // Correios ligado: o Worker tem as credenciais e o ADM não desligou (cfg:frete-correios=0).
+  var CORREIOS_ON = null;
+  function correiosAtivo() { return CORREIOS_ON === true && cfgFrete('correios') !== '0'; }
+  function checarCorreios(depois) {
+    if (CORREIOS_ON !== null) { if (depois) depois(); return; }
+    fetch('/api/correios/estado').then(function (r) { return r.json(); }).then(function (d) { CORREIOS_ON = !!(d && d.ligado); })
+      .catch(function () { CORREIOS_ON = false; }).then(function () { if (depois) depois(); });
   }
   function valorFrete(c) { var o = freteEscolhido(c); return o && typeof o.valor === 'number' ? o.valor : 0; }
 
@@ -2297,7 +2304,7 @@ var Loja = (function () {
       return '<div class="lj-item"><div class="lj-cap">' + (i.foto ? '<img src="' + i.foto + '" alt="">' : '📖') + '</div><div class="lj-info"><strong>' + esc(i.titulo) + '</strong><small>' + esc(i.autor) + ' · ' + (i.formato === 'ebook' ? 'E-book' : 'Livro físico') + '</small><div><span class="lj-qty"><button type="button" data-q="-1" data-id="' + esc(i.id) + '" aria-label="Diminuir">−</button><span>' + i.qty + '</span><button type="button" data-q="1" data-id="' + esc(i.id) + '" aria-label="Aumentar">+</button></span><button class="lj-rm" type="button" data-rm="' + esc(i.id) + '">Remover</button></div></div><div class="lj-price">' + brl(i.preco * i.qty) + '</div></div>';
     }).join('');
     var temVale = c.some(function (i) { return i.tipo === 'vale'; });
-    $('lj-rodape').innerHTML = '<div class="lj-row"><span>Subtotal</span><span>' + brl(total(c)) + '</span></div>' + (precisaEntrega(c) ? '<div class="lj-row"><span>Frete</span><span>' + (freteOpcoes(c).length > 1 ? 'escolha na finalização' : 'calculado pelo vendedor') + '</span></div>' : '') +
+    $('lj-rodape').innerHTML = '<div class="lj-row"><span>Subtotal</span><span>' + brl(total(c)) + '</span></div>' + (precisaEntrega(c) ? '<div class="lj-row"><span>Frete</span><span>' + 'calculado pelo CEP na finalização' + '</span></div>' : '') +
       (VALE ? '<div class="lj-row"><span>Vale ' + esc(VALE.codigo) + ' <button type="button" data-lj="tirar-vale" style="background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px">remover</button></span><span>− ' + brl(descontoVale(c)) + '</span></div>' : '') +
       '<div class="lj-row total"><span>Total</span><span>' + brl(aPagar(c, true)) + '</span></div>' +
       (VALE ? '' : '<div style="display:flex;gap:6px;margin:6px 0 10px"><input id="lj-vale" placeholder="Tenho um vale presente" maxlength="16" style="flex:1;min-width:0;padding:10px;border:1.5px solid #dfe3ea;border-radius:9px;font-size:14px;text-transform:uppercase"><button class="lj-btn lj-ghost" type="button" data-lj="usar-vale" style="width:auto;padding:10px 14px">Usar</button></div>') +
@@ -2311,7 +2318,7 @@ var Loja = (function () {
     $('lj-lista').innerHTML = !lista.length ? '<div class="lj-empty"><b>📦</b>Você ainda não fez pedidos neste aparelho.</div>' : lista.map(function (p) {
       return '<div class="lj-item" style="display:block"><div class="lj-row" style="color:var(--text)"><strong>Pedido ' + esc(p.id) + '</strong><span class="lj-price">' + brl(p.total) + '</span></div><small style="color:var(--muted)">' + esc(p.data) + ' · ' + esc(ST[p.status] || p.status) + ' · ' + p.itens.length + ' item(ns)</small><div style="font-size:13px;margin-top:4px">' + p.itens.map(function (i) { return esc(i.qty + '× ' + i.titulo); }).join('<br>') + '</div></div>';
     }).join('');
-    $('lj-rodape').innerHTML = '<a class="lj-btn lj-wa" href="https://wa.me/' + WHATS_LOJA + '" target="_blank" rel="noopener">Falar com a loja no WhatsApp</a>';
+    $('lj-rodape').innerHTML = '<button class="lj-btn lj-ghost" type="button" data-lj="fechar">Continuar comprando</button>';
   }
 
   // ---------- finalização ----------
@@ -2322,6 +2329,7 @@ var Loja = (function () {
     var d = rd('omega_comprador', {});
     ['nome', 'email', 'whats', 'cpf', 'cep', 'uf', 'rua', 'num', 'comp', 'bairro', 'cidade'].forEach(function (k) { if (d[k] && $('lj-' + k)) $('lj-' + k).value = d[k]; });
     COTACAO = null; try { aoMudarCep(); } catch (e) {}
+    checarCorreios(function () { COTACAO = null; try { aoMudarCep(); if ($('lj-modal').classList.contains('open')) mostrar(); } catch (e) {} });
     try { desenharConta(); ajustarPagamentoOnline(); } catch (e) {}
     mostrar(); $('lj-modal').classList.add('open'); document.body.style.overflow = 'hidden';
   }
@@ -2344,18 +2352,17 @@ var Loja = (function () {
   function desenharFrete(c) {
     var ops = freteOpcoes(c), esc_ = freteEscolhido(c);
     var box = $('lj-frete-box');
-    box.hidden = ops.length < 2 && !ops.some(function (o) { return o.correios; });   // com uma única opção ("pelo CEP") não há o que escolher
+    box.hidden = false;
     $('lj-frete-ops').innerHTML = ops.map(function (o) {
-      var preco = !o.ok ? '' : (o.modo === 'combinar' ? 'a informar' : (o.valor > 0 ? brl(o.valor) : 'Grátis'));
+      var preco = !o.ok ? '' : (o.valor > 0 ? brl(o.valor) : 'Grátis');
       return '<label class="' + (o.ok ? '' : 'off') + '"><input type="radio" name="lj-fr" value="' + o.modo + '"' + (o.ok ? '' : ' disabled') + (esc_ && esc_.modo === o.modo ? ' checked' : '') + '>' +
-        esc(o.nome) + (preco ? ' · ' + esc(preco) : '') + '<small>' + esc(o.desc) + '</small></label>';
-    }).join('');
+        esc(o.nome) + (preco ? ' · ' + esc(preco) : '') + '<small>' + esc(o.desc) + '</small>' + (o.falhou ? '<button type="button" data-lj="recotar" style="margin-top:6px;background:none;border:0;color:var(--primary);text-decoration:underline;cursor:pointer;font:inherit;font-size:12px;padding:0">Calcular de novo</button>' : '') + '</label>';
+    }).join('') || '<div class="lj-note" style="margin:0">A entrega de livros físicos está indisponível no momento. Tente de novo em alguns minutos.</div>';
     var retirada = esc_ && esc_.modo === 'retirada';
     $('lj-entrega').style.display = retirada ? 'none' : '';
     var nota = $('lj-retirada-nota');
     nota.hidden = !retirada;
-    if (retirada) nota.innerHTML = '<strong>Retirada no local.</strong> ' + esc(esc_.local || 'Combinamos o endereço e o horário pelo WhatsApp.') + ' Você não precisa informar endereço.';
-    var nf_ = $('lj-nota-frete'); if (nf_) nf_.style.display = esc_ && esc_.modo === 'combinar' ? '' : 'none';
+    if (retirada) nota.innerHTML = '<strong>Retirada no local.</strong> ' + esc(esc_.local || '') + ' Você não precisa informar endereço.';
   }
   // Correios: ao completar o CEP, busca o endereço e cota SEDEX/PAC no servidor (a senha da API fica só lá).
   function qtdFisica(c) { return c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }).reduce(function (a, i) { return a + i.qty; }, 0); }
@@ -2373,20 +2380,38 @@ var Loja = (function () {
         if (e.uf && !$('lj-uf').value) $('lj-uf').value = e.uf;
       }).catch(function () {});
     }
-    if (cfgFrete('correios') === null) return;
+    if (!correiosAtivo()) return;
     var c = cart(); if (!precisaEntrega(c)) return;
     COTACAO = { cep: cep, carregando: true }; desenharFrete(c);
-    fetch('/api/correios/frete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cep: cep, quantidade: qtdFisica(c) || 1 }) })
+    var itensFrete = c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }).map(function (i) { return { autorId: i.autorId, livroId: i.livroId, qty: i.qty, formato: i.formato }; });
+    fetch('/api/correios/frete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cep: cep, quantidade: qtdFisica(c) || 1, itens: itensFrete }) })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!COTACAO || COTACAO.cep !== cep) return;
         var boas = d && d.opcoes ? d.opcoes.filter(function (x) { return x.ok; }) : [];
-        COTACAO = boas.length ? { cep: cep, opcoes: d.opcoes } : { cep: cep, falhou: true };
+        var primeiroErro = d && (d.erro || (d.opcoes || []).map(function (x) { return x.erro; }).filter(Boolean)[0]);
+        COTACAO = boas.length ? { cep: cep, opcoes: d.opcoes } : { cep: cep, falhou: true, erro: primeiroErro ? 'Os Correios não calcularam este CEP: ' + primeiroErro : '' };
         if (boas.length && !(FRETE_SEL && FRETE_SEL.indexOf('correios-') === 0)) FRETE_SEL = 'correios-' + boas[0].codigo;
         desenharFrete(cart()); if (passo === 3) resumo();
       })
       .catch(function () { if (COTACAO && COTACAO.cep === cep) { COTACAO = { cep: cep, falhou: true }; desenharFrete(cart()); } });
   }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-lj="pagar-de-novo"],[data-lj="recotar"]') : null;
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.lj === 'recotar') { COTACAO = null; aoMudarCep(); return; }
+    var msgEl = $('lj-pag-msg'), txt0 = b.textContent;
+    b.disabled = true; b.textContent = 'Abrindo o pagamento...';
+    fetch('/api/pedidos/' + encodeURIComponent(b.dataset.pedido) + '/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok && d.checkoutUrl) { location.href = d.checkoutUrl; return; }
+        b.disabled = false; b.textContent = txt0;
+        if (msgEl) { msgEl.style.display = ''; msgEl.innerHTML = 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos; seu pedido continua salvo em Meus pedidos.' + (d && d.erro ? ' <span style="opacity:.8">Detalhe: ' + esc(d.erro) + '</span>' : ''); }
+      })
+      .catch(function () { b.disabled = false; b.textContent = txt0; if (msgEl) { msgEl.style.display = ''; msgEl.textContent = 'Sem conexão. Tente de novo.'; } });
+  });
   document.addEventListener('change', function (e) {
     if (!e.target || e.target.name !== 'lj-fr') return;
     FRETE_SEL = e.target.value; desenharFrete(cart());
@@ -2407,6 +2432,7 @@ var Loja = (function () {
     if (passo === 2 && precisaEntrega(cart()) && !(fr && fr.modo === 'retirada')) {
       if (val('cep').replace(/\D/g, '').length !== 8) ok = err('cep', 'CEP com 8 números') && ok;
       else if (COTACAO && COTACAO.carregando) ok = err('cep', 'Aguarde o cálculo do frete dos Correios') && ok;
+      else if (!fr) ok = err('cep', correiosAtivo() ? 'Escolha a forma de entrega (confira o CEP para ver SEDEX e PAC)' : 'Entrega indisponível no momento') && ok;
       ['uf', 'rua', 'num', 'bairro', 'cidade'].forEach(function (k) { if (!val(k)) ok = err(k, 'Obrigatório') && ok; });
     }
     return ok;
@@ -2415,19 +2441,18 @@ var Loja = (function () {
     var c = cart();
     $('lj-resumo').innerHTML = '<h4>Resumo do pedido</h4>' + c.map(function (i) { return '<div class="lj-row" style="color:var(--text)"><span>' + esc(i.qty + '× ' + i.titulo) + '</span><span>' + brl(i.preco * i.qty) + '</span></div>'; }).join('') +
       (precisaEntrega(c) ? (function () {
-        var fr = freteEscolhido(c) || { modo: 'combinar', nome: 'Frete', valor: null };
-        var txt = fr.modo === 'combinar' ? 'a informar' : (fr.valor > 0 ? brl(fr.valor) : 'Grátis');
+        var fr = freteEscolhido(c) || { modo: '', nome: 'Frete', valor: null };
+        var txt = typeof fr.valor !== 'number' ? '—' : (fr.valor > 0 ? brl(fr.valor) : 'Grátis') + (fr.prazo ? ' · até ' + fr.prazo + (fr.prazo === 1 ? ' dia' : ' dias') + ' úteis' : '');
         return '<div class="lj-row"><span>' + esc(fr.nome) + '</span><span>' + esc(txt) + '</span></div>' +
           (fr.modo === 'retirada'
-            ? '<div class="lj-row" style="margin-top:6px"><span>Retirada em</span><span style="text-align:right">' + esc(fr.local || 'a combinar pelo WhatsApp') + '</span></div>'
+            ? (fr.local ? '<div class="lj-row" style="margin-top:6px"><span>Retirada em</span><span style="text-align:right">' + esc(fr.local) + '</span></div>' : '')
             : '<div class="lj-row" style="margin-top:6px"><span>Entrega em</span><span style="text-align:right">' + esc(val('rua') + ', ' + val('num') + ' · ' + val('cidade') + '/' + val('uf')) + '</span></div>');
       })() : '<div class="lj-row"><span>Envio</span><span>e-book por e-mail</span></div>') +
       (VALE ? '<div class="lj-row"><span>Vale presente ' + esc(VALE.codigo) + '</span><span>− ' + brl(descontoVale(c)) + '</span></div>' : '') +
-      '<div class="lj-row total" style="margin-top:8px"><span>Total a pagar</span><span>' + brl(aPagar(c)) + '</span></div>' +
-      (freteEscolhido(c) && freteEscolhido(c).modo === 'combinar' ? '<div class="lj-row"><span></span><span style="font-size:12px;color:var(--muted)">+ frete, que será informado pelo WhatsApp</span></div>' : '');
-    var fr2 = freteEscolhido(c), np = $('lj-nota-pg');
-    if (np && PAG_ONLINE && !(fr2 && fr2.modo === 'combinar')) { np.innerHTML = '<strong>Pagamento online.</strong> Ao confirmar, você vai para a página segura da InfinitePay para pagar com Pix ou cartão. Os e-books são liberados assim que o pagamento for aprovado.'; return; }
-    if (np) np.innerHTML = '<strong>Nenhum valor é cobrado agora.</strong> Ao confirmar, seu pedido é registrado e você recebe pelo WhatsApp ' + (!fr2 || fr2.modo === 'combinar' ? 'o valor do frete e ' : '') + 'as instruções de pagamento da forma escolhida.';
+      '<div class="lj-row total" style="margin-top:8px"><span>Total a pagar</span><span>' + brl(aPagar(c)) + '</span></div>';
+    var np = $('lj-nota-pg');
+    if (np && PAG_ONLINE) { np.innerHTML = '<strong>Pagamento online.</strong> Ao confirmar, você vai para a página segura da InfinitePay para pagar com Pix ou cartão, já com o frete incluído. Os e-books são liberados assim que o pagamento for aprovado.'; return; }
+    if (np) np.innerHTML = '<strong>Pagamento aqui no site.</strong> Ao confirmar, seu pedido é registrado e o pagamento abre nesta mesma tela. O pedido fica salvo em <strong>Meus pedidos</strong>, no carrinho.';
   }
   function confirmar() {
     var c = cart(); if (!c.length) return;
@@ -2468,19 +2493,14 @@ var Loja = (function () {
     var meus = rd(KEY_MEUS, []); meus.push(id); wr(KEY_MEUS, meus);
     wr('omega_comprador', Object.assign({}, cliente, entrega || {}));
     setCart([]); VALE = null; ultimo = pedido; passo = 4;
-    var msg = 'Olá! Fiz o pedido ' + id + ' na Soluções Omega Livros:\n' + pedido.itens.map(function (i) { return '• ' + i.qty + 'x ' + i.titulo + ' — ' + brl(i.preco * i.qty); }).join('\n') +
-      (pedido.vale ? '\nVale presente ' + pedido.vale.codigo + ': -' + brl(pedido.vale.valor) : '') + (freteInfo ? '\nFrete: ' + freteInfo.nome + (freteInfo.modo === 'combinar' ? ' (a informar)' : ' — ' + (freteInfo.valor > 0 ? brl(freteInfo.valor) : 'grátis')) : '') +
-      '\nTotal a pagar: ' + brl(pedido.total) + (freteInfo && freteInfo.modo === 'combinar' ? ' + frete' : '') + '\nPagamento: ' + pg + (entrega ? '\nEntrega: ' + entrega.rua + ', ' + entrega.num + ' - ' + entrega.cidade + '/' + entrega.uf + ' (CEP ' + entrega.cep + ')' : (retirada ? '\nRetirada no local' + (freteInfo.local ? ': ' + freteInfo.local : '') : '\nE-book para: ' + cliente.email)) + '\nNome: ' + cliente.nome;
     $('lj-ok').innerHTML = '<div style="font-size:52px">🎉</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
-      '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Envie o resumo pelo WhatsApp para receber ' + (!freteInfo || freteInfo.modo === 'combinar' ? 'o valor do frete e ' : '') + 'as instruções de pagamento (' + esc(pg) + '). O pedido também fica salvo em <strong>Meus pedidos</strong>, no carrinho.</p>' +
-      '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><a class="lj-btn lj-wa" target="_blank" rel="noopener" href="https://wa.me/' + WHATS_LOJA + '?text=' + encodeURIComponent(msg) + '">Enviar pedido pelo WhatsApp</a><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>';
-    if (!checkoutUrl && pedido.pagamentoErro) {
-      $('lj-ok').innerHTML += '<p style="margin:14px auto 0;max-width:460px;font-size:12px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px">O pagamento online não abriu desta vez, então finalize pelo WhatsApp. <span style="opacity:.8">Detalhe: ' + esc(pedido.pagamentoErro) + '</span></p>';
-    }
+      '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Total: <strong>' + brl(pedido.totalServidor != null ? pedido.totalServidor : pedido.total) + '</strong>' + (freteInfo && typeof freteInfo.valor === 'number' ? ' (frete ' + esc(freteInfo.nome) + ' incluído)' : '') + '. O pedido fica salvo em <strong>Meus pedidos</strong>, no carrinho.</p>' +
+      '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><button class="lj-btn lj-gold" type="button" data-lj="pagar-de-novo" data-pedido="' + esc(id) + '">Pagar agora →</button><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>' +
+      '<p id="lj-pag-msg" style="margin:14px auto 0;max-width:460px;font-size:12px;color:#9a3412;' + (pedido.pagamentoErro ? '' : 'display:none;') + 'background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px">' + (pedido.pagamentoErro ? 'O pagamento online não abriu desta vez. Toque em "Pagar agora" para tentar de novo. <span style="opacity:.8">Detalhe: ' + esc(pedido.pagamentoErro) + '</span>' : '') + '</p>';
     if (checkoutUrl) {
       $('lj-ok').innerHTML = '<div style="font-size:52px">💳</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
-        '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Agora é só pagar na página segura da <strong>InfinitePay</strong> (Pix ou cartão). Assim que o pagamento for aprovado, seus e-books são liberados na sua conta e enviados para <strong>' + esc(cliente.email) + '</strong>.</p>' +
-        '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><a class="lj-btn lj-gold" href="' + esc(checkoutUrl) + '">Pagar agora →</a><a class="lj-btn lj-wa" target="_blank" rel="noopener" href="https://wa.me/' + WHATS_LOJA + '?text=' + encodeURIComponent(msg) + '">Tirar dúvidas pelo WhatsApp</a></div>';
+        '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Agora é só pagar na página segura da <strong>InfinitePay</strong> (Pix ou cartão)' + (freteInfo && typeof freteInfo.valor === 'number' ? ', com o frete ' + esc(freteInfo.nome) + ' já incluído' : '') + '. Assim que o pagamento for aprovado, seus e-books são liberados na sua conta e a confirmação vai para <strong>' + esc(cliente.email) + '</strong>.</p>' +
+        '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><a class="lj-btn lj-gold" href="' + esc(checkoutUrl) + '">Pagar agora →</a><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>';
       setTimeout(function () { location.href = checkoutUrl; }, 2500);
     }
     mostrar();

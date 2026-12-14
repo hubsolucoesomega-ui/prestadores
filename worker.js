@@ -14,9 +14,15 @@
 //              CORREIOS_SERVICOS = códigos e nomes, ex.: 03220:SEDEX,03298:PAC (padrão);
 //              CORREIOS_PESO_LIVRO = peso de um livro embalado em gramas (padrão 400);
 //              CORREIOS_MEDIDAS = comprimento x largura x altura de um livro em cm (padrão 23x16x3).
+//   O frete usa, para cada livro físico, o que estiver preenchido no Painel ADM > Livros > Editar:
+//   peso (g), altura, largura e espessura (cm) e CEP de origem. Se o livro não tiver, usa os
+//   "Dados de entrega" do autor (painel do prestador) e, por fim, os padrões acima.
 //
 // Pagamento online (InfinitePay) e e-mail automático:
 //   INFINITEPAY_HANDLE   (Text)   — sua InfiniteTag, sem o $ (ex.: voelivre)
+//   INFINITEPAY_API_KEY  (Secret) — opcional, recomendada: chave inchk_... criada no app InfinitePay
+//                         (Configurações do Checkout). Com ela a InfinitePay identifica a conta certa
+//                         mesmo se a InfiniteTag mudar; os dois precisam ser da MESMA conta.
 //   SITE_LIVROS          (Text)   — opcional, padrão https://livros.solucoesomega.com.br
 //   RESEND_API_KEY       (Secret) — chave do Resend (resend.com) para mandar os e-mails; ou
 //   BREVO_API_KEY        (Secret) — chave do Brevo (brevo.com), se preferir esse serviço
@@ -28,7 +34,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo'];
 
-const VERSAO_WORKER = '2026-12-11 InfinitePay+diagnostico';
+const VERSAO_WORKER = '2026-12-14 Frete-Correios-por-livro';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -113,12 +119,13 @@ async function rotear(req, env, url) {
   if (p === '/api/pedidos' && m === 'POST') return novoPedido(req, env);
   if (p === '/api/diagnostico' && m === 'GET') {
     // Só diz SE cada variável existe (sim/não), nunca o valor.
-    const nomes = ['INFINITEPAY_HANDLE', 'CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM', 'RESEND_API_KEY', 'BREVO_API_KEY', 'EMAIL_REMETENTE', 'ADMIN_KEY'];
+    const nomes = ['INFINITEPAY_HANDLE', 'INFINITEPAY_API_KEY', 'CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM', 'RESEND_API_KEY', 'BREVO_API_KEY', 'EMAIL_REMETENTE', 'ADMIN_KEY'];
     const vars = {}; nomes.forEach((k) => { vars[k] = env[k] ? 'sim' : 'NÃO'; });
     return json({ versao: VERSAO_WORKER, banco: !!env.DB, arquivos: !!env.ASSETS, r2: !!env.R2, variaveis: vars });
   }
-  if (p === '/api/pagamento/estado' && m === 'GET') return json({ ok: true, online: !!env.INFINITEPAY_HANDLE, email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) });
+  if (p === '/api/pagamento/estado' && m === 'GET') return json({ ok: true, online: temInfinitePay(env), email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) });
   if (p === '/api/infinitepay/webhook' && m === 'POST') return webhookInfinitePay(req, env);
+  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/pagar$/)) && m === 'POST') { await limitar(env, 'pagar:' + ip(req), 20, 600, 'Muitas tentativas. Aguarde alguns minutos.'); return json(await pagarDeNovo(env, r[1])); }
   if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/confirmar$/)) && m === 'POST') { await limitar(env, 'conf:' + ip(req), 30, 600, 'Muitas tentativas. Aguarde alguns minutos.'); const b = await corpo(req); return json(await confirmarPagamento(env, r[1], b.slug, b.transaction_nsu)); }
   if (p === '/api/leitor/cadastro' && m === 'POST') return leitorCadastro(req, env);
   if (p === '/api/leitor/login' && m === 'POST') return leitorLogin(req, env);
@@ -424,7 +431,7 @@ async function novoPedido(req, env) {
   }
   await conferirEstoque(env, p);
   const temDigital = p.itens.some((i) => i && i.tipo !== 'vale' && (i.formato === 'ebook' || i.formato === 'audio'));
-  if (temDigital && !p.leitorEmail && env.INFINITEPAY_HANDLE) throw new Falha('Entre ou crie sua conta de leitor para comprar e-books: é nela que o livro fica guardado.', 401);
+  if (temDigital && !p.leitorEmail && temInfinitePay(env)) throw new Falha('Entre ou crie sua conta de leitor para comprar e-books: é nela que o livro fica guardado.', 401);
 
   // Vale presente usado como pagamento: o servidor confere e abate, nunca confia no valor que veio da tela.
   if (p.vale && p.vale.codigo) {
@@ -435,8 +442,7 @@ async function novoPedido(req, env) {
   // Frete dos Correios: o servidor refaz a cotação e grava o valor conferido, nunca só o que veio da tela.
   if (p.frete && p.frete.modo === 'correios' && p.entrega && correiosLigado(env)) {
     try {
-      const qtd = p.itens.filter((i) => i && i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale').reduce((a, i) => a + (parseInt(i.qty, 10) || 1), 0) || 1;
-      const r = await (await correiosFrete(new Request('https://x/', { method: 'POST', body: JSON.stringify({ cep: p.entrega.cep, quantidade: qtd }) }), env)).json();
+      const r = await (await correiosFrete(new Request('https://x/', { method: 'POST', body: JSON.stringify({ cep: p.entrega.cep, itens: p.itens }) }), env)).json();
       const o = (r.opcoes || []).find((x) => x.ok && x.codigo === String(p.frete.codigo || ''));
       if (o) { p.frete.valorConferido = o.valor; p.frete.prazo = o.prazo; if (Math.abs(o.valor - Number(p.frete.valor || 0)) > 0.009) p.frete.divergente = true; }
     } catch (e) { p.frete.semConferencia = true; }
@@ -479,7 +485,7 @@ async function novoPedido(req, env) {
   }
   // Pagamento online: cria o link da InfinitePay com o total conferido no servidor.
   let checkoutUrl = '';
-  if (env.INFINITEPAY_HANDLE) {
+  if (temInfinitePay(env)) {
     try {
       const tot = await totalDoServidor(env, p);
       p.totalServidor = tot.total; if (tot.aviso) p.avisoTotal = tot.aviso;
@@ -489,10 +495,38 @@ async function novoPedido(req, env) {
         await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
       }
       else p.pagamentoErro = tot.ok ? 'Total abaixo de R$ 1,00: a InfinitePay não aceita valores menores.' : 'Não foi possível conferir o total do pedido.';
-    } catch (e) { console.error('InfinitePay:', e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 300); }
+    } catch (e) { console.error('InfinitePay:', e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 600); }
     if (p.pagamentoErro) { try { await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); } catch (e) {} }
   }
   return json({ pedido: p, checkoutUrl }, 201);
+}
+// "Tentar pagar de novo": refaz o link da InfinitePay de um pedido que ainda não foi pago (tudo dentro do site).
+async function pagarDeNovo(env, id) {
+  if (!temInfinitePay(env)) return { ok: false, erro: 'O pagamento online ainda não está ligado.' };
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
+  if (!row) return { ok: false, erro: 'Pedido não encontrado.' };
+  const p = JSON.parse(row.dados);
+  if (p.status !== 'aguardando_pagamento') return { ok: false, erro: 'Este pedido não está aguardando pagamento (situação: ' + p.status + ').' };
+  if (p.pagamentoOnline && p.pagamentoOnline.link) return { ok: true, checkoutUrl: p.pagamentoOnline.link };
+  try {
+    if (p.frete && p.frete.modo === 'correios' && p.entrega && p.frete.valorConferido == null && correiosLigado(env)) {
+      const r = await (await correiosFrete(new Request('https://x/', { method: 'POST', body: JSON.stringify({ cep: p.entrega.cep, itens: p.itens }) }), env)).json();
+      const o = (r.opcoes || []).find((x) => x.ok && x.codigo === String(p.frete.codigo || ''));
+      if (o) { p.frete.valorConferido = o.valor; p.frete.prazo = o.prazo; delete p.frete.semConferencia; }
+    }
+    const tot = await totalDoServidor(env, p);
+    p.totalServidor = tot.total;
+    if (!tot.ok) throw new Error(tot.aviso || 'Não foi possível conferir o total do pedido.');
+    if (tot.total < 1) throw new Error('Total abaixo de R$ 1,00: a InfinitePay não aceita valores menores.');
+    const link = await criarLinkInfinitePay(env, p, tot.total);
+    p.pagamentoOnline = { gateway: 'infinitepay', link, criado: agora() }; delete p.pagamentoErro;
+    await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
+    return { ok: true, checkoutUrl: link };
+  } catch (e) {
+    p.pagamentoErro = String(e && e.message || e).slice(0, 600);
+    try { await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); } catch (x) {}
+    return { ok: false, erro: p.pagamentoErro };
+  }
 }
 
 // "Avise-me quando disponível": o leitor deixa e-mail e/ou WhatsApp para um livro sem estoque.
@@ -547,7 +581,7 @@ async function catalogoPublico(env) {
   return { autores, livros };
 }
 function xmlEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c])); }
-function textoPuro(t) { return String(t || '').replace(/<[^>]*>/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim(); }
+function textoPuro(t) { return String(t || '').replace(/<[^>]*>/g, '').replace(/^\s*#{1,6}\s+/gm, '').replace(/\*\*|__/g, '').replace(/^\s*[-•*]\s+/gm, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim(); }
 function precoMeta(v) { return (Math.round(Number(v) * 100) / 100).toFixed(2) + ' BRL'; }
 function imagemPublica(src, base) {
   const s = String(src || '');
@@ -1307,32 +1341,79 @@ function correiosMedidas(env, qtd) {
   return { peso: Math.round(peso * qtd), comprimento: Math.max(16, Math.ceil(c)), largura: Math.max(11, Math.ceil(l)), altura: Math.min(100, Math.max(2, Math.ceil(a * qtd))) };
 }
 function reais(v) { const n = parseFloat(String(v == null ? '' : v).replace(/\./g, '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : null; }
+function nPos(v) { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; }
+// Monta os pacotes do pedido: um por CEP de origem. Para cada livro físico usa, nesta ordem,
+// os dados do livro (Painel ADM), os "Dados de entrega" do autor e os padrões do Worker.
+async function correiosPacotes(env, itens, qtdAvulsa) {
+  const padraoPeso = Math.max(50, Number(env.CORREIOS_PESO_LIVRO) || 400);
+  const pm = String(env.CORREIOS_MEDIDAS || '23x16x3').split(/x/i).map(Number);
+  const padrao = { c: pm[0] || 23, l: pm[1] || 16, a: pm[2] || 3 };
+  const origemPadrao = soNum(env.CORREIOS_CEP_ORIGEM);
+  const fis = (Array.isArray(itens) ? itens : []).filter((i) => i && i.tipo !== 'vale' && i.formato !== 'ebook' && i.formato !== 'audio').slice(0, 50);
+  if (!fis.length) fis.push({ qty: Math.min(50, Math.max(1, parseInt(qtdAvulsa, 10) || 1)) });
+  const contas = {}, grupos = {};
+  for (const i of fis) {
+    const qtd = Math.max(1, Math.min(50, parseInt(i.qty, 10) || 1));
+    let l = null, ent = {};
+    if (i.autorId && i.livroId && env.DB) {
+      if (!(i.autorId in contas)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(String(i.autorId)).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : null; }
+      const u = contas[i.autorId];
+      if (u) { ent = u.entrega || {}; l = (u.livros || []).find((x) => x.id === i.livroId) || null; }
+    }
+    l = l || {};
+    const peso = nPos(l.peso) || nPos(ent.peso) || padraoPeso;
+    const c = nPos(l.altura) || nPos(ent.comp) || padrao.c;
+    const lg = nPos(l.largura) || nPos(ent.larg) || padrao.l;
+    const a = nPos(l.espessura) || nPos(ent.alt) || padrao.a;
+    let origem = soNum(l.cepOrigem); if (origem.length !== 8) origem = soNum(ent.cep); if (origem.length !== 8) origem = origemPadrao;
+    const g = grupos[origem] = grupos[origem] || { origem, peso: 0, comprimento: 0, largura: 0, altura: 0, livros: 0 };
+    g.peso += peso * qtd; g.livros += qtd;
+    // Livros deitados um sobre o outro: maior comprimento, maior largura e soma das espessuras.
+    const lados = [c, lg].sort((x, y) => y - x);
+    g.comprimento = Math.max(g.comprimento, lados[0]); g.largura = Math.max(g.largura, lados[1]); g.altura += a * qtd;
+  }
+  return Object.values(grupos).map((g) => ({
+    origem: g.origem, livros: g.livros,
+    peso: Math.max(50, Math.round(g.peso)),
+    comprimento: Math.min(100, Math.max(16, Math.ceil(g.comprimento))),
+    largura: Math.min(100, Math.max(11, Math.ceil(g.largura))),
+    altura: Math.min(100, Math.max(2, Math.ceil(g.altura)))
+  }));
+}
+async function correiosCotarPacote(env, s, pac, cep, extra) {
+  const qs = '?cepOrigem=' + pac.origem + '&cepDestino=' + cep + '&psObjeto=' + pac.peso + '&tpObjeto=2&comprimento=' + pac.comprimento + '&largura=' + pac.largura + '&altura=' + pac.altura + extra;
+  const [pr, pz] = await Promise.all([
+    correiosGet(env, '/preco/v1/nacional/' + s.codigo + qs),
+    correiosGet(env, '/prazo/v1/nacional/' + s.codigo + '?cepOrigem=' + pac.origem + '&cepDestino=' + cep)
+  ]);
+  const valor = pr.ok && pr.d ? reais(pr.d.pcFinal != null ? pr.d.pcFinal : pr.d.pcBase) : null;
+  if (valor == null) return { ok: false, erro: correiosMsg(pr.d, 'Serviço indisponível para este CEP.') };
+  const prazo = pz.ok && pz.d && pz.d.prazoEntrega != null ? Number(pz.d.prazoEntrega) : null;
+  return { ok: true, valor, prazo, dataMaxima: pz.ok && pz.d ? pz.d.dataMaxima || null : null };
+}
 async function correiosFrete(req, env) {
   if (!correiosLigado(env)) return json({ ok: false, ligado: false, opcoes: [] });
   const b = await corpo(req);
   const cep = soNum(b.cep);
   if (cep.length !== 8) throw new Falha('CEP com 8 números.');
-  const qtd = Math.min(50, Math.max(1, parseInt(b.quantidade, 10) || 1));
-  const med = correiosMedidas(env, qtd);
-  const origem = soNum(env.CORREIOS_CEP_ORIGEM);
+  const pacotes = await correiosPacotes(env, b.itens, b.quantidade);
+  if (pacotes.some((x) => x.origem.length !== 8)) return json({ ok: false, ligado: true, cep, opcoes: [], erro: 'CEP de origem não configurado.' });
+  if (pacotes.some((x) => x.peso > 30000)) return json({ ok: false, ligado: true, cep, opcoes: [], erro: 'O pedido passa de 30 kg por pacote. Divida em dois pedidos.' });
   const extra = (env.CORREIOS_CONTRATO ? '&nuContrato=' + soNum(env.CORREIOS_CONTRATO) + (env.CORREIOS_DR ? '&nuDR=' + soNum(env.CORREIOS_DR) : '') : '');
   const opcoes = await Promise.all(correiosServicos(env).map(async (s) => {
     try {
-      const qs = '?cepOrigem=' + origem + '&cepDestino=' + cep + '&psObjeto=' + med.peso + '&tpObjeto=2&comprimento=' + med.comprimento + '&largura=' + med.largura + '&altura=' + med.altura + extra;
-      const [pr, pz] = await Promise.all([
-        correiosGet(env, '/preco/v1/nacional/' + s.codigo + qs),
-        correiosGet(env, '/prazo/v1/nacional/' + s.codigo + '?cepOrigem=' + origem + '&cepDestino=' + cep)
-      ]);
-      const valor = pr.ok && pr.d ? reais(pr.d.pcFinal != null ? pr.d.pcFinal : pr.d.pcBase) : null;
-      if (valor == null) return { codigo: s.codigo, nome: s.nome, ok: false, erro: correiosMsg(pr.d, 'Serviço indisponível para este CEP.') };
-      const prazo = pz.ok && pz.d && pz.d.prazoEntrega != null ? Number(pz.d.prazoEntrega) : null;
-      return { codigo: s.codigo, nome: s.nome, ok: true, valor, prazo, dataMaxima: pz.ok && pz.d ? pz.d.dataMaxima || null : null };
+      const partes = await Promise.all(pacotes.map((pac) => correiosCotarPacote(env, s, pac, cep, extra)));
+      const ruim = partes.find((x) => !x.ok);
+      if (ruim) return { codigo: s.codigo, nome: s.nome, ok: false, erro: ruim.erro };
+      const valor = Math.round(partes.reduce((a, x) => a + x.valor, 0) * 100) / 100;
+      const prazos = partes.map((x) => x.prazo).filter((x) => x != null);
+      return { codigo: s.codigo, nome: s.nome, ok: true, valor, prazo: prazos.length ? Math.max.apply(null, prazos) : null, dataMaxima: partes.length === 1 ? partes[0].dataMaxima : null, pacotes: pacotes.length };
     } catch (e) {
       if (e instanceof Falha && e.status === 502) throw e;
       return { codigo: s.codigo, nome: s.nome, ok: false, erro: 'Não foi possível consultar agora.' };
     }
   }));
-  return json({ ok: true, ligado: true, cep, opcoes });
+  return json({ ok: true, ligado: true, cep, opcoes, pacotes: pacotes.map((x) => ({ origem: x.origem, livros: x.livros, peso: x.peso, medidas: x.comprimento + 'x' + x.largura + 'x' + x.altura })) });
 }
 async function correiosCep(env, cep) {
   if (!correiosLigado(env)) return { ok: false, ligado: false };
@@ -1470,36 +1551,46 @@ async function totalDoServidor(env, p) {
   const total = Math.max(0, Math.round((soma + frete - vale) * 100) / 100);
   return { ok: true, total, aviso: Math.abs(total - Number(p.total || 0)) > 0.009 ? 'Total da tela (' + p.total + ') diferente do conferido (' + total + ').' : '' };
 }
+function ipHandle(env) { return String(env.INFINITEPAY_HANDLE || '').replace(/^\$/, '').replace(/\s+/g, '').trim(); }
+function ipChave(env) { return String(env.INFINITEPAY_API_KEY || '').trim(); }
+function temInfinitePay(env) { return !!(ipHandle(env) || ipChave(env)); }
+function ipHeaders(env) { const h = { 'Content-Type': 'application/json', 'Accept': 'application/json' }; if (ipChave(env)) h['X-Api-Key'] = ipChave(env); return h; }
 async function criarLinkInfinitePay(env, p, total) {
   const c = p.cliente || {}, e = p.entrega || null;
   const fone = soNum(c.whats);
   const corpoReq = {
-    handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(),
     order_nsu: p.id,
     items: [{ quantity: 1, price: Math.round(total * 100), description: ('Pedido ' + p.id + ' — Soluções Omega Livros').slice(0, 120) }],
     redirect_url: siteLivros(env) + '/livros.html?pedido=' + encodeURIComponent(p.id),
     webhook_url: siteLivros(env) + '/api/infinitepay/webhook',
     customer: { name: texto(c.nome, 120), email: texto(c.email, 160), phone_number: fone.length >= 10 ? '+55' + fone.replace(/^55(?=\d{10,11}$)/, '') : undefined }
   };
+  if (ipHandle(env)) corpoReq.handle = ipHandle(env);
+  Object.keys(corpoReq.customer).forEach((k) => { if (!corpoReq.customer[k]) delete corpoReq.customer[k]; });
+  if (!Object.keys(corpoReq.customer).length) delete corpoReq.customer;
   if (e && e.cep) corpoReq.address = { cep: soNum(e.cep), street: texto(e.rua, 120), number: texto(e.num, 20), neighborhood: texto(e.bairro, 80), city: texto(e.cidade, 80), state: texto(e.uf, 2), complement: texto(e.comp, 80) };
-  const res = await fetch('https://api.checkout.infinitepay.io/links', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(corpoReq) });
-  const d = await res.json().catch(() => ({}));
+  const res = await fetch('https://api.checkout.infinitepay.io/links', { method: 'POST', headers: ipHeaders(env), body: JSON.stringify(corpoReq) });
+  const txt = await res.text().catch(() => '');
+  let d = {}; try { d = JSON.parse(txt); } catch (x) {}
   const link = d.url || d.link || d.checkout_url || (d.data && (d.data.url || d.data.link)) || '';
   if (!res.ok || !link) {
-    const bruto = JSON.stringify(d);
-    if (/external_checkout_not_enabled/i.test(bruto)) throw new Error('O checkout integrado está desligado na conta InfinitePay. No app InfinitePay, abra Checkout e ligue "Habilitar checkout integrado".');
-    if (res.status === 404 || /handle|not.?found|infinite.?tag/i.test(bruto)) throw new Error('A InfinitePay não reconheceu a InfiniteTag "' + corpoReq.handle + '". Confira INFINITEPAY_HANDLE no Worker (sem o $). Resposta: ' + bruto.slice(0, 160));
-    throw new Error('InfinitePay recusou o link (' + res.status + '): ' + bruto.slice(0, 200));
+    const bruto = (txt || JSON.stringify(d)).replace(/\s+/g, ' ').slice(0, 220);
+    const conta = (corpoReq.handle ? 'InfiniteTag "' + corpoReq.handle + '"' : 'sem InfiniteTag') + (ipChave(env) ? ' + chave de API' : ', sem chave de API');
+    console.error('InfinitePay /links', res.status, conta, bruto);
+    if (/external_checkout_not_enabled/i.test(bruto)) throw new Error('A InfinitePay respondeu que o checkout integrado não está ativo para a conta usada (' + conta + '). Isso acontece quando: a InfiniteTag não é exatamente a da conta de negócios (CNPJ) onde a opção foi ligada; a opção foi ligada em outra conta (ex.: a pessoa física); ou a chave de API é de outra conta. Resposta: ' + bruto);
+    if (res.status === 403) throw new Error('A InfinitePay recusou (403): a chave de API e a InfiniteTag são de contas diferentes (' + conta + '). Resposta: ' + bruto);
+    if (res.status === 404 || /handle|not.?found|infinite.?tag/i.test(bruto)) throw new Error('A InfinitePay não reconheceu a conta (' + conta + '). Confira INFINITEPAY_HANDLE no Worker (sem o $). Resposta: ' + bruto);
+    throw new Error('InfinitePay recusou o link (' + res.status + ', ' + conta + '): ' + bruto);
   }
   return link;
 }
 // Teste do Painel ADM: cria um link real de R$ 1,00 (não cobra nada; só vira cobrança se alguém pagar).
 async function infinitePayTeste(env) {
-  if (!env.INFINITEPAY_HANDLE) return json({ ok: false, erro: 'INFINITEPAY_HANDLE não está definido neste Worker. Confira em Settings → Variables and Secrets e faça um novo deploy.' });
+  if (!temInfinitePay(env)) return json({ ok: false, erro: 'INFINITEPAY_HANDLE (ou INFINITEPAY_API_KEY) não está definido neste Worker. Confira em Settings → Variables and Secrets e faça um novo deploy.' });
   try {
     const link = await criarLinkInfinitePay(env, { id: 'TESTE' + String(Date.now()).slice(-6), cliente: {} }, 1);
-    return json({ ok: true, handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(), link });
-  } catch (e) { return json({ ok: false, handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(), erro: String(e && e.message || e) }); }
+    return json({ ok: true, handle: ipHandle(env), chave: !!ipChave(env), versao: VERSAO_WORKER, link });
+  } catch (e) { return json({ ok: false, handle: ipHandle(env), chave: !!ipChave(env), versao: VERSAO_WORKER, erro: String(e && e.message || e) }); }
 }
 async function webhookInfinitePay(req, env) {
   let b = {};
@@ -1516,10 +1607,10 @@ async function confirmarPagamento(env, id, slug, transacao, aviso) {
   const p = JSON.parse(row.dados);
   const resumo = () => ({ ok: true, pago: /pago|enviado|entregue/.test(p.status), status: p.status, livros: (p.leituras || []).map((x) => ({ codigo: x.codigo, titulo: x.titulo, formato: x.formato })), email: !!p.emailEnviado });
   if (/pago|enviado|entregue/.test(p.status)) return resumo();
-  if (!env.INFINITEPAY_HANDLE || !slug || !transacao) return resumo();
+  if (!temInfinitePay(env) || !slug || !transacao) return resumo();
   const res = await fetch('https://api.checkout.infinitepay.io/payment_check', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify({ handle: String(env.INFINITEPAY_HANDLE).replace(/^\$/, '').trim(), order_nsu: id, transaction_nsu: String(transacao), slug: String(slug) })
+    method: 'POST', headers: ipHeaders(env),
+    body: JSON.stringify({ handle: ipHandle(env) || undefined, order_nsu: id, transaction_nsu: String(transacao), slug: String(slug) })
   });
   const d = await res.json().catch(() => ({}));
   if (!(d && d.success && d.paid)) return resumo();

@@ -549,16 +549,15 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
               <input id="fr-fixo-valor" type="text" inputmode="decimal" placeholder="Valor em R$ (ex.: 15,90)"><div class="hint">Mesmo valor para qualquer destino.</div></div>
             <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-ret-on" style="width:auto;height:auto;margin-right:6px">Retirada no local</label>
               <input id="fr-ret-local" maxlength="150" placeholder="Endereço e horário (ex.: Rua X, 100 — seg a sex, 9h às 17h)"><div class="hint">Quem escolhe retirar não precisa informar endereço.</div></div>
-            <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-comb-on" style="width:auto;height:auto;margin-right:6px">Frete pelo CEP (você calcula)</label>
-              <div class="hint" style="margin-top:12px">Você informa o valor pelo WhatsApp. Fica ligado sozinho quando nenhuma outra opção está marcada. Também aparece se os Correios não responderem.</div></div>
+            <input type="checkbox" id="fr-comb-on" hidden>
             <div class="field" style="margin-bottom:14px"><label><input type="checkbox" id="fr-cor-on" style="width:auto;height:auto;margin-right:6px">Correios — SEDEX e PAC calculados pelo CEP</label>
-              <div class="hint" style="margin-top:8px">O leitor digita o CEP e vê o valor e o prazo na hora, com o contrato da Voe Livre. Precisa da senha da API configurada no Cloudflare.</div>
+              <div class="hint" style="margin-top:8px">O leitor digita o CEP e vê o valor e o prazo na hora, e paga o frete junto no site. Fica ligado sozinho quando as variáveis dos Correios estão no Cloudflare; desmarque só se quiser esconder. O cálculo usa o peso, as medidas e o CEP de origem de cada livro (Livros &gt; Editar).</div>
               <button class="btn btn-ghost btn-sm" type="button" id="fr-cor-teste" style="margin-top:8px">Testar conexão com os Correios</button>
               <div class="hint" id="fr-cor-res" style="margin-top:6px"></div></div>
           </div>
           <button class="btn btn-navy" type="button" id="fr-salvar">Salvar opções de frete</button>
         </div>
-        <div class="notice info">💳 <span>Os pedidos ainda <strong>não são cobrados online</strong>. Confirme o frete e envie as instruções de pagamento pelo WhatsApp do leitor. Depois, atualize o andamento aqui.</span></div>
+        <div class="notice info">💳 <span>O leitor paga <strong>no site</strong> (InfinitePay), já com o frete dos Correios incluído. Aqui você acompanha o pedido, marca como enviado e informa o código de rastreio.</span></div>
         <div class="chips" id="pd-filtros">
           <button class="chip on" type="button" data-f="todos">Todos</button>
           <button class="chip" type="button" data-f="aguardando_pagamento">Aguardando pagamento</button>
@@ -1217,24 +1216,57 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if ($('pane-logistica').classList.contains('active')) carregarConfigLogistica();
   }
   function carregarConfigLogistica() {
-    var box = $('lg-config');
+    var box = $('lg-config'); box.className = 'notice';
     try {
       var r = S.call('GET', '/api/correios/estado', null, '');
       box.innerHTML = r.ligado ? '✅ Credenciais configuradas. Use "Testar conexão" para confirmar o acesso.' : '⚠️ Os Correios ainda não estão configurados neste site. Peça a configuração das variáveis CORREIOS_* no Cloudflare.';
     } catch (e) { box.textContent = '❌ Não foi possível verificar agora.'; }
   }
-  $('lg-testar').onclick = function () {
-    var box = $('lg-config'); box.textContent = 'Testando...';
-    var r; try { r = correiosAdmin('POST', '/api/admin/correios/teste'); } catch (e) { box.textContent = '❌ ' + (e.message || 'Sem resposta do servidor.'); return; }
-    if (r.ok) box.innerHTML = '✅ Conectado aos Correios (' + esc(/apihom/.test(r.ambiente) ? 'homologação' : 'produção') + ').';
-    else if (r.faltando) box.innerHTML = '⚠️ Falta configurar no Cloudflare: <strong>' + esc(r.faltando.join(', ')) + '</strong>.';
-    else box.textContent = '❌ ' + (r.erro || 'Os Correios recusaram o acesso.');
-  };
+  // Testes do ADM: pedido assíncrono (a tela mostra "Testando..." de verdade), botão travado
+  // enquanto espera, limite de 30 s e resultado sempre com o horário, para ficar claro que rodou.
+  function hora() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2); }
+  function testeAdmin(btn, box, path, mostrar) {
+    if (btn.disabled) return;
+    var txt = btn.textContent; btn.disabled = true; btn.textContent = 'Testando...';
+    box.className = box.className.replace(/\s*\b(ok|bad)\b/g, '');
+    box.innerHTML = '⏳ Testando agora (' + hora() + ')... aguarde até 30 segundos.';
+    var k = ''; try { k = sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (e) {}
+    var x = new XMLHttpRequest(), fim = false;
+    function acabar(html, bom) {
+      if (fim) return; fim = true; btn.disabled = false; btn.textContent = txt;
+      box.innerHTML = html + ' <span style="opacity:.65">(teste das ' + hora() + ')</span>';
+      if (/\bnotice\b/.test(box.className)) box.className += bom ? ' ok' : ' bad';
+    }
+    try {
+      x.open('POST', path, true); x.timeout = 30000;
+      x.setRequestHeader('Content-Type', 'application/json');
+      if (k) x.setRequestHeader('Authorization', 'Bearer ' + k);
+      x.onload = function () {
+        var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+        if (x.status === 401 || x.status === 403) return acabar('❌ Sessão do ADM expirada. Saia e entre de novo no painel.', false);
+        if (x.status === 404 && !(d && d.ok !== undefined)) return acabar('❌ O Worker no ar ainda é a versão antiga (sem este teste). Suba o worker.js novo.', false);
+        if (!d) return acabar('❌ Resposta inesperada do servidor (erro ' + x.status + ').', false);
+        if (x.status >= 300 && d.erro && d.ok === undefined) return acabar('❌ ' + esc(d.erro), false);
+        var r = mostrar(d); acabar(r[0], r[1]);
+      };
+      x.onerror = function () { acabar('❌ Sem conexão com o servidor. Verifique a internet e tente de novo.', false); };
+      x.ontimeout = function () { acabar('❌ O servidor demorou mais de 30 segundos para responder. Tente de novo em instantes.', false); };
+      x.send('{}');
+    } catch (e) { acabar('❌ ' + esc(e.message || 'Não foi possível testar.'), false); }
+  }
+  function resultadoCorreios(r) {
+    var amb = /apihom/.test(r.ambiente || '') ? 'homologação' : 'produção';
+    if (r.ok) return ['✅ Conectado aos Correios (' + amb + '). Usuário, senha da API e cartão de postagem aceitos.' +
+      ((r.servicos || []).length ? ' Serviços: ' + esc(r.servicos.map(function (x) { return x.nome; }).join(', ')) + '.' : ''), true];
+    if (r.faltando) return ['⚠️ Falta configurar no Cloudflare: <strong>' + esc(r.faltando.join(', ')) + '</strong>. Depois de salvar as variáveis, faça um novo deploy.', false];
+    return ['❌ ' + esc(r.erro || 'Os Correios recusaram o acesso.'), false];
+  }
+  $('lg-testar').onclick = function () { testeAdmin(this, $('lg-config'), '/api/admin/correios/teste', resultadoCorreios); };
   $('ip-testar').onclick = function () {
-    var box = $('ip-res'); box.textContent = 'Testando...';
-    var r; try { r = correiosAdmin('POST', '/api/admin/infinitepay/teste'); } catch (e) { box.textContent = '❌ ' + (e.status === 404 ? 'O Worker no ar ainda é a versão antiga (sem este teste). Suba o worker.js novo.' : (e.message || 'Sem resposta do servidor.')); return; }
-    if (r.ok) box.innerHTML = '✅ InfinitePay funcionando com a tag <strong>$' + esc(r.handle) + '</strong>. <a href="' + esc(r.link) + '" target="_blank" rel="noopener">Abrir link de teste</a>';
-    else box.textContent = '❌ ' + (r.erro || 'A InfinitePay recusou.');
+    testeAdmin(this, $('ip-res'), '/api/admin/infinitepay/teste', function (r) {
+      if (r.ok) return ['✅ InfinitePay funcionando com a tag <strong>$' + esc(r.handle) + '</strong>. <a href="' + esc(r.link) + '" target="_blank" rel="noopener">Abrir link de teste</a>', true];
+      return ['❌ ' + esc(r.erro || 'A InfinitePay recusou.'), false];
+    });
   };
   $('lg-frete').onclick = function () {
     var cep = String($('lg-cep').value).replace(/\D/g, ''), box = $('lg-frete-res');
@@ -1694,18 +1726,38 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       '<div class="field"><label>Estoque</label><input id="lve-estoque" type="number" min="0" value="' + esc(v(l.estoque)) + '"></div>' +
       '<div class="field"><label>Páginas</label><input id="lve-paginas" type="number" min="0" value="' + esc(v(l.paginas)) + '"></div>' +
       '<div class="field"><label>ISBN</label><input id="lve-isbn" value="' + esc(v(l.isbn)) + '"></div>' +
-      '<div class="field"><label>Peso (gramas)</label><input id="lve-peso" type="number" min="0" step="1" value="' + esc(v(l.peso)) + '"></div>' +
-      '<div class="field"><label>Altura (cm)</label><input id="lve-altura" type="number" min="0" step="0.1" value="' + esc(v(l.altura)) + '"></div>' +
-      '<div class="field"><label>Largura (cm)</label><input id="lve-largura" type="number" min="0" step="0.1" value="' + esc(v(l.largura)) + '"></div>' +
-      '<div class="field"><label>Espessura (cm)</label><input id="lve-espessura" type="number" min="0" step="0.1" value="' + esc(v(l.espessura)) + '"></div>' +
+      '<div class="field span-2" style="margin-top:6px"><strong style="color:var(--navy,#0b2a4a)">📦 Frete dos Correios (livro físico)</strong><div class="hint">Meça o livro já embalado. Esses números vão para os Correios no cálculo do SEDEX e do PAC. Campo vazio usa os "Dados de entrega" do autor e, se também estiverem vazios, o padrão: 400 g e 23 × 16 × 3 cm.</div></div>' +
+      '<div class="field"><label>Peso embalado (gramas)</label><input id="lve-peso" type="number" min="0" step="1" placeholder="Ex.: 450" value="' + esc(v(l.peso)) + '"></div>' +
+      '<div class="field"><label>Altura / comprimento (cm)</label><input id="lve-altura" type="number" min="0" step="0.1" placeholder="Ex.: 23" value="' + esc(v(l.altura)) + '"></div>' +
+      '<div class="field"><label>Largura (cm)</label><input id="lve-largura" type="number" min="0" step="0.1" placeholder="Ex.: 16" value="' + esc(v(l.largura)) + '"></div>' +
+      '<div class="field"><label>Espessura (cm)</label><input id="lve-espessura" type="number" min="0" step="0.1" placeholder="Ex.: 3" value="' + esc(v(l.espessura)) + '"></div>' +
+      '<div class="field"><label>CEP de origem (de onde o livro sai)</label><input id="lve-cep-origem" inputmode="numeric" maxlength="9" placeholder="' + esc((u.entrega && u.entrega.cep) ? 'Vazio = CEP do autor: ' + u.entrega.cep : 'Vazio = CEP padrão da loja') + '" value="' + esc(v(l.cepOrigem)) + '"><div class="hint">Preencha só se este livro sai de outro lugar.</div></div>' +
+      '<div class="field"><label>&nbsp;</label><button class="btn btn-ghost btn-sm" type="button" id="lve-teste-frete">Simular frete deste livro</button><div class="hint" id="lve-teste-res"></div></div>' +
       '<div class="field"><label><input type="checkbox" id="lve-lanc" style="width:auto;height:auto;margin-right:6px"' + (l.lancamento ? ' checked' : '') + '>Lançamento</label><div class="hint">Aparece com o selo "Lançamento", primeiro na lista e no filtro Lançamentos da página de Livros.</div></div></div>' +
       '<div style="margin-top:12px;display:flex;gap:8px"><button class="btn btn-navy" type="button" id="lve-salvar">Salvar livro</button><button class="btn btn-ghost" type="button" id="lve-cancel">Cancelar</button></div>';
     $('lve-cancel').onclick = function () { fecharEdit('lv-edit'); };
+    // Simula o frete de 1 unidade deste livro (usa os dados já salvos; salve antes de simular).
+    $('lve-teste-frete').onclick = function () {
+      var cep = String(window.prompt('CEP de destino para simular (8 números):', '01001000') || '').replace(/\D/g, '');
+      if (cep.length !== 8) return;
+      var res = $('lve-teste-res'); res.textContent = 'Calculando...';
+      setTimeout(function () {
+        var d; try { d = S.call('POST', '/api/correios/frete', { cep: cep, itens: [{ autorId: uid, livroId: lid, qty: 1, formato: 'fisico' }] }, ''); } catch (e) { res.textContent = e.message || 'Não foi possível consultar agora.'; return; }
+        (function () {
+          if (!d || !d.ligado) { res.textContent = 'Correios não configurado no Worker.' + (d && d.erro ? ' ' + d.erro : ''); return; }
+          var pac = (d.pacotes || [])[0];
+          res.innerHTML = (pac ? 'Pacote: ' + pac.peso + ' g, ' + esc(pac.medidas) + ' cm, saindo do CEP ' + esc(pac.origem) + '<br>' : '') + (d.erro ? esc(d.erro) + '<br>' : '') +
+            (d.opcoes || []).map(function (o) { return esc(o.nome) + ': ' + (o.ok ? 'R$ ' + Number(o.valor).toFixed(2).replace('.', ',') + (o.prazo ? ' · ' + o.prazo + ' dia(s)' : '') : esc(o.erro || 'indisponível')); }).join('<br>');
+        })();
+      }, 30);
+    };
     $('lve-salvar').onclick = function () {
       var num = function (id) { var n = parseFloat($(id).value); return isNaN(n) ? null : n; };
       var d = { titulo: $('lve-titulo').value.trim(), genero: $('lve-genero').value, sinopse: $('lve-sinopse').value.trim(), formato: $('lve-formato').value,
         preco: num('lve-preco'), precoAnterior: num('lve-preco-ant'), estoque: parseInt($('lve-estoque').value, 10) || 0, paginas: $('lve-paginas').value,
-        isbn: $('lve-isbn').value.trim(), peso: num('lve-peso'), altura: num('lve-altura'), largura: num('lve-largura'), espessura: num('lve-espessura'), lancamento: $('lve-lanc').checked };
+        isbn: $('lve-isbn').value.trim(), peso: num('lve-peso'), altura: num('lve-altura'), largura: num('lve-largura'), espessura: num('lve-espessura'), lancamento: $('lve-lanc').checked,
+        cepOrigem: $('lve-cep-origem').value.replace(/\D/g, '').slice(0, 8) };
+      if (d.cepOrigem && d.cepOrigem.length !== 8) { toast('CEP de origem com 8 números (ou deixe vazio).', true); return; }
       if (!d.titulo || !d.genero || d.preco == null || d.preco < 0) { toast('Preencha título, gênero e preço.', true); return; }
       if (d.formato !== 'ebook' && !d.peso) { toast('Informe o peso do livro físico (gramas).', true); return; }
       if (guard(function () { S.updateAccount(uid, function (x) { var y = (x.livros || []).find(function (z) { return z.id === lid; }); if (y) Object.assign(y, d, { editadoPeloAdmin: new Date().toISOString() }); }); })) { toast('Livro atualizado.'); fecharEdit('lv-edit'); renderAll(); }
@@ -1858,21 +1910,15 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     $('fr-gratis-on').checked = g !== null; $('fr-gratis-min').value = g && parseFloat(g) > 0 ? g : '';
     $('fr-fixo-on').checked = f !== null;   $('fr-fixo-valor').value = f || '';
     $('fr-ret-on').checked = r !== null;    $('fr-ret-local').value = r || '';
-    var co = cfgFrete('correios'); $('fr-cor-on').checked = co !== null;
-    $('fr-comb-on').checked = c !== null || (g === null && f === null && r === null && co === null);
+    var co = cfgFrete('correios'); $('fr-cor-on').checked = co !== '0';   // sem registro = ligado
+    $('fr-comb-on').checked = false;   // "frete pelo WhatsApp" foi retirado: tudo acontece no site
   }
   // Correios: pergunta ao servidor se a senha da API e o cartão de postagem funcionam.
   function correiosAdmin(method, path) {
     var k = ''; try { k = sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (e) {}
     return S.call(method, path, method === 'GET' ? null : {}, k);
   }
-  $('fr-cor-teste').onclick = function () {
-    var box = $('fr-cor-res'); box.textContent = 'Testando...';
-    var r; try { r = correiosAdmin('POST', '/api/admin/correios/teste'); } catch (e) { box.textContent = '❌ ' + (e.message || 'Sem resposta do servidor.'); return; }
-    if (r.ok) box.innerHTML = '✅ Conectado aos Correios (' + esc(/apihom/.test(r.ambiente) ? 'homologação' : 'produção') + '). Serviços: ' + esc((r.servicos || []).map(function (x) { return x.nome; }).join(', ')) + '.';
-    else if (r.faltando) box.innerHTML = '⚠️ Falta configurar no Cloudflare: <strong>' + esc(r.faltando.join(', ')) + '</strong>.';
-    else box.textContent = '❌ ' + (r.erro || 'Os Correios recusaram o acesso.');
-  };
+  $('fr-cor-teste').onclick = function () { testeAdmin(this, $('fr-cor-res'), '/api/admin/correios/teste', resultadoCorreios); };
   $('fr-salvar').onclick = function () {
     var nova = S.ocultos().filter(function (s) { return String(s).indexOf('cfg:frete-') !== 0; });
     var fixo = parseFloat(String($('fr-fixo-valor').value).replace(',', '.')), min = parseFloat(String($('fr-gratis-min').value).replace(',', '.')) || 0;
@@ -1880,8 +1926,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if ($('fr-gratis-on').checked) nova.push('cfg:frete-gratis=' + (min > 0 ? min.toFixed(2) : '0'));
     if ($('fr-fixo-on').checked) nova.push('cfg:frete-fixo=' + fixo.toFixed(2));
     if ($('fr-ret-on').checked) nova.push('cfg:frete-retirada=' + $('fr-ret-local').value.trim().replace(/[=]/g, '-').slice(0, 150));
-    if ($('fr-comb-on').checked) nova.push('cfg:frete-combinar=1');
-    if ($('fr-cor-on').checked) nova.push('cfg:frete-correios=1');
+    nova.push('cfg:frete-correios=' + ($('fr-cor-on').checked ? '1' : '0'));
     if (guard(function () { S.salvarOcultos(nova); })) { toast('Opções de frete salvas.'); renderFrete(); }
   };
 
