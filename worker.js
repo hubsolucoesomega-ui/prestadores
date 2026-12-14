@@ -32,9 +32,9 @@ const MAX_BODY = 45 * 1024 * 1024;   // tamanho máximo de uma requisição
 const MAX_MIDIA = 15 * 1024 * 1024;  // tamanho máximo de um arquivo (imagem, vídeo ou PDF)
 const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos maiores são divididos
 const SESSAO_DIAS = 30;
-const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo'];
+const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses'];
 
-const VERSAO_WORKER = '2026-12-14 Frete-Correios-por-livro';
+const VERSAO_WORKER = '2026-12-14 Repasses-comissao';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -170,6 +170,11 @@ async function rotear(req, env, url) {
           if (novas.length) d.leituras = (d.leituras || []).concat(novas);
           if (novas.length && !d.emailEnviado) { const ok = await emailLivrosLiberados(env, d, d.leituras); if (ok) d.emailEnviado = agora(); }
         }
+        // Repasse: o que está no banco vale (as marcações de "repassado" são feitas em outra tela).
+        const atualRow = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(r[2]).first();
+        const atualPed = atualRow ? JSON.parse(atualRow.dados) : null;
+        if (atualPed && atualPed.repasse) d.repasse = atualPed.repasse; else delete d.repasse;
+        if (!d.repasse && /pago|confirmad|enviad|entreg/i.test(String(d.status || ''))) { try { d.repasse = await calcularRepasse(env, d); } catch (e) { console.error('repasse', e); } }
         await env.DB.prepare('INSERT INTO pedidos (id, dados, criado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET dados = excluded.dados').bind(r[2], JSON.stringify(d), agora()).run();
         return json({ ok: true, item: d });
       }
@@ -185,6 +190,9 @@ async function rotear(req, env, url) {
     if ((r = p.match(/^\/api\/admin\/config\/([\w-]+)$/)) && m === 'PUT') return salvarConfig(req, env, r[1]);
     if (p === '/api/admin/correios/teste' && m === 'POST') return correiosTeste(env);
     if (p === '/api/admin/infinitepay/teste' && m === 'POST') return infinitePayTeste(env);
+    if (p === '/api/admin/repasses' && m === 'GET') return adminRepasses(env);
+    if ((r = p.match(/^\/api\/admin\/repasses\/(OM[\w]{5,20})\/recalcular$/)) && m === 'POST') return adminRecalcularRepasse(env, r[1]);
+    if ((r = p.match(/^\/api\/admin\/repasses\/(OM[\w]{5,20})\/([\w-]+)$/)) && m === 'PUT') return adminMarcarRepasse(req, env, r[1], r[2]);
   }
   return json({ erro: 'Rota não encontrada.' }, 404);
 }
@@ -278,6 +286,10 @@ async function salvarMinhaConta(req, env, atual) {
   const b = await corpo(req), d = b.conta || {};
   // Campos que só a equipe (ou o próprio sistema) altera
   ['id', 'email', 'status', 'autorAprovado', 'createdAt', 'tipo', 'pwdHash'].forEach((k) => { d[k] = atual[k]; });
+  // Comissão é só da equipe; a chave Pix o autor pode mudar (e fica a que já existia se o painel não mandar).
+  const repAtual = atual.repasse || {};
+  d.repasse = Object.assign({}, repAtual, d.repasse && typeof d.repasse === 'object' ? { pix: texto(d.repasse.pix, 140), titular: texto(d.repasse.titular, 120) } : {});
+  if (repAtual.comissao != null) d.repasse.comissao = repAtual.comissao; else delete d.repasse.comissao;
   delete d.pwdHash;
   return json({ conta: await gravarConta(env, d) });
 }
@@ -898,6 +910,7 @@ async function salvarCatalogo(req, env) {
 async function salvarConfig(req, env, chave) {
   if (!CONFIG_OK.includes(chave)) throw new Falha('Configuração desconhecida.', 404);
   if (chave === 'catalogo') return salvarCatalogo(req, env);
+  if (chave === 'repasses') return salvarRegraRepasse(req, env);
   const b = await corpo(req), bruto = Array.isArray(b.dados) ? b.dados : [];
   // Banners são objetos (imagem + textos). "ocultos" é uma lista de textos curtos.
   const dados = chave.startsWith('banners_') ? limparBanners(bruto) : bruto.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 500);
@@ -1565,7 +1578,8 @@ async function criarLinkInfinitePay(env, p, total) {
     webhook_url: siteLivros(env) + '/api/infinitepay/webhook',
     customer: { name: texto(c.nome, 120), email: texto(c.email, 160), phone_number: fone.length >= 10 ? '+55' + fone.replace(/^55(?=\d{10,11}$)/, '') : undefined }
   };
-  if (ipHandle(env)) corpoReq.handle = ipHandle(env);
+  // Com chave de API a InfinitePay identifica a conta pela chave: a tag não vai, para não misturar contas.
+  if (ipHandle(env) && !ipChave(env)) corpoReq.handle = ipHandle(env);
   Object.keys(corpoReq.customer).forEach((k) => { if (!corpoReq.customer[k]) delete corpoReq.customer[k]; });
   if (!Object.keys(corpoReq.customer).length) delete corpoReq.customer;
   if (e && e.cep) corpoReq.address = { cep: soNum(e.cep), street: texto(e.rua, 120), number: texto(e.num, 20), neighborhood: texto(e.bairro, 80), city: texto(e.cidade, 80), state: texto(e.uf, 2), complement: texto(e.comp, 80) };
@@ -1574,8 +1588,8 @@ async function criarLinkInfinitePay(env, p, total) {
   let d = {}; try { d = JSON.parse(txt); } catch (x) {}
   const link = d.url || d.link || d.checkout_url || (d.data && (d.data.url || d.data.link)) || '';
   if (!res.ok || !link) {
-    const bruto = (txt || JSON.stringify(d)).replace(/\s+/g, ' ').slice(0, 220);
-    const conta = (corpoReq.handle ? 'InfiniteTag "' + corpoReq.handle + '"' : 'sem InfiniteTag') + (ipChave(env) ? ' + chave de API' : ', sem chave de API');
+    const bruto = (txt || JSON.stringify(d)).replace(/\s+/g, ' ').slice(0, 320);
+    const conta = (ipChave(env) ? 'chave de API ' + ipChave(env).slice(0, 9) + '…' : 'InfiniteTag "' + (corpoReq.handle || '') + '", sem chave de API');
     console.error('InfinitePay /links', res.status, conta, bruto);
     if (/external_checkout_not_enabled/i.test(bruto)) throw new Error('A InfinitePay respondeu que o checkout integrado não está ativo para a conta usada (' + conta + '). Isso acontece quando: a InfiniteTag não é exatamente a da conta de negócios (CNPJ) onde a opção foi ligada; a opção foi ligada em outra conta (ex.: a pessoa física); ou a chave de API é de outra conta. Resposta: ' + bruto);
     if (res.status === 403) throw new Error('A InfinitePay recusou (403): a chave de API e a InfiniteTag são de contas diferentes (' + conta + '). Resposta: ' + bruto);
@@ -1610,7 +1624,7 @@ async function confirmarPagamento(env, id, slug, transacao, aviso) {
   if (!temInfinitePay(env) || !slug || !transacao) return resumo();
   const res = await fetch('https://api.checkout.infinitepay.io/payment_check', {
     method: 'POST', headers: ipHeaders(env),
-    body: JSON.stringify({ handle: ipHandle(env) || undefined, order_nsu: id, transaction_nsu: String(transacao), slug: String(slug) })
+    body: JSON.stringify({ handle: ipChave(env) ? undefined : (ipHandle(env) || undefined), order_nsu: id, transaction_nsu: String(transacao), slug: String(slug) })
   });
   const d = await res.json().catch(() => ({}));
   if (!(d && d.success && d.paid)) return resumo();
@@ -1621,6 +1635,7 @@ async function confirmarPagamento(env, id, slug, transacao, aviso) {
   if (Array.isArray(p.valesGerados)) for (const cod of p.valesGerados) { const vv = await lerVale(env, cod); if (vv && vv.status === 'pendente') { vv.status = 'ativo'; await gravarVale(env, vv); } }
   const novas = await criarLeiturasDoPedido(env, p);
   if (novas.length) p.leituras = (p.leituras || []).concat(novas);
+  if (!p.repasse) { try { p.repasse = await calcularRepasse(env, p); } catch (e) { console.error('repasse', e); } }
   await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
   // Avisa o autor: o pedido dele passa para "em andamento".
   const autores = {};
@@ -1636,6 +1651,111 @@ async function confirmarPagamento(env, id, slug, transacao, aviso) {
     if (ok) { p.emailEnviado = agora(); await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); }
   }
   return resumo();
+}
+
+// ---------------------------------------------------------------- comissão e repasses aos autores
+// Regra (Painel ADM → Repasses): comissão do marketplace em % de cada produto, taxa do gateway em % (Pix e cartão),
+// quem paga a taxa e com quem fica o frete. Cada pedido pago guarda a regra do dia: mudar a regra não mexe no passado.
+const REGRA_PADRAO = { comissao: 8, taxaPix: 0, taxaCartao: 0, taxaPaga: 'autor', freteFica: 'marketplace' };
+function numFaixa(v, min, max, pad) { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? Math.min(max, Math.max(min, n)) : pad; }
+function centavos(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+async function regraRepasse(env) {
+  const row = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'repasses'").first();
+  let d = {}; try { d = row ? JSON.parse(row.dados) : {}; } catch (e) {}
+  if (Array.isArray(d)) d = {};
+  return {
+    comissao: numFaixa(d.comissao, 0, 100, REGRA_PADRAO.comissao),
+    taxaPix: numFaixa(d.taxaPix, 0, 30, REGRA_PADRAO.taxaPix),
+    taxaCartao: numFaixa(d.taxaCartao, 0, 30, REGRA_PADRAO.taxaCartao),
+    taxaPaga: ['autor', 'meio', 'marketplace'].includes(d.taxaPaga) ? d.taxaPaga : REGRA_PADRAO.taxaPaga,
+    freteFica: ['marketplace', 'autor'].includes(d.freteFica) ? d.freteFica : REGRA_PADRAO.freteFica
+  };
+}
+async function salvarRegraRepasse(req, env) {
+  const b = await corpo(req), x = b.dados && typeof b.dados === 'object' && !Array.isArray(b.dados) ? b.dados : {};
+  const regra = {
+    comissao: numFaixa(x.comissao, 0, 100, REGRA_PADRAO.comissao),
+    taxaPix: numFaixa(x.taxaPix, 0, 30, 0), taxaCartao: numFaixa(x.taxaCartao, 0, 30, 0),
+    taxaPaga: ['autor', 'meio', 'marketplace'].includes(x.taxaPaga) ? x.taxaPaga : 'autor',
+    freteFica: ['marketplace', 'autor'].includes(x.freteFica) ? x.freteFica : 'marketplace'
+  };
+  await env.DB.prepare('INSERT INTO config (chave, dados, atualizado) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET dados = excluded.dados, atualizado = excluded.atualizado').bind('repasses', JSON.stringify(regra), agora()).run();
+  return json({ dados: regra });
+}
+// Divide um pedido pago por autor. Preços vêm do banco (como no total do servidor); vale presente usado
+// como desconto fica por conta do marketplace (o autor recebe pelo preço do livro).
+async function calcularRepasse(env, p, regraDada) {
+  const regra = regraDada || await regraRepasse(env);
+  const metodo = String((p.pagamentoOnline && p.pagamentoOnline.metodo) || '').toLowerCase();
+  const taxaPct = /pix/.test(metodo) ? regra.taxaPix : (/cred|card|cart/.test(metodo) ? regra.taxaCartao : regra.taxaPix);
+  const contas = {}, autores = {};
+  let fisicoTotal = 0;
+  for (const i of (p.itens || [])) {
+    if (!i || i.tipo === 'vale' || !i.autorId) continue;
+    if (!(i.autorId in contas)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : null; }
+    const u = contas[i.autorId] || {};
+    const l = (u.livros || []).find((x) => x.id === i.livroId) || {};
+    const fmt = i.formato || l.formato || 'fisico';
+    const qtd = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
+    const pr = l.formatos && l.formatos[fmt] && Number(l.formatos[fmt].preco) > 0 ? Number(l.formatos[fmt].preco) : (Number(l.preco) || Number(i.preco) || 0);
+    const a = autores[i.autorId] || (autores[i.autorId] = { nome: u.nome || i.autor || '', bruto: 0, fisico: 0, itens: [] });
+    a.bruto += pr * qtd; if (fmt !== 'ebook' && fmt !== 'audio') { a.fisico += pr * qtd; fisicoTotal += pr * qtd; }
+    a.itens.push({ titulo: texto(i.titulo || l.titulo, 120), formato: fmt, qtd, preco: centavos(pr) });
+  }
+  const frete = p.frete ? Number(p.frete.valorConferido != null ? p.frete.valorConferido : p.frete.valor) || 0 : 0;
+  const saida = {};
+  for (const id of Object.keys(autores)) {
+    const a = autores[id], u = contas[id] || {};
+    const pct = u.repasse && u.repasse.comissao != null && u.repasse.comissao !== '' ? numFaixa(u.repasse.comissao, 0, 100, regra.comissao) : regra.comissao;
+    const bruto = centavos(a.bruto);
+    const comissao = centavos(bruto * pct / 100);
+    const freteAutor = regra.freteFica === 'autor' && fisicoTotal > 0 ? centavos(frete * a.fisico / fisicoTotal) : 0;
+    const taxaTotal = (bruto + freteAutor) * taxaPct / 100;
+    const taxa = centavos(regra.taxaPaga === 'autor' ? taxaTotal : regra.taxaPaga === 'meio' ? taxaTotal / 2 : 0);
+    saida[id] = { nome: texto(a.nome, 120), itens: a.itens, bruto, comissaoPct: pct, comissao, taxa, frete: freteAutor,
+      liquido: centavos(bruto - comissao - taxa + freteAutor), status: 'pendente' };
+  }
+  return { regra: Object.assign({}, regra, { taxaPct, metodo: metodo || 'não informado' }), calculadoEm: agora(), autores: saida };
+}
+const PAGO_RE = /pago|confirmad|enviad|entreg/i;
+async function adminRepasses(env) {
+  const rs = await env.DB.prepare('SELECT dados FROM pedidos ORDER BY criado DESC LIMIT 2000').all();
+  const regra = await regraRepasse(env);
+  const linhas = [], contasPix = {};
+  for (const x of rs.results) {
+    const p = JSON.parse(x.dados);
+    if (!PAGO_RE.test(String(p.status || ''))) continue;
+    if (!p.repasse) {   // pedido pago antes desta versão: calcula agora com a regra atual e guarda
+      try { p.repasse = await calcularRepasse(env, p, regra); await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run(); } catch (e) { console.error('repasse', p.id, e); continue; }
+    }
+    for (const aid of Object.keys(p.repasse.autores || {})) {
+      const a = p.repasse.autores[aid];
+      linhas.push(Object.assign({ pedidoId: p.id, data: p.pagoEm || p.criadoEm || '', autorId: aid, cliente: (p.cliente && p.cliente.nome) || '', metodo: p.repasse.regra && p.repasse.regra.metodo }, a));
+      if (!(aid in contasPix)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(aid).first(); const u = row ? JSON.parse(row.dados) : {}; contasPix[aid] = { nome: u.nome || a.nome, pix: (u.repasse && u.repasse.pix) || '', titular: (u.repasse && u.repasse.titular) || '' }; }
+    }
+  }
+  return json({ regra, linhas, autores: contasPix });
+}
+async function adminMarcarRepasse(req, env, pedidoId, autorId) {
+  const b = await corpo(req);
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(pedidoId).first();
+  if (!row) throw new Falha('Pedido não encontrado.', 404);
+  const p = JSON.parse(row.dados);
+  const a = p.repasse && p.repasse.autores && p.repasse.autores[autorId];
+  if (!a) throw new Falha('Este pedido não tem repasse para esse autor.', 404);
+  if (b.repassado) { a.status = 'repassado'; a.repassadoEm = agora(); a.obs = texto(b.obs, 200); }
+  else { a.status = 'pendente'; delete a.repassadoEm; delete a.obs; }
+  await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), pedidoId).run();
+  return json({ ok: true, linha: a });
+}
+async function adminRecalcularRepasse(env, pedidoId) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(pedidoId).first();
+  if (!row) throw new Falha('Pedido não encontrado.', 404);
+  const p = JSON.parse(row.dados);
+  if (p.repasse && Object.values(p.repasse.autores || {}).some((a) => a.status === 'repassado')) throw new Falha('Já existe repasse marcado como feito neste pedido. Desmarque antes de recalcular.', 409);
+  p.repasse = await calcularRepasse(env, p);
+  await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), pedidoId).run();
+  return json({ ok: true, repasse: p.repasse });
 }
 
 // ---------------------------------------------------------------- e-mail

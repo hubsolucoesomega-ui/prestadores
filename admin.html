@@ -303,6 +303,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
       <a href="#vales" data-pane="vales"><svg><use href="#i-mail"/></svg>Vales presente</a>
       <a href="#pedidos" data-pane="pedidos"><svg><use href="#i-cart"/></svg>Pedidos de livros<span class="count hidden" id="cnt-ped"></span></a>
       <a href="#logistica" data-pane="logistica"><svg><use href="#i-cart"/></svg>Logística Correios</a>
+      <a href="#repasses" data-pane="repasses"><svg><use href="#i-users"/></svg>Comissão e repasses</a>
       <a href="#banners" data-pane="banners"><svg><use href="#i-image"/></svg>Banners</a>
       <a href="#cartas" data-pane="cartas"><svg><use href="#i-mail"/></svg>Cartas<span class="count hidden" id="cnt-cartas"></span></a>
     </nav>
@@ -380,6 +381,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
               <input id="ct-rd-youtube" maxlength="200" placeholder="YouTube (link do canal)">
               <input id="ct-rd-linkedin" maxlength="200" placeholder="LinkedIn (link do perfil)">
               <input id="ct-rd-site" maxlength="200" placeholder="Site (ex.: www.meusite.com.br)">
+            </div></div>
+          <div class="field"><label>Repasse das vendas (autores)</label>
+            <div class="grid2">
+              <input id="ct-rp-pix" maxlength="140" placeholder="Chave Pix para receber os repasses">
+              <input id="ct-rp-titular" maxlength="120" placeholder="Nome do titular da chave Pix">
+              <input id="ct-rp-comissao" type="number" min="0" max="100" step="0.1" placeholder="Comissão própria (%) — vazio = regra geral">
             </div></div>
           <div class="field"><label>Foto do perfil (autor ou prestador)</label><input id="ct-foto" type="file" accept="image/*"><div id="ct-foto-prev" style="margin-top:8px"></div><button class="btn btn-ghost btn-sm" type="button" id="ct-foto-rem" style="margin-top:6px">Remover foto</button></div>
           <div class="field" id="ct-senha-box"><label>Senha de acesso (deixe vazio e o sistema cria uma)</label><input id="ct-senha" maxlength="60" placeholder="M&iacute;nimo 6 caracteres"></div>
@@ -486,6 +493,35 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
         <div class="card">
           <div class="card-h"><h3>5. Serviços dos Correios</h3></div>
           <div class="items" id="lg-servicos"></div>
+        </div>
+      </section>
+      <!-- COMISSÃO E REPASSES -->
+      <section class="pane" id="pane-repasses">
+        <div class="pane-head"><div><h2>Comissão e repasses</h2><p>O pagamento cai na conta do marketplace. Aqui fica quanto cada autor tem a receber e o que já foi pago por Pix.</p></div><button class="btn btn-ghost btn-sm" type="button" id="rp-atualizar">Atualizar</button></div>
+        <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
+          <div class="card" style="margin:0"><div class="meta">A repassar</div><div style="font-size:24px;font-weight:800" id="rp-k-pend">R$ 0,00</div></div>
+          <div class="card" style="margin:0"><div class="meta">Já repassado</div><div style="font-size:24px;font-weight:800" id="rp-k-feito">R$ 0,00</div></div>
+          <div class="card" style="margin:0"><div class="meta">Comissão do marketplace</div><div style="font-size:24px;font-weight:800" id="rp-k-com">R$ 0,00</div></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Regra de comissão</h3></div>
+          <div class="grid2">
+            <div class="field"><label for="rp-comissao">Comissão do marketplace (% de cada produto)</label><input id="rp-comissao" type="number" min="0" max="100" step="0.1" value="8"></div>
+            <div class="field"><label for="rp-taxapaga">Quem paga a taxa do gateway</label><select id="rp-taxapaga"><option value="autor">Autor (sai da parte dele)</option><option value="meio">Meio a meio</option><option value="marketplace">Marketplace</option></select></div>
+            <div class="field"><label for="rp-taxapix">Taxa do gateway no Pix (%)</label><input id="rp-taxapix" type="number" min="0" max="30" step="0.01" value="0"></div>
+            <div class="field"><label for="rp-taxacartao">Taxa do gateway no cartão (%)</label><input id="rp-taxacartao" type="number" min="0" max="30" step="0.01" value="0"></div>
+            <div class="field"><label for="rp-frete">Frete pago pelo comprador fica com</label><select id="rp-frete"><option value="marketplace">Marketplace (paga as etiquetas Correios / Melhor Envio)</option><option value="autor">Autor (ele mesmo envia e paga a postagem)</option></select></div>
+          </div>
+          <p class="meta" style="margin:6px 0 10px">A regra vale para os próximos pedidos pagos. Cada pedido guarda a regra do dia em que foi pago. Para um autor com comissão diferente, preencha "Comissão própria" no cadastro dele.</p>
+          <button class="btn btn-navy" type="button" id="rp-salvar">Salvar regra</button>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>A pagar por autor</h3></div>
+          <div id="rp-autores"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Vendas pagas</h3><select id="rp-filtro" style="max-width:200px"><option value="pendente">Só a repassar</option><option value="todos">Todas</option><option value="repassado">Só repassadas</option></select></div>
+          <div class="table-wrap" id="rp-tabela"></div>
         </div>
       </section>
       <section class="pane" id="pane-vales">
@@ -1289,6 +1325,84 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       return '<div class="item"><div class="bd"><strong>' + esc(e.descricao) + '</strong>' + (e.detalhe ? ' · ' + esc(e.detalhe) : '') + '<div class="meta">' + esc(e.data) + (e.local ? ' · ' + esc(e.local) : '') + '</div></div></div>';
     }).join('') + '</div>';
   };
+  // ---------- Comissão e repasses ----------
+  var RP = null, RP_CARREGADO = 0;
+  function rpCall(method, path, body) {
+    var k = ''; try { k = sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (e) {}
+    return S.call(method, path, body, k);
+  }
+  function rpCarregar(forcar) {
+    if (!forcar && RP && Date.now() - RP_CARREGADO < 60000) return;
+    try { RP = rpCall('GET', '/api/admin/repasses', null); RP_CARREGADO = Date.now(); }
+    catch (e) { RP = { erro: e.status === 404 ? 'O Worker no ar ainda é a versão antiga (sem repasses). Suba o worker.js novo.' : (e.message || 'Não foi possível carregar.') }; }
+  }
+  function rpData(iso) { if (!iso) return ''; var d = new Date(iso); return isNaN(d) ? '' : ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
+  function renderRepasses() {
+    if (!$('pane-repasses') || !$('pane-repasses').classList.contains('active')) return;
+    rpCarregar(false);
+    if (!RP || RP.erro) { $('rp-tabela').innerHTML = '<div class="notice bad">' + esc((RP && RP.erro) || 'Sem dados.') + '</div>'; $('rp-autores').innerHTML = ''; return; }
+    var g = RP.regra || {};
+    if (document.activeElement && !/^rp-/.test(document.activeElement.id || '')) {
+      $('rp-comissao').value = g.comissao; $('rp-taxapix').value = g.taxaPix; $('rp-taxacartao').value = g.taxaCartao;
+      $('rp-taxapaga').value = g.taxaPaga || 'autor'; $('rp-frete').value = g.freteFica || 'marketplace';
+    }
+    var linhas = RP.linhas || [], pend = 0, feito = 0, com = 0, porAutor = {};
+    linhas.forEach(function (l) {
+      com += Number(l.comissao) || 0;
+      if (l.status === 'repassado') feito += Number(l.liquido) || 0;
+      else { pend += Number(l.liquido) || 0; var a = porAutor[l.autorId] || (porAutor[l.autorId] = { total: 0, n: 0 }); a.total += Number(l.liquido) || 0; a.n++; }
+    });
+    $('rp-k-pend').textContent = money(pend); $('rp-k-feito').textContent = money(feito); $('rp-k-com').textContent = money(com);
+    var ids = Object.keys(porAutor);
+    $('rp-autores').innerHTML = !ids.length ? '<div class="empty">Nenhum repasse pendente.</div>' : '<div class="items">' + ids.map(function (id) {
+      var info = (RP.autores || {})[id] || {}, a = porAutor[id];
+      var pix = info.pix ? 'Pix: <strong>' + esc(info.pix) + '</strong>' + (info.titular ? ' (' + esc(info.titular) + ')' : '') : '<span style="color:#b45309">Sem chave Pix no cadastro</span>';
+      return '<div class="item"><div class="bd"><strong>' + esc(info.nome || id) + '</strong> · ' + a.n + ' venda(s)<div class="meta">' + pix + '</div></div>' +
+        '<div class="ac"><strong>' + money(a.total) + '</strong>' + (info.pix ? ' <button class="btn btn-ghost btn-sm" type="button" data-rp-copiar="' + esc(info.pix) + '">Copiar Pix</button>' : '') +
+        ' <button class="btn btn-navy btn-sm" type="button" data-rp-todos="' + esc(id) + '">Marcar tudo como pago</button></div></div>';
+    }).join('') + '</div>';
+    var f = $('rp-filtro').value;
+    var vis = linhas.filter(function (l) { return f === 'todos' || (f === 'repassado' ? l.status === 'repassado' : l.status !== 'repassado'); });
+    $('rp-tabela').innerHTML = !vis.length ? '<div class="empty">Nenhuma venda nesta lista.</div>' :
+      '<table><thead><tr><th>Pedido</th><th>Pago em</th><th>Autor</th><th>Livros</th><th>Valor</th><th>Comissão</th><th>Taxa</th><th>Frete</th><th>Autor recebe</th><th>Situação</th><th></th></tr></thead><tbody>' +
+      vis.map(function (l) {
+        var livros = (l.itens || []).map(function (i) { return esc(i.titulo) + (i.qtd > 1 ? ' ×' + i.qtd : ''); }).join(', ');
+        var feitoL = l.status === 'repassado';
+        return '<tr><td><strong>' + esc(l.pedidoId) + '</strong></td><td>' + rpData(l.data) + '</td><td>' + esc(l.nome || '') + '</td><td>' + livros + '</td>' +
+          '<td>' + money(l.bruto) + '</td><td>' + money(l.comissao) + ' <span class="meta">(' + esc(String(l.comissaoPct)) + '%)</span></td><td>' + money(l.taxa) + '</td><td>' + money(l.frete) + '</td>' +
+          '<td><strong>' + money(l.liquido) + '</strong></td><td>' + (feitoL ? '<span class="badge">Repassado ' + rpData(l.repassadoEm) + '</span>' : '<span class="badge b-gray">A repassar</span>') + '</td>' +
+          '<td style="white-space:nowrap">' + (feitoL ? '<button class="btn btn-ghost btn-sm" type="button" data-rp-marcar="' + esc(l.pedidoId) + '|' + esc(l.autorId) + '|0">Desfazer</button>'
+            : '<button class="btn btn-navy btn-sm" type="button" data-rp-marcar="' + esc(l.pedidoId) + '|' + esc(l.autorId) + '|1">Marcar pago</button> <button class="btn btn-ghost btn-sm" type="button" data-rp-recalc="' + esc(l.pedidoId) + '" title="Refaz a conta com a regra atual">Recalcular</button>') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  if ($('rp-atualizar')) $('rp-atualizar').onclick = function () { rpCarregar(true); renderRepasses(); toast('Repasses atualizados.'); };
+  if ($('rp-filtro')) $('rp-filtro').onchange = renderRepasses;
+  if ($('rp-salvar')) $('rp-salvar').onclick = function () {
+    var d = { comissao: $('rp-comissao').value, taxaPix: $('rp-taxapix').value, taxaCartao: $('rp-taxacartao').value, taxaPaga: $('rp-taxapaga').value, freteFica: $('rp-frete').value };
+    try { var r = rpCall('PUT', '/api/admin/config/repasses', { dados: d }); if (RP) RP.regra = r.dados; toast('Regra salva. Vale para os próximos pedidos pagos.'); }
+    catch (e) { toast(e.status === 404 ? 'Suba o worker.js novo para salvar a regra.' : (e.message || 'Não foi possível salvar.'), true); }
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rp-marcar],[data-rp-recalc],[data-rp-copiar],[data-rp-todos]'); if (!b) return;
+    if (b.dataset.rpCopiar) { copiarTexto(b.dataset.rpCopiar, b); setTimeout(function () { b.textContent = 'Copiar Pix'; }, 2500); return; }
+    try {
+      if (b.dataset.rpMarcar) {
+        var p = b.dataset.rpMarcar.split('|');
+        rpCall('PUT', '/api/admin/repasses/' + encodeURIComponent(p[0]) + '/' + encodeURIComponent(p[1]), { repassado: p[2] === '1' });
+        toast(p[2] === '1' ? 'Marcado como repassado.' : 'Voltou para "a repassar".');
+      } else if (b.dataset.rpRecalc) {
+        if (!confirm('Refazer a conta deste pedido com a regra atual?')) return;
+        rpCall('POST', '/api/admin/repasses/' + encodeURIComponent(b.dataset.rpRecalc) + '/recalcular', {});
+        toast('Repasse recalculado.');
+      } else if (b.dataset.rpTodos) {
+        var aid = b.dataset.rpTodos, lista = (RP.linhas || []).filter(function (l) { return l.autorId === aid && l.status !== 'repassado'; });
+        if (!confirm('Marcar ' + lista.length + ' venda(s) deste autor como repassadas? Faça isso só depois de enviar o Pix.')) return;
+        lista.forEach(function (l) { rpCall('PUT', '/api/admin/repasses/' + encodeURIComponent(l.pedidoId) + '/' + encodeURIComponent(aid), { repassado: true }); });
+        toast('Vendas marcadas como repassadas.');
+      }
+      rpCarregar(true); renderRepasses();
+    } catch (err) { toast(err.message || 'Não foi possível salvar.', true); }
+  });
   function renderOferta() {
     if (!$('of-on')) return;
     var box = $('of-on'); if (document.activeElement === box) return;
@@ -1299,7 +1413,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if ($('of-on').checked) lista.push('cfg:oferta=1');
     if (guard(function () { S.salvarOcultos(lista); })) { toast($('of-on').checked ? 'Promoção ligada na livraria.' : 'Promoção desligada.'); }
   };
-  function renderAll() { renderOferta(); renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderLogistica(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderCatalogo(); renderImportar(); renderVales(); }
+  function renderAll() { renderOferta(); renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderLogistica(); renderRepasses(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderCatalogo(); renderImportar(); renderVales(); }
 
   // ---------- visão geral ----------
   function renderDbStatus() {
@@ -1456,11 +1570,21 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       ctMostrarFoto((u.perfil && u.perfil.foto) || null);
       var rd = (u.perfil && u.perfil.redes) || {};
       REDES_CT.forEach(function (k) { $('ct-rd-' + k).value = rd[k] || ''; });
+      var rpc = u.repasse || {};
+      $('ct-rp-pix').value = rpc.pix || ''; $('ct-rp-titular').value = rpc.titular || '';
+      $('ct-rp-comissao').value = rpc.comissao != null && rpc.comissao !== '' ? rpc.comissao : '';
     }
     $('ct-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   var REDES_CT = ['instagram', 'facebook', 'tiktok', 'youtube', 'linkedin', 'site'];
   function ctRedes() { var o = {}; REDES_CT.forEach(function (k) { var v = $('ct-rd-' + k).value.trim(); if (v) o[k] = v.slice(0, 200); }); return o; }
+  function ctRepasse(atual) {
+    var o = Object.assign({}, atual || {});
+    o.pix = $('ct-rp-pix').value.trim().slice(0, 140); o.titular = $('ct-rp-titular').value.trim().slice(0, 120);
+    var c = String($('ct-rp-comissao').value).replace(',', '.').trim();
+    if (c === '' || !isFinite(parseFloat(c))) delete o.comissao; else o.comissao = Math.min(100, Math.max(0, parseFloat(c)));
+    return o;
+  }
   function ctFechar() { CT_ED = null; $('ct-form').classList.add('hidden'); ctLimpar(); }
 
   if ($('ct-novo')) $('ct-novo').onclick = function () { ctAbrir(null); };
@@ -1520,6 +1644,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           if (x.tipo !== 'prestador' && x.status === 'ativo') x.autorAprovado = true;
           if (CT_FOTO !== undefined) x.perfil = Object.assign({}, x.perfil || {}, { foto: CT_FOTO });
           x.perfil = Object.assign({}, x.perfil || {}, { redes: ctRedes() });
+          x.repasse = ctRepasse(x.repasse);
         });
         if (!u) { toast('Cadastro não encontrado.', true); return; }
         toast('Cadastro atualizado.');
