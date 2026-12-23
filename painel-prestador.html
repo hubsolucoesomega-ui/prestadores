@@ -832,7 +832,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var n = MUDANCAS; ULTIMA_BUSCA = Date.now();
     fetch(CTX === 'admin' ? '/api/admin/tudo' : '/api/me', { headers: { Authorization: 'Bearer ' + k }, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || n !== MUDANCAS) return;
-      if (CTX === 'admin') { MEM = d.contas || []; setMemK('omega_pedidos', d.pedidos); } else { if (!d.conta) return; MEM = [d.conta]; }
+      if (CTX === 'admin') { MEM = d.contas || []; setMemK('omega_pedidos', d.pedidos); } else { if (!d.conta) return; MEM = [d.conta]; API.centroLivros = d.centroLivros || []; }
       snapList('contas', MEM); aoChegar();
     }).catch(function () {});
   }
@@ -868,12 +868,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }
     r = xhr('GET', '/api/estado');
     if (r.status !== 200 || !r.data || !r.data.db) return;
-    API.on = true; API.centroEnvio = !!r.data.centroEnvio;
+    API.on = true;
     if (CTX === 'painel') {
       var s = sess();
       if (s && s.token) {
         r = xhr('GET', '/api/me', null, s.token);
-        if (r.status === 200 && r.data) { MEM = [r.data.conta]; snapList('contas', MEM); setMemK('omega_cartas_autores', r.data.cartas); }
+        if (r.status === 200 && r.data) { MEM = [r.data.conta]; API.centroLivros = r.data.centroLivros || []; snapList('contas', MEM); setMemK('omega_cartas_autores', r.data.cartas); }
         else { try { sessionStorage.removeItem(SESSION); } catch (e) {} }
       }
     } else if (CTX === 'admin') {
@@ -995,7 +995,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if (API.on) {
       var r = xhr('POST', '/api/login', { email: email, senha: senha });
       if (r.status !== 200 || !r.data) return { ok: false, msg: (r.data && r.data.erro) || 'Não foi possível entrar agora. Verifique a internet e tente de novo.' };
-      MEM = [r.data.conta]; snapList('contas', MEM); setMemK('omega_cartas_autores', r.data.cartas);
+      MEM = [r.data.conta]; API.centroLivros = r.data.centroLivros || []; snapList('contas', MEM); setMemK('omega_cartas_autores', r.data.cartas);
       try { sessionStorage.setItem(SESSION, JSON.stringify({ id: r.data.conta.id, token: r.data.token })); } catch (e) {}
       return { ok: true, user: MEM[0] };
     }
@@ -1367,14 +1367,15 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   }
   // Aviso para o autor de livro físico que ainda não completou os dados que saem na etiqueta e na nota.
   function avisoRemetente() {
-    var e = user.entrega || {}, r = e.remetente || {}, c = user.cadastro || {}, falta = [], html = '';
-    if ((user.livros || []).some(function (l) { return !l.oculto && l.formato !== 'ebook' && l.formato !== 'audio'; })) {
+    var e = user.entrega || {}, r = e.remetente || {}, c = user.cadastro || {}, falta = [], html = '', cd = S.api.centroLivros || [];
+    var fisicos = (user.livros || []).filter(function (l) { return !l.oculto && l.formato !== 'ebook' && l.formato !== 'audio'; }), doCentro = fisicos.filter(function (l) { return cd.indexOf(l.id) >= 0; });
+    // Com centro de distribuição, quem envia é a equipe: só os outros livros precisam do remetente completo.
+    if (fisicos.length > doCentro.length) {
       if (!(r.doc || c.cnpj || c.cpf)) falta.push('CPF ou CNPJ'); if (!(r.endereco || c.endereco)) falta.push('endereço'); if (!(r.cidade || c.city)) falta.push('cidade');
       if (!(r.uf || c.state || c.uf)) falta.push('estado'); if (String(e.cep || '').replace(/\D/g, '').length !== 8) falta.push('CEP');
     }
-    // Com centro de distribuição, quem envia é a equipe: o autor não precisa completar o remetente.
-    if (S.api.centroEnvio && falta.length) { falta = []; html = '<div class="notice">📦 <span>Os livros enviados pelos Correios saem do centro de distribuição da Soluções Omega. Você não precisa postar nem preencher o remetente.</span></div>'; }
-    if (falta.length) html = '<div class="notice warn">📦 <span><strong>Complete seus dados de remetente antes do próximo envio.</strong><br>Falta: ' + esc(falta.join(', ')) + '. Eles saem na etiqueta. Todo pacote também precisa de nota fiscal ou da DC-e, a declaração feita no aplicativo DCe ou nos Correios.<br>' +
+    if (doCentro.length) html = '<div class="notice">📦 <span>Saem do centro de distribuição da Soluções Omega, e você não precisa postar: <strong>' + doCentro.map(function (l) { return esc(l.titulo); }).join(', ') + '</strong>.</span></div>';
+    if (falta.length) html += '<div class="notice warn">📦 <span><strong>Complete seus dados de remetente antes do próximo envio.</strong><br>Falta: ' + esc(falta.join(', ')) + '. Eles saem na etiqueta. Todo pacote também precisa de nota fiscal ou da DC-e, a declaração feita no aplicativo DCe ou nos Correios.<br>' +
       '<button class="btn btn-navy btn-sm" type="button" data-goto="entregas" style="margin-top:8px">Preencher agora</button></span></div>';
     document.querySelectorAll('[data-aviso-remetente]').forEach(function (x) { x.innerHTML = html; });
   }
@@ -1853,6 +1854,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var h = '<div style="margin-top:6px;font-size:13px">Entrega: <strong>' + esc(e.nome) + '</strong>' + (e.prazoTexto ? ' · ' + esc(e.prazoTexto) : '') + (e.modo === 'retirada' && e.local ? ' · ' + esc(e.local) : '');
     var d = p.entrega; if (d && e.modo !== 'retirada') h += '<br>' + esc([d.rua, d.num, d.comp].filter(Boolean).join(', ') + ' · ' + (d.bairro || '') + ' · ' + (d.cidade || '') + '/' + (d.uf || '') + ' · CEP ' + (d.cep || ''));
     if (e.modo !== 'retirada' && p.status === 'novo') h += '<br><span style="color:var(--muted)">Aguardando pagamento. O rastreio é liberado depois.</span>';
+    if (e.modo !== 'retirada' && (e.centro || (S.api.centroLivros || []).indexOf(p.id.slice(p.pedidoId.length + 1)) >= 0)) return h + '<br>📦 Sai do centro de distribuição da Soluções Omega. Você não precisa postar.' + (p.rastreio ? '<br>Rastreio: ' + esc(p.rastreio) : '') + '</div>';
     if (e.modo !== 'retirada' && p.status === 'em_andamento') h += (p.rastreio ? '' : '<br><strong style="color:#b42318">Falta o código de rastreio' + (e.modo === 'fixo' ? ' (obrigatório)' : '') + '</strong>') +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input data-ras="' + esc(p.id) + '" value="' + esc(p.rastreio || '') + '" aria-label="Código de rastreio" maxlength="40" placeholder="Código de rastreio" style="border:1.5px solid var(--line-2);border-radius:8px;padding:6px 8px;font:inherit;width:190px;max-width:100%;text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-ras-ok="' + esc(p.id) + '">Salvar código</button></div>';
     else if (p.rastreio) h += '<br>Rastreio: ' + esc(p.rastreio);

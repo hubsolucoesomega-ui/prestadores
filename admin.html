@@ -76,6 +76,18 @@ button { font: inherit; }
 
 /* ---------- Cartões ---------- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 22px; box-shadow: var(--shadow); margin-bottom: 18px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+/* caixas que abrem e fecham pela seta */
+.bloco > summary, .cx > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bloco > summary::-webkit-details-marker, .cx > summary::-webkit-details-marker { display: none; }
+.bloco > summary::after, .cx > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin-right: 6px; border-right: 2.5px solid var(--navy); border-bottom: 2.5px solid var(--navy); transform: rotate(45deg); transition: transform .15s; }
+.bloco[open] > summary::after, .cx[open] > summary::after { transform: rotate(-135deg); }
+.bloco > summary strong { font-size: 18px; font-weight: 800; }
+.bloco > summary small, .cx > summary small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; }
+.bloco[open] > summary { margin-bottom: 14px; }
+.cx { border: 1px solid var(--line-2); border-radius: 12px; margin-bottom: 10px; }
+.cx > summary { padding: 13px 14px; }
+.cx-c { padding: 4px 14px 16px; }
 .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
 .card-h h3 { font-size: 17px; font-weight: 800; }
 .card-h .sub { color: var(--muted); font-size: 13px; }
@@ -571,16 +583,13 @@ function FreteForm(host, opts) {
           <div class="card" style="margin:0"><div class="meta">Enviados</div><div style="font-size:26px;font-weight:800" id="lg-k-enviados">0</div></div>
           <div class="card" style="margin:0"><div class="meta">Com rastreio</div><div style="font-size:26px;font-weight:800" id="lg-k-rastreio">0</div></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>1. Configurações e credenciais</h3></div>
-          <div id="lg-config" class="notice">Verificando conexão...</div>
-          <p class="meta" style="margin:8px 0 0">As credenciais ficam só no Cloudflare (variáveis CORREIOS_*). Nunca são mostradas aqui.</p>
-          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-testar">Testar conexão</button></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>Centro de distribuição e avisos de venda</h3></div>
-          <label style="display:flex;gap:8px;align-items:center;margin:0 0 4px;font-weight:600"><input type="checkbox" id="cd-ligado" style="width:auto;height:auto">Os livros saem do nosso centro de distribuição</label>
-          <p class="meta" style="margin:0 0 12px">Com isto ligado, o frete é calculado a partir deste CEP e a etiqueta sai com estes dados. O autor não precisa preencher remetente nem postar.</p>
+        <details class="card bloco" data-cx="b-correios" open>
+          <summary><span><strong>📦 Correios e entregas</strong><small>Centro de distribuição, frete, envios e rastreio</small></span></summary>
+          <details class="cx" data-cx="cd">
+            <summary><span><strong>Centro de distribuição</strong><small>Remetente e livros que saem do centro</small></span></summary>
+            <div class="cx-c">
+          <label style="display:flex;gap:8px;align-items:center;margin:0 0 4px;font-weight:600"><input type="checkbox" id="cd-ligado" style="width:auto;height:auto">Usar o nosso centro de distribuição</label>
+          <p class="meta" style="margin:0 0 12px">Vale só para os livros marcados na lista abaixo: o frete é calculado a partir deste CEP e a etiqueta sai com estes dados. Os outros livros continuam saindo do autor.</p>
           <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
             <div class="field"><label for="cd-nome">Nome ou empresa</label><input id="cd-nome" maxlength="50"></div>
             <div class="field"><label for="cd-doc">CNPJ ou CPF</label><input id="cd-doc" inputmode="numeric" maxlength="18"></div>
@@ -591,12 +600,62 @@ function FreteForm(host, opts) {
             <div class="field"><label for="cd-cidade">Cidade</label><input id="cd-cidade" maxlength="30"></div>
             <div class="field"><label for="cd-uf">Estado (UF)</label><input id="cd-uf" maxlength="2" placeholder="PR"></div>
           </div>
-          <div class="field" style="margin:14px 0 12px"><label for="cd-avisos">E-mails da plataforma que recebem os avisos de venda</label><textarea id="cd-avisos" rows="3" placeholder="Um e-mail por linha"></textarea><div class="hint">Um por linha, até 5. O comprador e o autor já recebem no e-mail do cadastro deles.</div></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-navy" type="button" id="cd-salvar">Salvar</button><button class="btn btn-ghost" type="button" id="cd-testar">Enviar e-mail de teste</button></div>
-          <div id="cd-res" class="notice" style="margin-top:10px" hidden></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>Operadora de pagamento</h3></div>
+          <div class="field" style="margin:14px 0 0"><label for="cd-busca">Livros que saem do centro de distribuição <span id="cd-conta" style="font-weight:500"></span></label>
+            <input id="cd-busca" type="search" placeholder="Filtrar por livro ou autor">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn btn-ghost btn-sm" type="button" id="cd-todos">Marcar os que aparecem</button><button class="btn btn-ghost btn-sm" type="button" id="cd-nenhum">Desmarcar os que aparecem</button></div>
+            <div id="cd-livros" style="max-height:280px;overflow:auto;border:1.5px solid var(--line-2);border-radius:12px;padding:4px 12px"></div>
+            <div class="hint">Livro novo entra desmarcado: sai do autor até você marcar aqui. Só aparecem livros impressos.</div></div>
+          <div style="margin-top:12px"><button class="btn btn-navy" type="button" id="cd-salvar">Salvar</button></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="exp">
+            <summary><span><strong>Pedidos aguardando expedição</strong><small>Pagos que ainda não foram enviados</small></span></summary>
+            <div class="cx-c">
+          <div style="margin-bottom:10px"><button class="btn btn-ghost btn-sm" type="button" data-goto="pedidos">Abrir Pedidos de livros</button></div>
+          <div id="lg-aguardando"></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="frete">
+            <summary><span><strong>Cálculo de frete</strong><small>Simular SEDEX e PAC</small></span></summary>
+            <div class="cx-c">
+          <div class="grid2">
+            <div class="field"><label for="lg-cep">CEP de destino</label><input id="lg-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></div>
+            <div class="field"><label for="lg-qtd">Quantidade de livros</label><input id="lg-qtd" type="number" min="1" max="50" value="1"></div>
+          </div>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-frete">Calcular SEDEX e PAC</button></div>
+          <div id="lg-frete-res" style="margin-top:12px"></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="rastro">
+            <summary><span><strong>Rastreamento</strong><small>Consultar um código</small></span></summary>
+            <div class="cx-c">
+          <div class="grid2">
+            <div class="field"><label for="lg-codigo">Código de rastreio</label><input id="lg-codigo" maxlength="13" placeholder="AA123456789BR"></div>
+          </div>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-rastrear">Consultar</button></div>
+          <div id="lg-rastro-res" style="margin-top:12px"></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="cred">
+            <summary><span><strong>Configurações e credenciais</strong><small>Conexão com os Correios</small></span></summary>
+            <div class="cx-c">
+          <div id="lg-config" class="notice">Verificando conexão...</div>
+          <p class="meta" style="margin:8px 0 0">As credenciais ficam só no Cloudflare (variáveis CORREIOS_*). Nunca são mostradas aqui.</p>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-testar">Testar conexão</button></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="serv">
+            <summary><span><strong>Serviços dos Correios</strong><small>Coleta, locker, STER e LOG+</small></span></summary>
+            <div class="cx-c">
+          <div class="items" id="lg-servicos"></div>
+            </div>
+          </details>
+        </details>
+        <details class="card bloco" data-cx="b-pagamento" open>
+          <summary><span><strong>💳 Pagamento e avisos</strong><small>Operadora, parcelas, testes e e-mails de venda</small></span></summary>
+          <details class="cx" data-cx="op">
+            <summary><span><strong>Operadora de pagamento</strong><small>Quem recebe, formas de pagamento e reserva</small></span></summary>
+            <div class="cx-c">
           <p class="meta" style="margin:0 0 10px">Só a equipe vê esta escolha. O cliente vê apenas Pix, cartão e boleto.</p>
           <div class="field"><label for="pg-principal">Operadora que recebe os pagamentos</label><select id="pg-principal"></select></div>
           <div class="field" style="margin:10px 0 12px"><label for="pg-reserva">Reserva (opcional)</label><select id="pg-reserva"></select><div class="hint">Usada sozinha só quando a principal recusar a cobrança. O dinheiro cai na conta da reserva.</div></div>
@@ -605,53 +664,44 @@ function FreteForm(host, opts) {
             <label style="display:flex;gap:7px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="pg-f-cartao" style="width:auto;height:auto">Cartão</label>
             <label style="display:flex;gap:7px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="pg-f-boleto" style="width:auto;height:auto">Boleto</label></div><div class="hint">A InfinitePay não tem boleto: com ela, essa opção some da loja. No Mercado Pago, o Pix só funciona depois de cadastrar uma chave Pix na sua conta. Até lá, deixe o Pix desmarcado.</div></div>
           <button class="btn btn-navy" type="button" id="pg-salvar">Salvar operadora</button>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>Mercado Pago</h3></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="mp">
+            <summary><span><strong>Mercado Pago</strong><small>Teste e parcelas</small></span></summary>
+            <div class="cx-c">
           <div id="mp-res" class="notice">Clique em "Testar Mercado Pago" para conferir se o checkout abre.</div>
           <p class="meta" style="margin:8px 0 0">O teste cria um link real de R$ 1,00. Nada é cobrado se ninguém pagar.</p>
           <div class="field" style="margin-top:10px"><label for="pg-mp-parcelas">Máximo de parcelas no cartão</label><select id="pg-mp-parcelas"></select><div class="hint">Quem paga os juros é definido na sua conta do Mercado Pago. Clique em "Salvar operadora" depois de mudar.</div></div>
           <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="mp-testar">Testar Mercado Pago</button></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>Pagar.me</h3></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="pgm">
+            <summary><span><strong>Pagar.me</strong><small>Teste, parcelas e webhook</small></span></summary>
+            <div class="cx-c">
           <div id="pgm-res" class="notice">Clique em "Testar Pagar.me" para conferir se o checkout abre.</div>
           <p class="meta" style="margin:8px 0 0">O teste cria um link de R$ 1,00. Nada é cobrado se ninguém pagar.</p>
           <div class="field" style="margin-top:10px"><label for="pg-parcelas">Parcelas no cartão, sem juros para o comprador</label><select id="pg-parcelas"></select><div class="hint">A loja recebe o valor menos a taxa de parcelamento da sua conta. Clique em "Salvar operadora" depois de mudar.</div></div>
           <div class="field" style="margin-top:10px"><label for="pg-webhook">Endereço de aviso (webhook) para cadastrar no painel da Pagar.me</label><input id="pg-webhook" readonly value="https://livros.solucoesomega.com.br/api/pagarme/webhook" onclick="this.select()"></div>
           <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="pgm-testar">Testar Pagar.me</button></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>InfinitePay</h3></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="ip">
+            <summary><span><strong>InfinitePay</strong><small>Teste do checkout</small></span></summary>
+            <div class="cx-c">
           <div id="ip-res" class="notice">Clique em "Testar InfinitePay" para conferir se o checkout abre.</div>
           <p class="meta" style="margin:8px 0 0">O teste cria um link real de R$ 1,00. Nada é cobrado se ninguém pagar.</p>
           <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="ip-testar">Testar InfinitePay</button></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>2. Cálculo de frete</h3></div>
-          <div class="grid2">
-            <div class="field"><label for="lg-cep">CEP de destino</label><input id="lg-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></div>
-            <div class="field"><label for="lg-qtd">Quantidade de livros</label><input id="lg-qtd" type="number" min="1" max="50" value="1"></div>
-          </div>
-          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-frete">Calcular SEDEX e PAC</button></div>
-          <div id="lg-frete-res" style="margin-top:12px"></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>3. Pedidos aguardando expedição</h3><button class="btn btn-ghost btn-sm" type="button" data-goto="pedidos">Abrir Pedidos de livros</button></div>
-          <div id="lg-aguardando"></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>4. Rastreamento</h3></div>
-          <div class="grid2">
-            <div class="field"><label for="lg-codigo">Código de rastreio</label><input id="lg-codigo" maxlength="13" placeholder="AA123456789BR"></div>
-          </div>
-          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-rastrear">Consultar</button></div>
-          <div id="lg-rastro-res" style="margin-top:12px"></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>5. Serviços dos Correios</h3></div>
-          <div class="items" id="lg-servicos"></div>
-        </div>
+            </div>
+          </details>
+          <details class="cx" data-cx="av">
+            <summary><span><strong>E-mails dos avisos de venda</strong><small>Quem da equipe é avisado quando um pedido é pago</small></span></summary>
+            <div class="cx-c">
+          <div class="field" style="margin:0 0 12px"><label for="cd-avisos">E-mails da plataforma que recebem os avisos de venda</label><textarea id="cd-avisos" rows="3" placeholder="Um e-mail por linha"></textarea><div class="hint">Um por linha, até 5. O comprador e o autor já recebem no e-mail do cadastro deles.</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-navy" type="button" id="av-salvar">Salvar</button><button class="btn btn-ghost" type="button" id="cd-testar">Enviar e-mail de teste</button></div>
+          <div id="cd-res" class="notice" style="margin-top:10px" hidden></div>
+            </div>
+          </details>
+        </details>
       </section>
       <!-- COMISSÃO E REPASSES -->
       <section class="pane" id="pane-repasses">
@@ -795,6 +845,7 @@ function FreteForm(host, opts) {
           <div class="field"><label for="pd-ate">Data até</label><input id="pd-ate" type="date"></div>
           <div class="field"><label for="pd-autor">Autor</label><select id="pd-autor"></select></div>
           <div class="field"><label for="pd-livro">Livro</label><select id="pd-livro"></select></div>
+          <div class="field"><label for="pd-saida">De onde sai</label><select id="pd-saida"><option value="">Todos</option><option value="cd">Centro de distribuição</option><option value="autor">Autor</option></select></div>
         </div>
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-height:34px;margin-bottom:10px"><span class="hint" id="pd-busca-n" aria-live="polite" style="margin:0"></span><button class="btn btn-ghost btn-sm" type="button" id="pd-limpar" hidden>Limpar filtros</button></div>
         <div class="chips" id="pd-filtros">
@@ -1494,6 +1545,14 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }).join('');
     if ($('pane-logistica').classList.contains('active')) carregarConfigLogistica();
   }
+  // Cada caixa lembra neste navegador se ficou aberta ou fechada.
+  (function () {
+    var K = 'omega_adm_caixas', st = {}; try { st = JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch (e) {}
+    document.querySelectorAll('details[data-cx]').forEach(function (d) {
+      if (d.dataset.cx in st) d.open = !!st[d.dataset.cx];
+      d.addEventListener('toggle', function () { st[d.dataset.cx] = d.open; try { localStorage.setItem(K, JSON.stringify(st)); } catch (e) {} });
+    });
+  })();
   function carregarConfigLogistica() {
     carregarPagamento(); carregarEnvios();
     var box = $('lg-config'); box.className = 'notice';
@@ -1549,6 +1608,33 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     $('cd-ligado').checked = d.centro.ligado; CD_CAMPOS.forEach(function (c) { $('cd-' + c).value = d.centro[c] || ''; });
     if (!d.centro.cep && cepPadrao) { $('cd-cep').value = cepPadrao; cdBuscaCep(); }
     $('cd-avisos').value = d.avisos.join('\n');
+    CD_CENTRO = d.centro; CD_SEL = {}; cdFisicos().forEach(function (x) { if (d.centro.livros ? d.centro.livros.indexOf(x.id) >= 0 : d.centro.ligado) CD_SEL[x.id] = true; });
+    cdLista();
+  }
+  var CD_SEL = {}, CD_CENTRO = null;
+  function cdFisicos() {
+    var l = []; S.accounts().forEach(function (u) { (u.livros || []).forEach(function (b) {
+      var f = b.formatos || {}, on = function (k) { return !!(f[k] && f[k].ativo); };
+      if (!on('fisico') && (on('ebook') || on('audio') || b.formato === 'ebook' || b.formato === 'audio')) return;
+      l.push({ id: String(b.id), t: b.titulo || 'Livro', a: S.publicName(u) || u.nome || '' });
+    }); });
+    return l.sort(function (x, y) { return x.a.localeCompare(y.a) || x.t.localeCompare(y.t); });
+  }
+  function cdVisiveis() { var q = S.norm($('cd-busca').value.trim()); return cdFisicos().filter(function (x) { return !q || S.norm(x.t + ' ' + x.a).indexOf(q) >= 0; }); }
+  function cdContar() { var t = cdFisicos(); $('cd-conta').textContent = '(' + t.filter(function (x) { return CD_SEL[x.id]; }).length + ' de ' + t.length + ' marcados)'; }
+  function cdLista() {
+    $('cd-livros').innerHTML = cdVisiveis().map(function (x) {
+      return '<label style="display:flex;gap:9px;align-items:center;margin:0;padding:8px 0;font-weight:500;border-bottom:1px solid var(--line-2)"><input type="checkbox" data-cd="' + esc(x.id) + '"' + (CD_SEL[x.id] ? ' checked' : '') + ' style="width:auto;height:auto;flex:none"><span>' + esc(x.t) + ' <span class="meta">· ' + esc(x.a) + '</span></span></label>';
+    }).join('') || '<p class="meta" style="margin:10px 0">Nenhum livro impresso encontrado.</p>';
+    cdContar();
+  }
+  function cdMarcar(sim) { cdVisiveis().forEach(function (x) { if (sim) CD_SEL[x.id] = true; else delete CD_SEL[x.id]; }); cdLista(); }
+  $('cd-busca').oninput = cdLista; $('cd-todos').onclick = function () { cdMarcar(true); }; $('cd-nenhum').onclick = function () { cdMarcar(false); };
+  $('cd-livros').onchange = function (ev) { var id = ev.target.dataset.cd; if (!id) return; if (ev.target.checked) CD_SEL[id] = true; else delete CD_SEL[id]; cdContar(); };
+  // Mesma regra do servidor: o envio já nasceu no centro ou todos os livros dele estão marcados agora.
+  function saiDoCentro(e) {
+    if (!CD_CENTRO) { try { CD_CENTRO = rpCall('GET', '/api/admin/envios').dados.centro; } catch (x) { CD_CENTRO = { ligado: false }; } }
+    var c = CD_CENTRO; return !!c.ligado && (!!e.centro || (e.livros || []).length > 0 && e.livros.every(function (l) { return !c.livros || c.livros.indexOf(String(l)) >= 0; }));
   }
   function carregarEnvios() { try { var r = rpCall('GET', '/api/admin/envios'); mostrarEnvios(r.dados, r.cepPadrao); } catch (e) {} }
   function cdBuscaCep() {
@@ -1560,10 +1646,11 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   }
   $('cd-cep').onchange = cdBuscaCep;
   function cdSalvar() {
-    var c = { ligado: $('cd-ligado').checked }; CD_CAMPOS.forEach(function (x) { c[x] = $('cd-' + x).value.trim(); });
+    var c = { ligado: $('cd-ligado').checked, livros: cdFisicos().filter(function (x) { return CD_SEL[x.id]; }).map(function (x) { return x.id; }) }; CD_CAMPOS.forEach(function (x) { c[x] = $('cd-' + x).value.trim(); });
     return guard(function () { mostrarEnvios(rpCall('PUT', '/api/admin/config/envios', { dados: { centro: c, avisos: $('cd-avisos').value.split(/[\s,;]+/).filter(Boolean) } }).dados); });
   }
-  $('cd-salvar').onclick = function () { if (cdSalvar()) toast('Centro de distribuição e avisos salvos.'); };
+  $('cd-salvar').onclick = function () { if (!cdSalvar()) return; renderPedidos(); var vazio = CD_CENTRO.ligado && !CD_CENTRO.livros.length; toast(vazio ? 'Salvo, mas nenhum livro está marcado: todos continuam saindo do autor.' : 'Centro de distribuição e avisos salvos.', vazio); };
+  $('av-salvar').onclick = $('cd-salvar').onclick;
   $('cd-testar').onclick = function () {
     if (!cdSalvar()) return; var box = $('cd-res'); box.hidden = false;
     testeAdmin(this, box, '/api/admin/envios/teste', function (r) {
@@ -2569,16 +2656,24 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   function enviosHtml(p) {
     return p.envios.map(function (e) {
       var pode = /^(pago|enviado)$/.test(p.status), falta = pode && e.modo !== 'retirada' && !e.rastreio && e.status === 'pendente';
-      return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px"><strong>' + esc(e.nome) + '</strong> · ' + esc(e.titulos.join(', ')) + (e.autor ? ' · ' + esc(e.autor) : '') + (e.status === 'entregue' ? ' <span class="badge b-ok">Entregue</span>' : e.rastreio && !(e.prepostagem && e.status === 'pendente') ? ' <span class="badge b-purple">Enviado</span>' : '') +
+      return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px"><strong>' + esc(e.nome) + '</strong> · ' + esc(e.titulos.join(', ')) + (e.autor ? ' · ' + esc(e.autor) : '') + (e.modo === 'retirada' ? '' : saiDoCentro(e) ? ' <span class="badge b-ok">Sai do centro</span>' : ' <span class="badge b-gray">Sai do autor</span>') + (e.status === 'entregue' ? ' <span class="badge b-ok">Entregue</span>' : e.rastreio && !(e.prepostagem && e.status === 'pendente') ? ' <span class="badge b-purple">Enviado</span>' : '') +
         (e.prepostagem && e.status === 'pendente' ? (e.prepostagem.codigo ? '<br>📮 Registrado nos Correios, aguardando postagem' : '<br><strong style="color:#b42318">Não registrado nos Correios: ' + esc(e.prepostagem.erro) + '</strong>') : '') +
-        (falta ? '<br><strong style="color:#b42318">Falta o código de rastreio' + (e.modo === 'fixo' ? ' (o vendedor precisa informar)' : '') + '</strong>' : '') +
+        (falta ? '<br><strong style="color:#b42318">Falta o código de rastreio' + (e.modo === 'fixo' && !saiDoCentro(e) ? ' (o vendedor precisa informar)' : '') + '</strong>' : '') +
         (e.modo === 'retirada' ? '<br>' + esc(e.local || '') : (pode ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-env-cod="' + esc(p.id + '|' + e.k) + '" value="' + esc(e.rastreio) + '" aria-label="Código de rastreio" placeholder="Código de rastreio" maxlength="40" style="border:1.5px solid var(--line-2);border-radius:10px;padding:6px 10px;font:inherit;width:220px;max-width:100%;text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-env-salvar="' + esc(p.id + '|' + e.k) + '">Salvar código</button></div>' : (e.rastreio ? '<br>Rastreio: ' + esc(e.rastreio) : ''))) +
         (e.modo !== 'retirada' && /^(pago|enviado|entregue)$/.test(p.status) ? '<div style="margin-top:6px"><button class="btn btn-navy btn-sm" type="button" data-env-abrir="' + esc(p.id + '|' + e.k) + '">Rastreio, etiqueta e nota</button></div>' : '') +
         (e.rastreioUltimo ? '<br>🚚 ' + esc(e.rastreioUltimo.descricao || '') + (e.rastreioUltimo.local ? ' (' + esc(e.rastreioUltimo.local) + ')' : '') : '') + (e.rastreioAlerta ? '<br><strong style="color:#b42318">⚠️ ' + esc(e.rastreioAlerta) + '</strong>' : '') + (e.rastreioErro ? '<br><span style="color:#b42318">Rastreio automático: ' + esc(e.rastreioErro) + '</span>' : '') + '</div>';
     }).join('');
   }
   $('pd-lista').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-env-salvar]'), av = ev.target.closest('[data-avaliar]'), ap = ev.target.closest('[data-avisos]');
+    var b = ev.target.closest('[data-env-salvar]'), av = ev.target.closest('[data-avaliar]'), ap = ev.target.closest('[data-avisos]'), re = ev.target.closest('[data-reebook]');
+    if (re) {
+      if (re.disabled) return; re.disabled = true; re.textContent = 'Enviando...';
+      setTimeout(function () {
+        if (guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + re.dataset.reebook + '/ebooks', {}); var p = pedidos().find(function (x) { return x.id === re.dataset.reebook; }); Object.keys(r.pedido).forEach(function (k) { p[k] = r.pedido[k]; }); })) toast('E-mail com o e-book enviado.');
+        renderPedidos();
+      }, 30);
+      return;
+    }
     if (ap) {
       if (ap.disabled) return; ap.disabled = true; ap.textContent = 'Enviando...';
       setTimeout(function () {
@@ -2709,13 +2804,14 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     all.forEach(function (p) { pdItens(p).forEach(function (i) { if (!a || i.a === a) liv[i.l] = i.ln; }); }); pdOpcoes($('pd-livro'), 'Todos os livros', liv);
   }
   $('fr-ir-livros').onclick = function () { go('livros'); };
-  ['pd-de', 'pd-ate', 'pd-autor', 'pd-livro'].forEach(function (id) { $(id).addEventListener('change', function () { renderPedidos(); }); });
-  $('pd-limpar').onclick = function () { ['pd-busca', 'pd-de', 'pd-ate', 'pd-autor', 'pd-livro'].forEach(function (id) { $(id).value = ''; }); renderPedidos(); };
+  ['pd-de', 'pd-ate', 'pd-autor', 'pd-livro', 'pd-saida'].forEach(function (id) { $(id).addEventListener('change', function () { renderPedidos(); }); });
+  $('pd-limpar').onclick = function () { ['pd-busca', 'pd-de', 'pd-ate', 'pd-autor', 'pd-livro', 'pd-saida'].forEach(function (id) { $(id).value = ''; }); renderPedidos(); };
   function renderPedidos() {
     var q = $('pd-busca').value.trim(); pdMontarFiltros(pedidos());
-    var de = $('pd-de').value, ate = $('pd-ate').value, fa = $('pd-autor').value, fl = $('pd-livro').value, filtrado = !!(q || de || ate || fa || fl);
+    var de = $('pd-de').value, ate = $('pd-ate').value, fa = $('pd-autor').value, fl = $('pd-livro').value, fs = $('pd-saida').value, filtrado = !!(q || de || ate || fa || fl || fs);
     function passa(p) {
       var d = pdDia(p); if ((de && (!d || d < de)) || (ate && (!d || d > ate))) return false;
+      if (fs && !(p.envios || []).some(function (e) { return e.modo !== 'retirada' && saiDoCentro(e) === (fs === 'cd'); })) return false;
       return (!fa && !fl) || pdItens(p).some(function (i) { return (!fa || i.a === fa) && (!fl || i.l === fl); });
     }
     var all = pedidos(), pend = all.filter(function (p) { return p.status === 'aguardando_pagamento'; }).length;
@@ -2735,8 +2831,9 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           p.leituras.map(function (L) {
             var link = location.origin + '/ler.html?chave=' + encodeURIComponent(L.codigo);
             return '<code style="font-size:13.5px;letter-spacing:.5px">' + esc(L.codigo) + '</code> — ' + esc(L.titulo || '') +
-              ' <button class="btn btn-ghost btn-sm" type="button" data-copiar="' + esc(link) + '">Copiar link</button>';
+              ' <button class="btn btn-ghost btn-sm" type="button" data-copiar="' + esc(link) + '">Copiar link</button> <button class="btn btn-ghost btn-sm" type="button" data-copiar="' + esc(location.origin + '/api/baixar/' + encodeURIComponent(L.codigo)) + '">Copiar link para baixar</button>';
           }).join('<br>') + '</div>' : '') +
+        (/^(pago|enviado|entregue)$/.test(p.status) && (p.itens || []).some(function (i) { return i.formato === 'ebook' || i.formato === 'audio'; }) ? '<div style="margin-top:6px"><button class="btn btn-ghost btn-sm" type="button" data-reebook="' + esc(p.id) + '">Reenviar e-book por e-mail</button>' + ((p.leituras || []).length ? '' : ' <span style="font-size:13px;color:#b42318">O livro ainda não foi liberado: falta o arquivo EPUB no cadastro.</span>') + '</div>' : '') +
         '<div class="meta" style="margin-top:6px">' + (e ? 'Entrega: ' + esc(e.rua + ', ' + e.num + (e.comp ? ' ' + e.comp : '') + ' · ' + e.bairro + ' · ' + e.cidade + '/' + e.uf + ' · CEP ' + e.cep) : (p.frete && (p.frete.modo === 'retirada' || p.frete.modo === 'grupos') ? 'Retirada no local' + (p.frete.local ? ': ' + esc(p.frete.local) : '') : 'Somente e-book (envio por e-mail)')) +
           (p.frete ? '<br>Frete: ' + esc(p.frete.nome) + (p.frete.modo === 'combinar' ? ' — <strong>a informar ao leitor</strong>' : ' — ' + (p.frete.valor > 0 ? money(p.frete.valor) : 'grátis')) +
             (p.frete.grupos && p.frete.grupos.length > 1 ? '<br>' + p.frete.grupos.map(function (g) { return '• ' + esc(g.nome) + ' (' + (g.valor > 0 ? money(g.valor) : 'grátis') + (g.regiao ? ', ' + esc(g.regiao) : '') + ')'; }).join('<br>') : '') +

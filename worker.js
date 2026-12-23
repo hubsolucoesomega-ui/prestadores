@@ -39,7 +39,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento', 'envios'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao + Baixar-ebook + Centro-por-livro';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -127,7 +127,7 @@ class Falha extends Error { constructor(msg, status) { super(msg); this.status =
 async function rotear(req, env, url) {
   const m = req.method, p = url.pathname.replace(/\/+$/, '');
   let r;
-  if (p === '/api/estado') return json({ ok: true, db: true, admin: !!env.ADMIN_KEY, centroEnvio: !!(await centroEnvio(env)) });
+  if (p === '/api/estado') return json({ ok: true, db: true, admin: !!env.ADMIN_KEY });
   if (p === '/api/publico' && m === 'GET') return publicoTudo(env);
   if ((r = p.match(/^\/api\/midia\/([a-f0-9]{16,64})$/)) && m === 'GET') return servirMidia(env, r[1], req, url);
   if ((r = p.match(/^\/api\/arquivo\/([a-f0-9]{16,64})$/))) {
@@ -144,6 +144,7 @@ async function rotear(req, env, url) {
   if (p === '/api/promocao' && m === 'GET') return promocaoDoSite(env);
   if (p === '/api/cupom/validar' && m === 'POST') return validarCupom(req, env);
     if ((r = p.match(/^\/api\/leitura\/([A-Za-z0-9]{10,24})$/)) && m === 'GET') return abrirLeitura(env, r[1].toUpperCase());
+  if ((r = p.match(/^\/api\/baixar\/([A-Za-z0-9]{10,24})$/)) && m === 'GET') return baixarLivro(env, r[1].toUpperCase(), req, url);
   if (p === '/api/pedidos' && m === 'POST') return novoPedido(req, env);
   if (p === '/api/diagnostico' && m === 'GET') {
     // Só diz SE cada variável existe (sim/não), nunca o valor.
@@ -183,7 +184,7 @@ async function rotear(req, env, url) {
 
   if (p.startsWith('/api/me')) {
     const conta = await contaDaSessao(req, env);
-    if (p === '/api/me' && m === 'GET') return json({ conta: privado(conta), cartas: await cartasDoAutor(env, conta) });
+    if (p === '/api/me' && m === 'GET') { const cd = await centroEnvio(env); return json({ conta: privado(conta), cartas: await cartasDoAutor(env, conta), centroLivros: (conta.livros || []).filter((l) => noCentro(cd, l.id)).map((l) => l.id) }); }
     if (p === '/api/me' && m === 'PUT') return salvarMinhaConta(req, env, conta);
     if (p === '/api/me/senha' && m === 'POST') return trocarSenha(req, env, conta);
     if (p === '/api/me/pedidos/buscar' && m === 'POST') return buscarMeusPedidos(req, env, conta);
@@ -256,6 +257,7 @@ async function rotear(req, env, url) {
       if (m === 'DELETE') { await env.DB.prepare(`DELETE FROM ${r[1]} WHERE id = ?`).bind(r[2]).run(); return json({ ok: true }); }
     }
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/etiqueta$/)) && m === 'GET') return etiquetaCorreios(env, r[1], url.searchParams.get('k') || '', null);
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/ebooks$/)) && m === 'POST') return json({ pedido: await reenviarEbooks(env, r[1]) });
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/avisos$/)) && m === 'POST') { const y = await avisarPago(env, r[1], true); if (!y) throw new Falha('Os avisos só saem para pedido pago.', 409); return json({ ok: true, pedido: y }); }
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/envio$/)) && m === 'GET') return dadosEnvio(env, r[1], url.searchParams.get('k') || '', null);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/documento$/))) { if (m === 'POST') return salvarDocEnvio(req, env, r[1], null); if (m === 'GET') { const k = url.searchParams.get('k') || ''; await envioDoPedido(env, r[1], k, null); return pdfDoEnvio(env, r[1], k); } }
@@ -708,7 +710,7 @@ async function envioDoPedido(env, id, k, autorId) {
 async function dadosEnvio(env, id, k, autorId) { return json(await montarEnvio(env, id, k, autorId)); }
 async function montarEnvio(env, id, k, autorId) {
   const { p, e } = await envioDoPedido(env, id, k, autorId), contas = {}, itens = [], donos = new Set();
-  const centro = doCentro(await centroEnvio(env), p, e), juntos = e && (centro && autorId === null ? mesmoPacote(p, e) : [e]);
+  const centro = doCentro(await centroEnvio(env), p, e), juntos = e && (centro && autorId === null ? mesmoPacote(centro, p, e) : [e]);
   for (const i of (p.itens || []).filter(ehFisico)) {
     if (e && !juntos.some((x) => String(i.autorId) === x.autorId && x.livros.includes(i.livroId))) continue;
     if (!(i.autorId in contas)) { const r = i.autorId && await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = r ? JSON.parse(r.dados) : null; }
@@ -923,7 +925,7 @@ async function situacaoPedidos(req, env) {
   const out = {};
   for (const x of ((await corpo(req)).pedidos || []).slice(0, 30)) {
     const r = x && x.token && await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(String(x.id)).first(), p = r && JSON.parse(r.dados);
-    if (p && donoDoPedido(p, { token: x.token })) out[p.id] = { status: p.status, solicitado: !!p.cancelamentoPedido && p.status === 'pago', vales: /^(pago|enviado|entregue)$/.test(p.status) && Array.isArray(p.valesGerados) ? p.valesGerados : [] };
+    if (p && donoDoPedido(p, { token: x.token })) out[p.id] = { status: p.status, solicitado: !!p.cancelamentoPedido && p.status === 'pago', vales: /^(pago|enviado|entregue)$/.test(p.status) && Array.isArray(p.valesGerados) ? p.valesGerados : [], livros: /^(pago|enviado|entregue)$/.test(p.status) ? (p.leituras || []).map((l) => ({ codigo: l.codigo, titulo: l.titulo, formato: l.formato })) : [] };
   }
   return json({ pedidos: out });
 }
@@ -1972,6 +1974,37 @@ async function abrirLeitura(env, codigo) {
     arquivo: '/api/midia/' + l.midias[0] + '?chave=' + l.codigo });
 }
 
+// Baixa o livro comprado. Vale a mesma chave de leitura do pedido; chave cancelada ou vencida não baixa nada.
+async function baixarLivro(env, codigo, req, url) {
+  const aviso = (titulo, corpoHtml, status) => new Response('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' + escHtml(titulo) + '</title></head><body style="font-family:Arial,sans-serif;max-width:560px;margin:40px auto;padding:0 18px;color:#0b1f3a"><h2>' + escHtml(titulo) + '</h2>' + corpoHtml + '<p><a href="/livros.html?meus=1">Ir para Meus livros</a></p></body></html>',
+    { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } });
+  const l = await lerLeitura(env, codigo);
+  if (!l || !(l.midias || []).length || !(await leituraValida(env, codigo, l.midias[0]))) return aviso('Este link não está ativo', '<p>Confira o link que você recebeu na compra ou fale com contato@solucoesomega.com.br.</p>', 404);
+  const audio = l.formato === 'audio', f = url.searchParams.get('f'), n = audio ? parseInt(f, 10) : 0, faixas = l.faixas || l.midias.map((id, i) => ({ id, titulo: 'Faixa ' + (i + 1) }));
+  // Audiolivro tem várias faixas: sem o número, mostra a lista para baixar uma a uma.
+  if (audio && !faixas[n]) return aviso(l.titulo || 'Seu audiolivro', '<p>Toque em cada faixa para baixar:</p><ol>' + faixas.map((x, i) => '<li style="margin:10px 0"><a href="/api/baixar/' + codigo + '?f=' + i + '">' + escHtml(x.titulo) + '</a></li>').join('') + '</ol>', 200);
+  const id = audio ? faixas[n].id || l.midias[n] : l.midias[0], comChave = new URL(url); comChave.searchParams.set('chave', codigo);
+  const naMidia = await env.DB.prepare('SELECT 1 FROM midias WHERE id = ?').bind(id).first();
+  const r = naMidia ? await servirMidia(env, id, req, comChave) : await servirArquivo(env, id, req, comChave);
+  if (!r.ok) return r.status === 416 ? r : aviso('Não foi possível baixar agora', '<p>O arquivo do livro não foi encontrado. Fale com contato@solucoesomega.com.br.</p>', r.status);
+  const mime = String(r.headers.get('Content-Type') || '').split(';')[0], ext = { 'application/epub+zip': 'epub', 'application/pdf': 'pdf', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/ogg': 'ogg' }[mime] || (audio ? 'mp3' : 'epub');
+  const nome = ((l.titulo || 'livro') + (audio ? ' - ' + String(n + 1).padStart(2, '0') + ' ' + faixas[n].titulo : '')).replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'livro';
+  const h = new Headers(r.headers), simples = nome.normalize('NFD').replace(/[^\x20-\x7e]/g, '');
+  h.set('Content-Disposition', 'attachment; filename="' + (simples.trim() || 'livro') + '.' + ext + '"; filename*=UTF-8\'\'' + encodeURIComponent(nome + '.' + ext).replace(/['()]/g, (c) => '%' + c.charCodeAt(0).toString(16)));
+  return new Response(r.body, { status: r.status, headers: h });
+}
+// ADM: libera o que faltar (arquivo enviado depois da venda) e manda de novo o e-mail com os links.
+async function reenviarEbooks(env, id) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), p = row && JSON.parse(row.dados); if (!p) throw new Falha('Pedido não encontrado.', 404);
+  if (!['pago', 'enviado', 'entregue'].includes(p.status)) throw new Falha('O e-book só é enviado depois do pagamento.', 409);
+  const novas = await criarLeiturasDoPedido(env, p), todas = (p.leituras || []).concat(novas);
+  if (!todas.length) throw new Falha('Este livro ainda não tem o arquivo digital. O autor precisa enviar o EPUB em Meus Livros; depois, clique aqui de novo.', 409);
+  const foi = await emailLivrosLiberados(env, p, todas);
+  const q = await mudarPedido(env, id, (x) => { x.leituras = (x.leituras || []).concat(novas); if (foi) x.emailEnviado = agora(); });
+  if (!foi) throw new Falha('O livro está liberado, mas o e-mail não saiu. Copie o link e envie ao leitor.', 502);
+  return q || p;
+}
+
 // ---------------------------------------------------------------- senhas
 async function hashNovo(senha) {
   const salt = rand(16), it = 100000;
@@ -2117,7 +2150,7 @@ async function correiosPacotes(env, itens, qtdAvulsa) {
     const lg = nPos(l.largura) || nPos(ent.larg) || padrao.l;
     const a = nPos(l.espessura) || nPos(ent.alt) || padrao.a;
     let origem = soNum(l.cepOrigem); if (origem.length !== 8) origem = soNum(ent.cep); if (origem.length !== 8) origem = origemPadrao;
-    if (centro) origem = centro.cep;
+    if (noCentro(centro, i.livroId)) origem = centro.cep;
     const g = grupos[origem] = grupos[origem] || { origem, peso: 0, comprimento: 0, largura: 0, altura: 0, livros: 0 };
     g.peso += peso * qtd; g.livros += qtd;
     // Livros deitados um sobre o outro: maior comprimento, maior largura e soma das espessuras.
@@ -2258,15 +2291,16 @@ function regraDaRegiao(regras, d) {
 }
 // Junta os livros que têm a mesma forma de entrega: cada grupo tem o seu frete.
 async function gruposFrete(env, itens) {
-  const loja = await freteDaLoja(env), contas = {}, grupos = {};
+  const loja = await freteDaLoja(env), cd = await centroEnvio(env), contas = {}, grupos = {};
   for (const i of itens.filter(ehFisico).slice(0, 50)) {
     if (i.autorId && !(i.autorId in contas)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(String(i.autorId)).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : null; }
     const u = contas[i.autorId] || {}, l = (u.livros || []).find((x) => x.id === i.livroId) || {};
     const doLivro = normFrete(l.frete), doAutor = normFrete(u.entrega && u.entrega.frete);
     const nivel = temForma(doLivro) ? 'livro' : temForma(doAutor) ? 'autor' : 'loja';
     const cfg = nivel === 'livro' ? doLivro : nivel === 'autor' ? doAutor : loja;
-    const k = nivel === 'loja' ? 'loja' : 'g' + (await sha(i.autorId + '|' + JSON.stringify(cfg))).slice(0, 14);
-    const g = grupos[k] = grupos[k] || { k, nivel, cfg, itens: [], fisico: 0, porAutor: {} };
+    // Livro que sai do centro de distribuição não divide pacote com livro que sai do autor.
+    const centro = noCentro(cd, i.livroId), k = (nivel === 'loja' ? 'loja' : 'g' + (await sha(i.autorId + '|' + JSON.stringify(cfg))).slice(0, 14)) + (centro ? 'cd' : '');
+    const g = grupos[k] = grupos[k] || { k, nivel, cfg, centro, itens: [], fisico: 0, porAutor: {} };
     const qtd = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
     const pr = l.formatos && l.formatos.fisico && Number(l.formatos.fisico.preco) > 0 ? Number(l.formatos.fisico.preco) : Number(l.preco != null ? l.preco : i.preco) || 0;
     g.fisico = centavos(g.fisico + pr * qtd);
@@ -2375,7 +2409,7 @@ async function fecharFrete(env, p) {
     const k = String(esc[g.k] || ''), r = await opcoesDoGrupo(env, g, d, k.split('-')[0] || 'nenhum');
     const o = r.opcoes.find((x) => x.ok && x.k === k);
     if (!o) throw new Falha('A forma de entrega escolhida não está mais disponível' + (r.avisos[0] ? ' (' + r.avisos[0] + ')' : '') + '. Volte e escolha de novo.', 409);
-    return { k: g.k, nivel: g.nivel, modo: o.modo, codigo: o.codigo || '', nome: o.nome, valor: o.valor, prazo: o.prazo || null, prazoTexto: o.prazoTexto || '', local: o.local || '', regiao: o.regiao || '', porAutor: g.porAutor };
+    return { k: g.k, nivel: g.nivel, centro: g.centro, modo: o.modo, codigo: o.codigo || '', nome: o.nome, valor: o.valor, prazo: o.prazo || null, prazoTexto: o.prazoTexto || '', local: o.local || '', regiao: o.regiao || '', porAutor: g.porAutor };
   }));
   const soRetirada = prontos.every((g) => g.modo === 'retirada');
   if (soRetirada) p.entrega = null;
@@ -2384,10 +2418,10 @@ async function fecharFrete(env, p) {
   if (p.frete.valor != null && Math.abs(valor - Number(p.frete.valor)) > 0.009) throw new Falha('O valor do frete mudou para R$ ' + valor.toFixed(2).replace('.', ',') + '. Volte à entrega e confira.', 409);
   const prazos = prontos.map((g) => g.prazo).filter(Boolean);
   p.frete = { modo: 'grupos', nome: [...new Set(prontos.map((g) => g.nome))].join(' + '), valor, valorConferido: valor, prazo: prazos.length ? Math.max(...prazos) : null, local: prontos.map((g) => g.local).filter(Boolean).join(' | '), grupos: prontos };
-  p.envios = prontos.flatMap((g) => Object.keys(g.porAutor).map((aid) => ({ k: g.k + '~' + aid, autorId: aid, autor: g.porAutor[aid].nome, livros: g.porAutor[aid].livros, titulos: g.porAutor[aid].titulos, modo: g.modo, nome: g.nome, prazo: g.prazo, prazoTexto: g.prazoTexto, local: g.local, rastreio: '', status: 'pendente' })));
+  p.envios = prontos.flatMap((g) => Object.keys(g.porAutor).map((aid) => ({ k: g.k + '~' + aid, autorId: aid, autor: g.porAutor[aid].nome, livros: g.porAutor[aid].livros, titulos: g.porAutor[aid].titulos, centro: g.centro, modo: g.modo, nome: g.nome, prazo: g.prazo, prazoTexto: g.prazoTexto, local: g.local, rastreio: '', status: 'pendente' })));
 }
 function envioDoLivro(p, autorId, livroId) { return (p.envios || []).find((e) => e.autorId === String(autorId) && e.livros.includes(livroId)) || null; }
-function resumoEnvio(e) { return e ? { k: e.k, modo: e.modo, nome: e.nome, prazo: e.prazo, prazoTexto: e.prazoTexto, local: e.local } : null; }
+function resumoEnvio(e) { return e ? { k: e.k, modo: e.modo, nome: e.nome, prazo: e.prazo, prazoTexto: e.prazoTexto, local: e.local, centro: !!e.centro } : null; }
 // Situação do pedido a partir dos envios: "enviado" quando todos saíram, "entregue" quando todos chegaram.
 function statusDosEnvios(p) {
   const l = p.envios || []; if (!l.length) return '';
@@ -3043,9 +3077,11 @@ async function enviosSalvo(env) {
   return { centro: Object.assign({ ligado: false, nome: '', doc: '', cep: '', rua: '', num: '', bairro: '', cidade: '', uf: '' }, d.centro), avisos: Array.isArray(d.avisos) && d.avisos.length ? d.avisos : [EMAIL_PLATAFORMA] };
 }
 async function centroEnvio(env) { const c = (await enviosSalvo(env)).centro; return c.ligado ? c : null; }
+// "livros" traz os ids marcados no ADM. Sem a lista (cadastro salvo antes desta opção), vale para todos.
+function noCentro(centro, livroId) { return !!centro && (!Array.isArray(centro.livros) || centro.livros.includes(String(livroId))); }
 async function salvarEnvios(req, env) {
   const b = (await corpo(req)).dados || {}, x = b.centro || {}, t = (v, n) => texto(v, n).trim();
-  const centro = { ligado: x.ligado === true, nome: t(x.nome, 50), doc: soNum(x.doc).slice(0, 14), cep: soNum(x.cep).slice(0, 8), rua: t(x.rua, 50), num: t(x.num, 6), bairro: t(x.bairro, 30), cidade: t(x.cidade, 30), uf: t(x.uf, 2).toUpperCase() };
+  const centro = { ligado: x.ligado === true, nome: t(x.nome, 50), doc: soNum(x.doc).slice(0, 14), cep: soNum(x.cep).slice(0, 8), rua: t(x.rua, 50), num: t(x.num, 6), bairro: t(x.bairro, 30), cidade: t(x.cidade, 30), uf: t(x.uf, 2).toUpperCase(), livros: [...new Set((Array.isArray(x.livros) ? x.livros : []).map((l) => t(l, 80)).filter(Boolean))].slice(0, 5000) };
   if (centro.ligado) {
     const falta = []; if (!centro.nome) falta.push('nome'); if (![11, 14].includes(centro.doc.length)) falta.push('CNPJ ou CPF completo'); if (centro.cep.length !== 8) falta.push('CEP com 8 números');
     if (!centro.rua) falta.push('rua'); if (!centro.num) falta.push('número (ou S/N)'); if (!centro.bairro) falta.push('bairro'); if (!centro.cidade) falta.push('cidade'); if (!UFS.includes(centro.uf)) falta.push('UF');
@@ -3057,13 +3093,13 @@ async function salvarEnvios(req, env) {
   if (avisos.length > 5) throw new Falha('Use no máximo 5 e-mails.');
   await gravarConfigObj(env, 'envios', { centro, avisos }); return json({ dados: { centro, avisos } });
 }
-// Sai do centro tudo o que não tem taxa fixa, frete grátis ou retirada definidos pelo próprio autor.
+// O envio sai do centro quando já nasceu assim na compra ou quando todos os livros dele estão marcados agora.
 function doCentro(centro, p, e) {
-  if (!centro || !e) return centro;
-  const g = ((p.frete && p.frete.grupos) || []).find((x) => e.k === x.k + '~' + e.autorId);
-  return ['correios', 'melhorenvio'].includes(e.modo) || !g || g.nivel === 'loja' ? centro : null;
+  if (!centro) return null;
+  const livros = e ? e.livros || [] : (p.itens || []).filter(ehFisico).map((i) => i.livroId);
+  return (e && e.centro) || (livros.length && livros.every((l) => noCentro(centro, l))) ? centro : null;
 }
-function mesmoPacote(p, e) { const g = e.k.split('~')[0]; return (p.envios || []).filter((x) => x.k.split('~')[0] === g && (x.rastreio || '') === (e.rastreio || '')); }
+function mesmoPacote(centro, p, e) { const g = e.k.split('~')[0]; return (p.envios || []).filter((x) => x.k.split('~')[0] === g && (x.rastreio || '') === (e.rastreio || '') && doCentro(centro, p, x)); }
 // Um e-mail para cada contato. "enviados" guarda quem já recebeu, para uma nova tentativa não repetir.
 async function avisarEquipe(env, assunto, html, enviados) {
   const para = (await enviosSalvo(env)).avisos, ok = enviados || {};
@@ -3093,7 +3129,7 @@ async function avisarPago(env, id, deNovo) {
   for (const e of (p.envios || [])) {
     if (pre[e.k] || e.modo !== 'correios' || e.rastreio || e.status !== 'pendente') continue;
     // No centro de distribuição, livros de autores diferentes seguem no mesmo pacote, com um código só.
-    const levar = (r) => { for (const x of (centro ? mesmoPacote(p, e) : [e])) pre[x.k] = r; };
+    const levar = (r) => { for (const x of (doCentro(centro, p, e) ? mesmoPacote(centro, p, e) : [e])) pre[x.k] = r; };
     try { levar(await criarPrePostagem(env, p, e)); } catch (x) { levar({ erro: String(x && x.message || x).slice(0, 300), em: agora() }); console.error('pré-postagem', id, pre[e.k].erro); }
   }
   if (Object.keys(pre).length) {
@@ -3171,8 +3207,8 @@ async function criarPrePostagem(env, p, e) {
   const cd = r.centro, rua = cd ? cd.rua : ce.rua || partes[1], num = cd ? cd.num : partes[2] || 'S/N', bairro = cd ? cd.bairro : ce.bairro || partes[3].split(/\s+-\s+|,/).pop(), falta = [];
   if (!r.nome) falta.push('nome'); if (![11, 14].includes(r.doc.length)) falta.push('CPF ou CNPJ'); if (r.cep.length !== 8) falta.push('CEP'); if (!rua) falta.push('rua'); if (!bairro) falta.push('bairro');
   if (!(r.cidade || ce.cidade)) falta.push('cidade'); if (!(r.uf || ce.uf)) falta.push('UF');
-  if (falta.length) throw new Falha('Faltam dados do remetente' + (e.autor ? ' (' + e.autor + ')' : '') + ': ' + falta.join(', ') + '. Se o livro sai do centro de distribuição, cadastre em Logística Correios.');
-  const juntos = cd ? mesmoPacote(p, e) : [e];
+  if (falta.length) throw new Falha('Faltam dados do remetente' + (e.autor ? ' (' + e.autor + ')' : '') + ': ' + falta.join(', ') + '. Se o livro sai do centro de distribuição, marque em Logística Correios.');
+  const juntos = cd ? mesmoPacote(cd, p, e) : [e];
   const itens = (p.itens || []).filter((i) => ehFisico(i) && juntos.some((x) => String(i.autorId) === x.autorId && x.livros.includes(i.livroId))), pac = (await correiosPacotes(env, itens))[0], lim = (v, n) => texto(v, n).trim();
   const q = await correiosEnviar(env, 'POST', '/prepostagem/v1/prepostagens', {
     remetente: { nome: lim(r.nome, 50), cpfCnpj: r.doc, endereco: { cep: r.cep, logradouro: lim(rua, 50), numero: num.toUpperCase().replace('SN', 'S/N'), bairro: lim(bairro, 30), cidade: lim(ce.cidade || r.cidade, 30), uf: String(ce.uf || r.uf).toUpperCase() } },
@@ -3406,6 +3442,7 @@ async function calcularRepasse(env, p, regraDada) {
     if (!(p.frete && p.frete.modo === 'grupos')) return regra.freteFica === 'autor' && fisicoTotal > 0 ? centavos(frete * a.fisico / fisicoTotal) : 0;
     return centavos((p.frete.grupos || []).reduce((soma, g) => {
       const x = g.porAutor && g.porAutor[id]; if (!x || !g.valor) return soma;
+      if (g.centro) return soma;   // quem posta é a plataforma: o frete fica com ela
       const doAutor = (g.nivel !== 'loja' && g.modo === 'fixo') || regra.freteFica === 'autor'; if (!doAutor) return soma;
       const nomes = Object.keys(g.porAutor), tot = nomes.reduce((t, n) => t + g.porAutor[n].valor, 0);
       return soma + (tot > 0 ? g.valor * x.valor / tot : g.valor / nomes.length);
@@ -3535,11 +3572,12 @@ async function emailLivrosLiberados(env, p, leituras) {
   const site = siteLivros(env), nome = String((p.cliente && p.cliente.nome) || '').split(' ')[0];
   const lista = leituras.map((l) => '<tr><td style="padding:12px 0;border-bottom:1px solid #eee"><strong>' + escHtml(l.titulo || 'Seu livro') + '</strong>' + (l.formato === 'audio' ? ' (audiolivro)' : '') +
     '<br><a href="' + site + '/ler.html?chave=' + encodeURIComponent(l.codigo) + '" style="display:inline-block;margin-top:8px;background:#f5b800;color:#0b1f3a;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">' + (l.formato === 'audio' ? 'Ouvir agora' : 'Ler agora') + '</a>' +
+    ' <a href="' + site + '/api/baixar/' + encodeURIComponent(l.codigo) + '" style="display:inline-block;margin-top:8px;background:#0b1f3a;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">' + (l.formato === 'audio' ? 'Baixar audiolivro' : 'Baixar e-book') + '</a>' +
     '<br><span style="font-size:12px;color:#666">Chave de leitura: ' + escHtml(l.codigo) + '</span></td></tr>').join('');
   const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0b1f3a">' +
     '<h2 style="margin:0 0 8px">Pagamento confirmado! 📚</h2><p>Olá' + (nome ? ', ' + escHtml(nome) : '') + '! Recebemos o pagamento do pedido <strong>' + escHtml(p.id) + '</strong>. Seus livros já estão liberados:</p>' +
     '<table style="width:100%;border-collapse:collapse">' + lista + '</table>' +
-    '<p style="margin-top:18px">Eles também ficam guardados na sua conta: entre em <a href="' + site + '/livros.html?meus=1">Meus livros</a> com o e-mail <strong>' + escHtml(para) + '</strong> e a senha que você criou na compra.</p>' +
+    '<p style="margin-top:18px;font-size:13px;color:#444">O e-book baixado é um arquivo EPUB. Ele abre no Google Play Livros, no Apple Livros e em outros leitores digitais. Os links são só seus: não compartilhe.</p><p>Eles também ficam guardados na sua conta: entre em <a href="' + site + '/livros.html?meus=1">Meus livros</a> com o e-mail <strong>' + escHtml(para) + '</strong> e a senha que você criou na compra.</p>' +
     '<p style="font-size:12px;color:#888">Soluções Omega Livros · Dúvidas? Responda este e-mail.</p></div>';
   return enviarEmail(env, para, 'Seus livros do pedido ' + p.id + ' estão liberados', html);
 }

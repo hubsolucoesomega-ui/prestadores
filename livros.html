@@ -382,6 +382,8 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 #meus-modal .bt .ok{background:var(--gold);border-color:var(--gold)}
 .meu-livro{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eef0f4}
 .meu-livro a{background:var(--gold);color:var(--primary);padding:8px 14px;border-radius:999px;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
+.ml-bt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.meu-livro .ml-bt a.bx{background:var(--primary);color:#fff}
 .meus-link{border:0;background:none;color:#2162a1;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;padding:0}
 .autor-carta{margin-top:auto;border:1.5px solid var(--border);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:700;color:var(--primary);cursor:pointer}
 .autor-carta:hover{background:var(--gold);border-color:var(--gold)}
@@ -655,7 +657,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
         <a href="/blog">Blog</a>
       </div>
       <div class="omh-extra">
-        <a href="#" id="abrir-chave" title="Já comprei um ebook — abrir meu livro">Já comprei um ebook</a>
+        <a href="#" id="abrir-chave" title="Meus e-books: ler e baixar">Meus e-books</a>
         <a href="/cadastro-prestador.html" class="omh-anunciar">Anunciar</a>
       </div>
     </div>
@@ -675,7 +677,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
   <a href="/painel-prestador.html">Acessar o painel</a>
   <a href="#" onclick="omhAbaCarrinho('pedidos');return false;">Meus pedidos</a>
   <a href="#" onclick="Favoritos.abrir();return false;">Favoritos</a>
-  <a href="#" id="abrir-chave-cel">Já comprei um ebook — abrir meu livro</a>
+  <a href="#" id="abrir-chave-cel">Meus e-books: ler e baixar</a>
   <a href="/cadastro-prestador.html" class="destaque">Seja Prestador</a>
 </div>
 
@@ -2375,22 +2377,25 @@ var Loja = (function () {
     var ST = { novo: 'Recebido', aguardando_pagamento: 'Aguardando pagamento', pago: 'Pago', enviado: 'Enviado', entregue: 'Entregue', cancelado: 'Cancelado' };
     $('lj-lista').innerHTML = !lista.length ? '<div class="lj-empty"><b>📦</b>Você ainda não fez pedidos neste aparelho.</div>' : lista.map(function (p) {
       return '<div class="lj-item" style="display:block"><div class="lj-row" style="color:var(--text)"><strong>Pedido ' + esc(p.id) + '</strong><span class="lj-price">' + brl(p.total) + '</span></div><small style="color:var(--muted)">' + esc(p.data) + ' · ' + esc(ST[p.status] || p.status) + ' · ' + p.itens.length + ' item(ns)</small><div style="font-size:13px;margin-top:4px">' + p.itens.map(function (i) { return esc(i.qty + '× ' + i.titulo); }).join('<br>') + '</div>' + (p.avaliarToken ? '<a href="/livros.html?avaliar=' + encodeURIComponent(p.id + '.' + p.avaliarToken) + '" style="display:inline-block;margin-top:6px;font-size:13px;color:var(--primary);text-decoration:underline">Avaliar compra</a>' : '') +
+        (p.livros && p.livros.length && /^(pago|enviado|entregue)$/.test(p.status) ? p.livros.map(function (l) {
+          return '<div class="meu-livro" style="border:0;padding:8px 0 0"><small>' + esc(l.titulo || 'Livro digital') + '</small><div class="ml-bt"><a href="/ler.html?chave=' + encodeURIComponent(l.codigo) + '">' + (l.formato === 'audio' ? '🎧 Ouvir' : '📖 Ler') + '</a><a class="bx" href="/api/baixar/' + encodeURIComponent(l.codigo) + '">⬇️ Baixar</a></div></div>';
+        }).join('') : '') +
         (p.vales && p.vales.length ? '<div style="margin-top:6px;font-size:13px">🎁 Código do vale: <strong>' + p.vales.map(esc).join(', ') + '</strong></div>' : '') +
         (p.cancelaPedida && p.status === 'pago' ? '<div style="margin-top:6px;font-size:13px;color:#92400e">Cancelamento pedido. A equipe vai devolver o valor e confirmar.</div>' : /^(novo|aguardando_pagamento|pago)$/.test(p.status) ? '<button type="button" data-lj="cancelar-compra" data-pedido="' + esc(p.id) + '" style="display:inline-block;margin:6px 0 0 ' + (p.avaliarToken ? '14px' : '0') + ';font:inherit;font-size:13px;color:#b42318;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">Cancelar compra</button>' : '') + '</div>';
     }).join('');
-    $('lj-rodape').innerHTML = '<button class="lj-btn lj-ghost" type="button" data-lj="fechar">Continuar comprando</button>';
+    $('lj-rodape').innerHTML = '<button class="lj-btn lj-gold" type="button" onclick="MeusLivros.abrir()" style="margin-bottom:8px">📚 Meus e-books: ler e baixar</button><button class="lj-btn lj-ghost" type="button" data-lj="fechar">Continuar comprando</button>';
   }
 
   // Muda a situação de um pedido guardado neste aparelho.
   function mudarLocal(id, dados) { var l = rd(KEY_PED, []); l.forEach(function (p) { if (p.id === id) Object.assign(p, dados); }); wr(KEY_PED, l); }
   function atualizarPedidos() {
     if (!(window.OmegaStore && OmegaStore.api.on)) return;
-    var meus = rd(KEY_MEUS, []), l = rd(KEY_PED, []).filter(function (p) { return meus.indexOf(p.id) >= 0 && p.avaliarToken && !/^(entregue|cancelado)$/.test(p.status); }).slice(-30);
+    var meus = rd(KEY_MEUS, []), l = rd(KEY_PED, []).filter(function (p) { return meus.indexOf(p.id) >= 0 && p.avaliarToken && (!/^(entregue|cancelado)$/.test(p.status) || (p.status === 'entregue' && !p.livros)); }).slice(-30);
     if (!l.length) return;
     fetch('/api/pedidos/situacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedidos: l.map(function (p) { return { id: p.id, token: p.avaliarToken }; }) }) })
       .then(function (r) { return r.json(); }).then(function (d) {
         var mudou = false;
-        l.forEach(function (p) { var s = d.pedidos && d.pedidos[p.id]; if (s && (s.status !== p.status || !!s.solicitado !== !!p.cancelaPedida)) { mudarLocal(p.id, { status: s.status, cancelaPedida: s.solicitado, vales: s.vales || [] }); mudou = true; } });
+        l.forEach(function (p) { var s = d.pedidos && d.pedidos[p.id]; if (s && (s.status !== p.status || !!s.solicitado !== !!p.cancelaPedida || JSON.stringify(s.livros || []) !== JSON.stringify(p.livros || []))) { mudarLocal(p.id, { status: s.status, cancelaPedida: s.solicitado, vales: s.vales || [], livros: s.livros || [] }); mudou = true; } });
         if (mudou && /Pedido /.test($('lj-lista').textContent)) renderPedidos();
       }).catch(function () {});
   }
@@ -2833,7 +2838,7 @@ var MeusLivros = (function () {
     var livros = r.livros || [];
     m.innerHTML = '<div class="cx" role="dialog" aria-modal="true" aria-label="Meus livros"><h3>📚 Meus livros</h3><p style="margin:0 0 6px;color:var(--muted);font-size:13.5px">Conta: <strong>' + E(r.leitor.email) + '</strong></p>' +
       (livros.length ? livros.map(function (l) {
-        return '<div class="meu-livro"><div><strong>' + E(l.titulo || 'Livro') + '</strong>' + (l.autor ? '<br><small style="color:var(--muted)">' + E(l.autor) + '</small>' : '') + '</div><a href="/ler.html?chave=' + encodeURIComponent(l.codigo) + '">' + (l.formato === 'audio' ? '🎧 Ouvir' : '📖 Ler') + '</a></div>';
+        return '<div class="meu-livro"><div><strong>' + E(l.titulo || 'Livro') + '</strong>' + (l.autor ? '<br><small style="color:var(--muted)">' + E(l.autor) + '</small>' : '') + '</div><div class="ml-bt"><a href="/ler.html?chave=' + encodeURIComponent(l.codigo) + '">' + (l.formato === 'audio' ? '🎧 Ouvir' : '📖 Ler') + '</a><a class="bx" href="/api/baixar/' + encodeURIComponent(l.codigo) + '">⬇️ Baixar</a></div></div>';
       }).join('') : '<p style="color:var(--muted)">Você ainda não tem e-books liberados. Eles aparecem aqui assim que o pagamento é confirmado.</p>') +
       '<div class="bt"><button type="button" class="meus-link" id="mm-sair" style="margin-right:auto;border:0;padding:0">Sair da conta</button><button type="button" class="ok" data-mm-fechar>Fechar</button></div></div>';
     document.getElementById('mm-sair').onclick = function () { Leitor.sair(); m.hidden = true; };
