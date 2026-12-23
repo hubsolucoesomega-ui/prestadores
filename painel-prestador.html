@@ -1886,7 +1886,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       '<h3 style="margin:0 34px 4px 0;font-size:19px">Envio e nota do pedido ' + esc(d.pedido) + '</h3><div style="color:#5b6779">' + esc(d.itens.map(function (i) { return i.qtd + '× ' + i.titulo; }).join(', ')) + '</div>' +
       '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".</p>' +
       (falta.length ? '<div style="background:#fff7dc;border-radius:10px;padding:9px 12px;margin-bottom:10px">Falta: ' + esc(falta.join(', ')) + '.' + esc(ajuda) + ' Os campos saem em branco para preencher à mão.</div>' : '') +
-      '<button type="button" class="btn btn-navy btn-sm" data-imprimir>Imprimir ou salvar em PDF</button></div>' +
+      (d.prepostagem ? '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px">✓ Envio registrado nos Correios. Código: <strong>' + esc(d.prepostagem) + '</strong>. Antes de postar, salve abaixo a chave da nota ou da DC-e e cole a etiqueta dos Correios no pacote.</div><button type="button" class="btn btn-navy btn-sm" data-etiqueta>Baixar etiqueta dos Correios</button> ' : '') +
+      '<button type="button" class="btn ' + (d.prepostagem ? 'btn-ghost' : 'btn-navy') + ' btn-sm" data-imprimir>' + (d.prepostagem ? 'Imprimir ficha com os dados' : 'Imprimir ou salvar em PDF') + '</button></div>' +
       '<div style="' + sec + '"><strong>2. Nota fiscal ou DC-e</strong><p style="margin:4px 0 10px">Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.</p>' +
       '<div data-doc>' + docHtml(d.doc) + '</div>' +
       '<div style="display:grid;gap:8px"><label>Tipo<select data-tipo ' + cp + '><option value="nfe">Nota fiscal (NF-e)</option><option value="dce">DC-e, declaração de conteúdo</option></select></label>' +
@@ -1901,6 +1902,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     m.onclick = function (e) {
       if (e.target === m || e.target.closest('[data-x]')) { m.style.display = 'none'; return; }
       if (e.target.closest('[data-imprimir]')) return imprimir();
+      if (e.target.closest('[data-etiqueta]')) return etiqueta(e.target.closest('[data-etiqueta]'));
       if (e.target.closest('[data-salvar]')) return salvar(e.target.closest('[data-salvar]'));
       if (e.target.closest('[data-baixar]')) return baixar();
       if (e.target.closest('[data-rastrear]')) return rastrear();
@@ -1908,7 +1910,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     function salvar(b) {
       var f = $q('[data-pdf]').files[0], msg = $q('[data-msg]');
       function manda(pdf) {
-        try { var r2 = o.chamar('POST', base + '/documento', { envio: o.envio || '', tipo: $q('[data-tipo]').value, chave: $q('[data-chave]').value, pdf: pdf, avisar: $q('[data-avisar]').checked }); d.doc = r2.doc; $q('[data-doc]').innerHTML = docHtml(r2.doc); $q('[data-pdf]').value = ''; msg.textContent = 'Salvo.' + (r2.avisado ? ' O comprador recebeu por e-mail.' : $q('[data-avisar]').checked ? ' O e-mail ao comprador não saiu.' : ''); if (o.aoSalvar) o.aoSalvar(); }
+        try { var r2 = o.chamar('POST', base + '/documento', { envio: o.envio || '', tipo: $q('[data-tipo]').value, chave: $q('[data-chave]').value, pdf: pdf, avisar: $q('[data-avisar]').checked }); d.doc = r2.doc; $q('[data-doc]').innerHTML = docHtml(r2.doc); $q('[data-pdf]').value = ''; msg.textContent = 'Salvo.' + (r2.avisado ? ' O comprador recebeu por e-mail.' : $q('[data-avisar]').checked ? ' O e-mail ao comprador não saiu.' : '') + (r2.correios === 'ok' ? ' A chave foi enviada aos Correios.' : r2.correios ? ' Os Correios não aceitaram a chave: ' + r2.correios : ''); if (o.aoSalvar) o.aoSalvar(); }
         catch (e) { msg.textContent = e.message; } b.disabled = false;
       }
       b.disabled = true; msg.textContent = 'Salvando...'; if (!f) return setTimeout(function () { manda(''); }, 20);
@@ -1919,6 +1921,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       fetch(base + '/documento' + qk, { headers: { Authorization: 'Bearer ' + o.chave() } }).then(function (x) { if (!x.ok) throw 0; return x.blob(); }).then(function (b) {
         var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'documento-' + d.pedido + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
       }).catch(function () { toast('Não consegui baixar o PDF.', true); });
+    }
+    function etiqueta(b) {
+      var txt = b.textContent; b.disabled = true; b.textContent = 'Gerando a etiqueta...';
+      fetch(base + '/etiqueta' + qk, { headers: { Authorization: 'Bearer ' + o.chave() } }).then(function (x) { return x.ok ? x.blob() : x.json().then(function (j) { throw new Error(j.erro); }); }).then(function (v) {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(v); a.download = 'etiqueta-' + d.pedido + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      }).catch(function (e) { toast(e.message || 'Não consegui baixar a etiqueta.', true); }).then(function () { b.disabled = false; b.textContent = txt; });
     }
     function rastrear() {
       var box = $q('[data-eventos]');

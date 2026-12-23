@@ -565,7 +565,7 @@ function FreteForm(host, opts) {
 
       <!-- VALES PRESENTE -->
       <section class="pane" id="pane-logistica">
-        <div class="pane-head"><div><h2>Gestão Logística – Correios</h2><p>Frete, rastreio e expedição. Pré-postagem, coleta, locker, STER e LOG+ ficam desligados até a Voe Livre ter o contrato correspondente.</p></div></div>
+        <div class="pane-head"><div><h2>Gestão Logística – Correios</h2><p>Frete, rastreio e expedição. O pedido pago é registrado nos Correios sozinho (pré-postagem). Coleta, locker, STER e LOG+ ficam desligados até a Voe Livre ter o contrato correspondente.</p></div></div>
         <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
           <div class="card" style="margin:0"><div class="meta">Aguardando envio</div><div style="font-size:26px;font-weight:800" id="lg-k-aguard">0</div></div>
           <div class="card" style="margin:0"><div class="meta">Enviados</div><div style="font-size:26px;font-weight:800" id="lg-k-enviados">0</div></div>
@@ -770,6 +770,7 @@ function FreteForm(host, opts) {
         </details>
         <div class="notice info">💳 <span>O leitor paga <strong>no site</strong> (Mercado Pago, Pagar.me ou InfinitePay), já com o frete incluído. O autor informa o código de rastreio no painel dele, e você também pode informar aqui. Depois disso o status muda sozinho: <strong>Enviado</strong> quando o objeto é postado e <strong>Entregue</strong> quando chega ao leitor. O site confere a cada 2 horas.</span></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><button class="btn btn-ghost btn-sm" type="button" id="pd-rastreio-agora">Atualizar rastreios agora</button><span class="hint" id="pd-rastreio-res"></span></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><button class="btn btn-ghost btn-sm" type="button" id="pd-pagamento-agora">Conferir pagamentos agora</button><span class="hint" id="pd-pagamento-res">O site confere os pagamentos do Mercado Pago sozinho a cada 10 minutos.</span></div>
         <div class="field" style="max-width:560px;margin-bottom:12px"><label for="pd-busca">Buscar venda</label><input id="pd-busca" type="search" placeholder="Produto, número do pedido, nome, e-mail ou CPF do cliente"></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px;align-items:end;margin-bottom:8px">
           <div class="field"><label for="pd-de">Data de</label><input id="pd-de" type="date"></div>
@@ -786,6 +787,7 @@ function FreteForm(host, opts) {
           <button class="chip" type="button" data-f="entregue">Entregues</button>
           <button class="chip" type="button" data-f="cancelado">Cancelados</button>
         </div>
+        <div id="pd-massa" hidden style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:600;cursor:pointer"><input type="checkbox" id="pd-sel-todos" style="width:auto;height:auto">Selecionar os não pagos desta lista (<span id="pd-sel-n">0</span>)</label><button class="btn btn-ghost btn-sm" style="color:#b42318;border-color:#b42318" type="button" id="pd-excluir" disabled>Excluir selecionados</button><span class="hint" id="pd-excluir-res" role="status" style="margin:0"></span></div>
         <div class="card" id="pd-lista"></div>
       </section>
 
@@ -1446,7 +1448,6 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
 
   // ---------- Gestão Logística – Correios ----------
   var LG_SERVICOS = [
-    { k: 'pre', nome: 'Pré-postagem e etiquetas', desc: 'Gera a pré-postagem do pedido e a etiqueta de envio.' },
     { k: 'coleta', nome: 'Coleta', desc: 'Pede ao Correios a retirada das encomendas no seu endereço.' },
     { k: 'locker', nome: 'Locker', desc: 'Envio por armários de retirada.' },
     { k: 'ster', nome: 'STER', desc: 'Serviços de entrega com contrato próprio.' },
@@ -1456,7 +1457,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     return pedidos().filter(function (p) { return /pago|em_andamento|enviad|entreg/i.test(String(p.status || '')); });
   }
   function codigosRastreio(p) { return p.rastreio || p.codigoRastreio || (p.envios || []).map(function (e) { return e.rastreio; }).filter(Boolean).join(', '); }
-  function faltaRastreio(p) { return p.envios ? p.envios.some(function (e) { return e.modo !== 'retirada' && !e.rastreio && e.status === 'pendente'; }) : !(p.rastreio || p.codigoRastreio); }
+  function faltaRastreio(p) { return p.envios ? p.envios.some(function (e) { return e.modo !== 'retirada' && (!e.rastreio || e.prepostagem) && e.status === 'pendente'; }) : !(p.rastreio || p.codigoRastreio); }
   function renderLogistica() {
     var todos = pedidos();
     var aguard = todos.filter(function (p) { return /pago|em_andamento/i.test(String(p.status || '')) && faltaRastreio(p); });
@@ -2467,6 +2468,39 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   var PARA_AUTOR = { aguardando_pagamento: 'novo', pago: 'em_andamento', enviado: 'em_andamento', entregue: 'concluido', cancelado: 'cancelado' };
   var pdFiltro = 'todos';
   function pedidos() { return S.read('omega_pedidos', []); }
+  // Exclusão em massa: só pedido que nunca foi pago pode ser marcado. O servidor confere de novo antes de excluir.
+  var pdSel = {}, pdVisiveis = [], pdExcluindo = false;
+  function naoPago(p) { return /^(aguardando_pagamento|cancelado)$/.test(p.status) && !p.pagoEm && !(p.pagamentoOnline && p.pagamentoOnline.pago); }
+  function pdMassa() {
+    var n = pdVisiveis.filter(function (id) { return pdSel[id]; }).length, t = $('pd-sel-todos');
+    $('pd-massa').style.display = pdVisiveis.length ? 'flex' : 'none'; $('pd-massa').hidden = !pdVisiveis.length;
+    $('pd-sel-n').textContent = pdVisiveis.length; t.checked = !!n && n === pdVisiveis.length; t.indeterminate = n > 0 && n < pdVisiveis.length;
+    $('pd-excluir').disabled = !n || pdExcluindo; $('pd-excluir').textContent = n ? 'Excluir ' + n + (n === 1 ? ' selecionado' : ' selecionados') : 'Excluir selecionados';
+  }
+  $('pd-sel-todos').onchange = function () {
+    var on = this.checked; pdVisiveis.forEach(function (id) { pdSel[id] = on; });
+    document.querySelectorAll('#pd-lista [data-sel]').forEach(function (x) { x.checked = on; }); pdMassa();
+  };
+  $('pd-lista').addEventListener('change', function (e) { var c = e.target.closest('[data-sel]'); if (c) { pdSel[c.dataset.sel] = c.checked; pdMassa(); } });
+  $('pd-excluir').onclick = function () {
+    var ids = pdVisiveis.filter(function (id) { return pdSel[id]; }), res = $('pd-excluir-res'), fora = 0, ficou = [], total = ids.length;
+    if (!total || pdExcluindo || !confirm('Excluir ' + total + (total === 1 ? ' pedido não pago' : ' pedidos não pagos') + '? Os livros voltam ao estoque. Os pedidos somem daqui e do painel do autor.')) return;
+    pdExcluindo = true; pdMassa();
+    function fim(erro) {
+      pdExcluindo = false; pdMassa();
+      res.innerHTML = (erro ? '❌ ' + esc(erro) + ' ' : '✅ ') + fora + (fora === 1 ? ' pedido excluído.' : ' pedidos excluídos.') + (ficou.length ? ' Não excluídos: ' + esc(ficou.map(function (x) { return x.id + ' (' + x.motivo + ')'; }).join(', ')) + '.' : '');
+      if (fora || ficou.length) setTimeout(function () { location.reload(); }, ficou.length || erro ? 6000 : 1500);
+    }
+    // De 3 em 3, para o servidor ter tempo de conferir o pagamento de cada um.
+    (function parte() {
+      if (!ids.length) return fim();
+      res.textContent = 'Excluindo... ' + (total - ids.length) + ' de ' + total;
+      setTimeout(function () {
+        try { var r = rpCall('POST', '/api/admin/pedidos/excluir', { ids: ids.splice(0, 3) }); fora += r.excluidos.length; ficou = ficou.concat(r.mantidos); } catch (e) { return fim(e.message || 'Não consegui excluir.'); }
+        parte();
+      }, 30);
+    })();
+  };
   $('pd-filtros').addEventListener('click', function (e) { var c = e.target.closest('[data-f]'); if (!c) return; pdFiltro = c.dataset.f; document.querySelectorAll('#pd-filtros .chip').forEach(function (x) { x.classList.toggle('on', x === c); }); renderPedidos(); });
   function pdNorm(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
   // Busca por produto, número do pedido, nome, e-mail ou CPF (com ou sem pontos). Todas as palavras precisam aparecer.
@@ -2478,10 +2512,21 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   }
   $('pd-busca').addEventListener('input', function () { renderPedidos(); });
   // Um rastreio por envio: cada autor (e cada forma de entrega) tem o seu código.
+  // E-mails do pedido pago (comprador, autores e plataforma). O botão tenta de novo só o que faltou.
+  function avisosHtml(p) {
+    if (!/^(pago|enviado)$/.test(p.status)) return '';
+    var a = p.avisosPago || {}, au = Object.keys(a.autores || {}), falta = [];
+    if (!a.comprador) falta.push('comprador'); if (au.some(function (k) { return !a.autores[k]; })) falta.push('autor'); if (!a.plataforma) falta.push('plataforma');
+    var correio = p.status === 'pago' && (p.envios || []).some(function (e) { return e.modo === 'correios' && !e.rastreio; });
+    if (!p.avisosPago && p.status !== 'pago') return '';
+    return '<br>' + (falta.length ? '⚠️ E-mail de pedido pago não enviado para: ' + falta.join(', ') : '✉️ E-mail de pedido pago enviado') +
+      (falta.length || correio ? '<br><button class="btn btn-ghost btn-sm" type="button" data-avisos="' + esc(p.id) + '" style="margin-top:4px">Enviar avisos que faltam</button>' : '');
+  }
   function enviosHtml(p) {
     return p.envios.map(function (e) {
       var pode = /^(pago|enviado)$/.test(p.status), falta = pode && e.modo !== 'retirada' && !e.rastreio && e.status === 'pendente';
-      return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px"><strong>' + esc(e.nome) + '</strong> · ' + esc(e.titulos.join(', ')) + (e.autor ? ' · ' + esc(e.autor) : '') + (e.status === 'entregue' ? ' <span class="badge b-ok">Entregue</span>' : e.rastreio ? ' <span class="badge b-purple">Enviado</span>' : '') +
+      return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px"><strong>' + esc(e.nome) + '</strong> · ' + esc(e.titulos.join(', ')) + (e.autor ? ' · ' + esc(e.autor) : '') + (e.status === 'entregue' ? ' <span class="badge b-ok">Entregue</span>' : e.rastreio && !(e.prepostagem && e.status === 'pendente') ? ' <span class="badge b-purple">Enviado</span>' : '') +
+        (e.prepostagem && e.status === 'pendente' ? (e.prepostagem.codigo ? '<br>📮 Registrado nos Correios, aguardando postagem' : '<br><strong style="color:#b42318">Não registrado nos Correios: ' + esc(e.prepostagem.erro) + '</strong>') : '') +
         (falta ? '<br><strong style="color:#b42318">Falta o código de rastreio' + (e.modo === 'fixo' ? ' (o vendedor precisa informar)' : '') + '</strong>' : '') +
         (e.modo === 'retirada' ? '<br>' + esc(e.local || '') : (pode ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-env-cod="' + esc(p.id + '|' + e.k) + '" value="' + esc(e.rastreio) + '" aria-label="Código de rastreio" placeholder="Código de rastreio" maxlength="40" style="border:1.5px solid var(--line-2);border-radius:10px;padding:6px 10px;font:inherit;width:220px;max-width:100%;text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-env-salvar="' + esc(p.id + '|' + e.k) + '">Salvar código</button></div>' : (e.rastreio ? '<br>Rastreio: ' + esc(e.rastreio) : ''))) +
         (e.modo !== 'retirada' && /^(pago|enviado|entregue)$/.test(p.status) ? '<div style="margin-top:6px"><button class="btn btn-navy btn-sm" type="button" data-env-abrir="' + esc(p.id + '|' + e.k) + '">Rastreio, etiqueta e nota</button></div>' : '') +
@@ -2489,7 +2534,15 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }).join('');
   }
   $('pd-lista').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-env-salvar]'), av = ev.target.closest('[data-avaliar]');
+    var b = ev.target.closest('[data-env-salvar]'), av = ev.target.closest('[data-avaliar]'), ap = ev.target.closest('[data-avisos]');
+    if (ap) {
+      if (ap.disabled) return; ap.disabled = true; ap.textContent = 'Enviando...';
+      setTimeout(function () {
+        if (guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + ap.dataset.avisos + '/avisos', {}); var p = pedidos().find(function (x) { return x.id === ap.dataset.avisos; }); Object.keys(r.pedido).forEach(function (k) { p[k] = r.pedido[k]; }); })) toast('Avisos conferidos.');
+        renderPedidos(); renderLogistica();
+      }, 30);
+      return;
+    }
     if (b) {
       var ref = b.dataset.envSalvar, id = ref.split('|')[0], inp = [].find.call(document.querySelectorAll('#pd-lista [data-env-cod]'), function (x) { return x.dataset.envCod === ref; });
       if (guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + id + '/rastreio', { envio: ref.slice(id.length + 1), codigo: inp.value }); var p = pedidos().find(function (x) { return x.id === id; }); Object.keys(r.pedido).forEach(function (k) { p[k] = r.pedido[k]; }); })) { toast('Código salvo.'); renderPedidos(); renderLogistica(); }
@@ -2520,7 +2573,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       '<h3 style="margin:0 34px 4px 0;font-size:19px">Envio e nota do pedido ' + esc(d.pedido) + '</h3><div style="color:#5b6779">' + esc(d.itens.map(function (i) { return i.qtd + '× ' + i.titulo; }).join(', ')) + '</div>' +
       '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".</p>' +
       (falta.length ? '<div style="background:#fff7dc;border-radius:10px;padding:9px 12px;margin-bottom:10px">Falta: ' + esc(falta.join(', ')) + '.' + esc(ajuda) + ' Os campos saem em branco para preencher à mão.</div>' : '') +
-      '<button type="button" class="btn btn-navy btn-sm" data-imprimir>Imprimir ou salvar em PDF</button></div>' +
+      (d.prepostagem ? '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px">✓ Envio registrado nos Correios. Código: <strong>' + esc(d.prepostagem) + '</strong>. Antes de postar, salve abaixo a chave da nota ou da DC-e e cole a etiqueta dos Correios no pacote.</div><button type="button" class="btn btn-navy btn-sm" data-etiqueta>Baixar etiqueta dos Correios</button> ' : '') +
+      '<button type="button" class="btn ' + (d.prepostagem ? 'btn-ghost' : 'btn-navy') + ' btn-sm" data-imprimir>' + (d.prepostagem ? 'Imprimir ficha com os dados' : 'Imprimir ou salvar em PDF') + '</button></div>' +
       '<div style="' + sec + '"><strong>2. Nota fiscal ou DC-e</strong><p style="margin:4px 0 10px">Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.</p>' +
       '<div data-doc>' + docHtml(d.doc) + '</div>' +
       '<div style="display:grid;gap:8px"><label>Tipo<select data-tipo ' + cp + '><option value="nfe">Nota fiscal (NF-e)</option><option value="dce">DC-e, declaração de conteúdo</option></select></label>' +
@@ -2535,6 +2589,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     m.onclick = function (e) {
       if (e.target === m || e.target.closest('[data-x]')) { m.style.display = 'none'; return; }
       if (e.target.closest('[data-imprimir]')) return imprimir();
+      if (e.target.closest('[data-etiqueta]')) return etiqueta(e.target.closest('[data-etiqueta]'));
       if (e.target.closest('[data-salvar]')) return salvar(e.target.closest('[data-salvar]'));
       if (e.target.closest('[data-baixar]')) return baixar();
       if (e.target.closest('[data-rastrear]')) return rastrear();
@@ -2542,7 +2597,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     function salvar(b) {
       var f = $q('[data-pdf]').files[0], msg = $q('[data-msg]');
       function manda(pdf) {
-        try { var r2 = o.chamar('POST', base + '/documento', { envio: o.envio || '', tipo: $q('[data-tipo]').value, chave: $q('[data-chave]').value, pdf: pdf, avisar: $q('[data-avisar]').checked }); d.doc = r2.doc; $q('[data-doc]').innerHTML = docHtml(r2.doc); $q('[data-pdf]').value = ''; msg.textContent = 'Salvo.' + (r2.avisado ? ' O comprador recebeu por e-mail.' : $q('[data-avisar]').checked ? ' O e-mail ao comprador não saiu.' : ''); if (o.aoSalvar) o.aoSalvar(); }
+        try { var r2 = o.chamar('POST', base + '/documento', { envio: o.envio || '', tipo: $q('[data-tipo]').value, chave: $q('[data-chave]').value, pdf: pdf, avisar: $q('[data-avisar]').checked }); d.doc = r2.doc; $q('[data-doc]').innerHTML = docHtml(r2.doc); $q('[data-pdf]').value = ''; msg.textContent = 'Salvo.' + (r2.avisado ? ' O comprador recebeu por e-mail.' : $q('[data-avisar]').checked ? ' O e-mail ao comprador não saiu.' : '') + (r2.correios === 'ok' ? ' A chave foi enviada aos Correios.' : r2.correios ? ' Os Correios não aceitaram a chave: ' + r2.correios : ''); if (o.aoSalvar) o.aoSalvar(); }
         catch (e) { msg.textContent = e.message; } b.disabled = false;
       }
       b.disabled = true; msg.textContent = 'Salvando...'; if (!f) return setTimeout(function () { manda(''); }, 20);
@@ -2553,6 +2608,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       fetch(base + '/documento' + qk, { headers: { Authorization: 'Bearer ' + o.chave() } }).then(function (x) { if (!x.ok) throw 0; return x.blob(); }).then(function (b) {
         var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'documento-' + d.pedido + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
       }).catch(function () { toast('Não consegui baixar o PDF.', true); });
+    }
+    function etiqueta(b) {
+      var txt = b.textContent; b.disabled = true; b.textContent = 'Gerando a etiqueta...';
+      fetch(base + '/etiqueta' + qk, { headers: { Authorization: 'Bearer ' + o.chave() } }).then(function (x) { return x.ok ? x.blob() : x.json().then(function (j) { throw new Error(j.erro); }); }).then(function (v) {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(v); a.download = 'etiqueta-' + d.pedido + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      }).catch(function (e) { toast(e.message || 'Não consegui baixar a etiqueta.', true); }).then(function () { b.disabled = false; b.textContent = txt; });
     }
     function rastrear() {
       var box = $q('[data-eventos]');
@@ -2618,11 +2679,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var list = all.filter(function (p) { return (pdFiltro === 'todos' || p.status === pdFiltro) && (!q || pdAcha(p, q)) && passa(p); }).slice().reverse();
     var vale = list.filter(function (p) { return p.status !== 'cancelado'; }).reduce(function (t, p) { return t + (Number(p.totalServidor != null ? p.totalServidor : p.total) || 0); }, 0);
     $('pd-limpar').hidden = !filtrado;
+    pdVisiveis = list.filter(naoPago).map(function (p) { return p.id; }); pdMassa();
     $('pd-busca-n').textContent = filtrado || pdFiltro !== 'todos' ? list.length + (list.length === 1 ? ' pedido encontrado' : ' pedidos encontrados') + ' · ' + money(vale) + ' no total dos pedidos, sem os cancelados' : '';
     $('pd-lista').innerHTML = !list.length ? '<div class="empty"><div class="big">🛒</div>Nenhum pedido ' + (filtrado ? 'encontrado com estes filtros' : pdFiltro === 'todos' ? 'ainda' : 'com este status') + '.</div>' : '<div class="items">' + list.map(function (p) {
       var st = PST[p.status] || [p.status, 'b-gray'], c = p.cliente || {}, e = p.entrega;
       var wa = 'https://wa.me/55' + String(c.whats || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') + '?text=' + encodeURIComponent('Olá, ' + (c.nome || '').split(' ')[0] + '! Recebemos seu pedido ' + p.id + ' na Soluções Omega Livros.');
-      return '<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="th">📦</div><div class="bd"><strong>Pedido ' + esc(p.id) + '</strong> <span class="badge ' + st[1] + '">' + st[0] + '</span> <span class="badge b-gray">' + esc(p.pagamento) + '</span>' +
+      return '<div class="item" style="align-items:flex-start;flex-wrap:wrap">' + (naoPago(p) ? '<input type="checkbox" data-sel="' + esc(p.id) + '" aria-label="Selecionar o pedido ' + esc(p.id) + '"' + (pdSel[p.id] ? ' checked' : '') + ' style="width:18px;height:18px;flex:none;margin-top:3px">' : '') + '<div class="th">📦</div><div class="bd"><strong>Pedido ' + esc(p.id) + '</strong> <span class="badge ' + st[1] + '">' + st[0] + '</span> <span class="badge b-gray">' + esc(p.pagamento) + '</span>' +
         '<div class="meta">' + esc(p.data) + ' · ' + esc(c.nome) + ' · ' + esc(c.whats) + ' · ' + esc(c.email) + (c.cpf ? ' · CPF ' + esc(c.cpf) : '') + '</div>' +
         '<div style="margin-top:6px;font-size:13.5px">' + (p.itens || []).map(function (i) { return esc(i.qty + '× ' + i.titulo + ' (' + i.autor + ')') + ' — ' + money(i.preco * i.qty) + (i.formato === 'ebook' ? ' · e-book' : ''); }).join('<br>') + '</div>' +
         ((p.leituras || []).length ? '<div style="margin-top:8px;padding:9px 11px;border-radius:10px;background:#eef6ff;font-size:13px">📖 <strong>Chaves de leitura</strong> (o leitor abre o livro no site com elas):<br>' +
@@ -2643,7 +2705,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
           (p.pagamentoReserva ? '<br>⚠️ A operadora principal recusou a cobrança e o site usou a reserva. Motivo: ' + esc(p.pagamentoReserva) : '') +
           (p.pagamentosDuplicados ? '<br><strong style="color:#b42318">⚠️ Pago mais de uma vez: ' + p.pagamentosDuplicados.map(function (d) { return money(d.valor) + ' em ' + nomeGw(d.gateway); }).map(esc).join(', ') + '. Devolva ao comprador.</strong>' : '') +
           (p.cupom && p.cupom.desconto ? '<br>🏷️ Cupom ' + esc(p.cupom.codigo) + ': − ' + money(p.cupom.desconto) + (p.cupom.pagoPor === 'autor' ? ' (por conta do autor)' : ' (por conta da Soluções Omega)') : '') +
-          (p.emailEnviado ? '<br>✉️ Livros enviados por e-mail' : '') + (p.avaliadoEm ? '<br>⭐ Cliente já avaliou' : /^(pago|enviado|entregue)$/.test(p.status) ? '<br><button class="btn btn-ghost btn-sm" type="button" data-avaliar="' + esc(p.id) + '" style="margin-top:4px">Copiar link de avaliação</button>' : '') +
+          avisosHtml(p) + (p.emailEnviado ? '<br>✉️ Livros enviados por e-mail' : '') + (p.avaliadoEm ? '<br>⭐ Cliente já avaliou' : /^(pago|enviado|entregue)$/.test(p.status) ? '<br><button class="btn btn-ghost btn-sm" type="button" data-avaliar="' + esc(p.id) + '" style="margin-top:4px">Copiar link de avaliação</button>' : '') +
           (p.avisoTotal ? '<br><strong style="color:#b42318">⚠️ ' + esc(p.avisoTotal) + '</strong>' : '') + (p.pagamentoErro ? '<br><strong style="color:#b42318">⚠️ ' + esc(p.pagamentoErro) + '</strong>' : '') +
           (p.envios ? enviosHtml(p) : '') +
           (e && !p.envios ? '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-rastro-cod="' + esc(p.id) + '" value="' + esc(p.rastreio || '') + '" placeholder="Rastreio Correios ou Melhor Envio" maxlength="40" style="border:1.5px solid var(--line-2);border-radius:10px;padding:6px 10px;font:inherit;width:260px;text-transform:uppercase">' +
@@ -2690,6 +2752,15 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     else window.prompt('Copie o link:', link);
   });
 
+  $('pd-pagamento-agora').onclick = function () {
+    testeAdmin(this, $('pd-pagamento-res'), '/api/admin/pagamento/conferir', function (d) {
+      if (!d.ok) return ['❌ ' + esc(d.erro || 'Não consegui conferir.'), false];
+      if (d.mudaram.length) setTimeout(function () { location.reload(); }, 2500);
+      return ['✅ ' + d.verificados + ' pedido(s) do Mercado Pago aguardando. ' + (d.mudaram.length ? 'Pagos: ' + esc(d.mudaram.join(', ')) + '. Recarregando...' : 'Nenhum pagamento novo encontrado.') +
+        ' Último aviso do Mercado Pago: ' + (d.ultimoAviso ? esc(new Date(d.ultimoAviso).toLocaleString('pt-BR')) : 'nenhum recebido desde esta versão') + '.' +
+        (d.erros.length ? '<br>⚠️ ' + esc(d.erros.slice(0, 3).join(' · ')) : ''), true];
+    });
+  };
   $('pd-rastreio-agora').onclick = function () {
     testeAdmin(this, $('pd-rastreio-res'), '/api/admin/rastreio/atualizar', function (d) {
       if (!d.ok) return ['❌ ' + esc(d.erro || 'Não consegui atualizar.'), false];
