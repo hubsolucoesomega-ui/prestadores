@@ -2496,7 +2496,7 @@ var Loja = (function () {
       .then(function (d) {
         if (d && d.ok && d.checkoutUrl) { location.href = d.checkoutUrl; return; }
         b.disabled = false; b.textContent = txt0;
-        if (msgEl) { msgEl.style.display = ''; msgEl.innerHTML = 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos; seu pedido continua salvo em Meus pedidos.' + (d && d.erro && d.erro.length < 120 && !/infinite|mercado/i.test(d.erro) ? ' ' + esc(d.erro) : ''); }
+        if (msgEl) { msgEl.style.display = ''; msgEl.innerHTML = 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos; seu pedido continua salvo em Meus pedidos.' + (d && d.erro && d.erro.length < 120 && !/infinite|mercado|pagar\.?me/i.test(d.erro) ? ' ' + esc(d.erro) : ''); }
       })
       .catch(function () { b.disabled = false; b.textContent = txt0; if (msgEl) { msgEl.style.display = ''; msgEl.textContent = 'Sem conexão. Tente de novo.'; } });
   });
@@ -2545,8 +2545,9 @@ var Loja = (function () {
       linhaCupom(c) +
       (VALE ? '<div class="lj-row"><span>Vale presente ' + esc(VALE.codigo) + '</span><span>− ' + brl(descontoVale(c)) + '</span></div>' : '') +
       '<div class="lj-row total" style="margin-top:8px"><span>Total a pagar</span><span>' + brl(aPagar(c)) + '</span></div>';
+    try { ajustarPagamentoOnline(); } catch (e) {}
     var np = $('lj-nota-pg');
-    if (np && PAG_ONLINE) { np.innerHTML = '<strong>Pagamento online.</strong> Ao confirmar, você vai para a página segura de pagamento, já com o frete incluído. Os e-books são liberados assim que o pagamento for aprovado.'; return; }
+    if (np && PAG_ONLINE) { np.innerHTML = '<strong>Pagamento online.</strong> Ao confirmar, você vai para a página segura de pagamento, já com o frete incluído. No cartão, você escolhe as parcelas lá. Os e-books são liberados assim que o pagamento for aprovado.'; return; }
     if (np) np.innerHTML = '<strong>Pagamento aqui no site.</strong> Ao confirmar, seu pedido é registrado e o pagamento abre nesta mesma tela. O pedido fica salvo em <strong>Meus pedidos</strong>, no carrinho.';
   }
   function confirmar() {
@@ -2591,11 +2592,11 @@ var Loja = (function () {
     setCart([]); VALE = null; CUPOM = null; ultimo = pedido; passo = 4;
     $('lj-ok').innerHTML = '<div style="font-size:52px">🎉</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
       '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Total: <strong>' + brl(pedido.totalServidor != null ? pedido.totalServidor : pedido.total) + '</strong>' + (freteInfo && typeof freteInfo.valor === 'number' ? ' (frete ' + esc(freteInfo.nome) + ' incluído)' : '') + '. O pedido fica salvo em <strong>Meus pedidos</strong>, no carrinho.</p>' +
-      '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto">' + botoesPagar(id, pedido.gateway) + '<button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>' +
-      '<p id="lj-pag-msg" style="margin:14px auto 0;max-width:460px;font-size:12px;color:#9a3412;' + (pedido.pagamentoErro ? '' : 'display:none;') + 'background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px">' + (pedido.pagamentoErro ? 'O pagamento online não abriu desta vez. ' + (GATEWAYS.length > 1 ? 'Tente de novo ou use a outra forma de pagamento.' : 'Toque em "Pagar agora" para tentar de novo.') : '') + '</p>';
+      '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto">' + botoesPagar(id, pedido.forma || pedido.gateway) + '<button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>' +
+      '<p id="lj-pag-msg" style="margin:14px auto 0;max-width:460px;font-size:12px;color:#9a3412;' + (pedido.pagamentoErro ? '' : 'display:none;') + 'background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px">' + (pedido.pagamentoErro ? 'O pagamento online não abriu desta vez. ' + (GATEWAYS.length > 1 ? 'Tente de novo ou use outra forma de pagamento.' : 'Toque em "Pagar agora" para tentar de novo.') : '') + '</p>';
     if (checkoutUrl) {
       $('lj-ok').innerHTML = '<div style="font-size:52px">💳</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
-        '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Agora é só pagar na página segura' + (gatewayEscolhido() ? ' do <strong>' + esc(gatewayEscolhido().nome) + '</strong> (' + esc(gatewayEscolhido().desc) + ')' : '') + (freteInfo && typeof freteInfo.valor === 'number' ? ', com o frete ' + esc(freteInfo.nome) + ' já incluído' : '') + '. Assim que o pagamento for aprovado, seus e-books são liberados na sua conta e a confirmação vai para <strong>' + esc(cliente.email) + '</strong>.</p>' +
+        '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Agora é só pagar' + (gatewayEscolhido() ? ' com <strong>' + esc(gatewayEscolhido().nome) + '</strong>' : '') + ' na página segura' + (freteInfo && typeof freteInfo.valor === 'number' ? ', com o frete ' + esc(freteInfo.nome) + ' já incluído' : '') + '. Assim que o pagamento for aprovado, seus e-books são liberados na sua conta e a confirmação vai para <strong>' + esc(cliente.email) + '</strong>.</p>' +
         '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><a class="lj-btn lj-gold" href="' + esc(checkoutUrl) + '">Pagar agora →</a><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>';
       setTimeout(function () { location.href = checkoutUrl; }, 2500);
     }
@@ -2605,9 +2606,16 @@ var Loja = (function () {
   var PAG_ONLINE = null, GATEWAYS = [];
   function ajustarPagamentoOnline() {
     if (PAG_ONLINE === null) { PAG_ONLINE = false; if (contaAtiva()) { try { var d = OmegaStore.call('GET', '/api/pagamento/estado'); GATEWAYS = d.gateways || []; PAG_ONLINE = GATEWAYS.length > 0; } catch (e) {} } }
-    if (!PAG_ONLINE || $('lj-pg-ops').dataset.ok) return;
-    $('lj-pg-ops').dataset.ok = '1';
-    $('lj-pg-ops').innerHTML = GATEWAYS.map(function (g, i) { return '<label><input type="radio" name="lj-pg" value="' + esc(g.nome) + '" data-gw="' + esc(g.k) + '"' + (i ? '' : ' checked') + '>' + esc(g.nome) + '<small>' + esc(g.desc) + '</small></label>'; }).join('');
+    if (!PAG_ONLINE) return;
+    var at = (document.querySelector('input[name="lj-pg"]:checked') || {dataset: {}}).dataset.gw;
+    if (!GATEWAYS.some(function (g) { return g.k === at; })) at = GATEWAYS[0].k;
+    $('lj-pg-ops').innerHTML = GATEWAYS.map(function (g) { return '<label><input type="radio" name="lj-pg" value="' + esc(g.nome) + '" data-gw="' + esc(g.k) + '"' + (g.k === at ? ' checked' : '') + '>' + esc(g.nome) + '<small>' + esc(descForma(g)) + '</small></label>'; }).join('');
+  }
+  // Cartão: mostra até quantas vezes dá para dividir este total (parcela mínima de R$ 5,00).
+  function descForma(g) {
+    if (g.k !== 'cartao') return g.desc;
+    var t = aPagar(cart()), n = Math.min(g.parcelas || 1, Math.floor(t / 5));
+    return n > 1 ? 'Em até ' + n + 'x' + (g.semJuros ? ' de ' + brl(t / n) + ' sem juros' : '') : 'À vista';
   }
   function gatewayEscolhido() { var r = document.querySelector('input[name="lj-pg"]:checked'), k = r && r.dataset.gw; return GATEWAYS.find(function (g) { return g.k === k; }) || GATEWAYS[0] || null; }
   function botoesPagar(id, primeiro) {
@@ -2830,7 +2838,7 @@ var MeusLivros = (function () {
       '<div class="bt"><button type="button" class="meus-link" id="mm-sair" style="margin-right:auto;border:0;padding:0">Sair da conta</button><button type="button" class="ok" data-mm-fechar>Fechar</button></div></div>';
     document.getElementById('mm-sair').onclick = function () { Leitor.sair(); m.hidden = true; };
   }
-  // Volta da página de pagamento (InfinitePay ou Mercado Pago): confere o pagamento e mostra o resultado.
+  // Volta da página de pagamento: confere o pagamento e mostra o resultado.
   function aoVoltarDoPagamento() {
     var q = new URLSearchParams(location.search), id = q.get('pedido') || q.get('order_nsu');
     if (q.get('meus') === '1') { setTimeout(abrir, 300); }
@@ -2845,8 +2853,8 @@ var MeusLivros = (function () {
           '<div class="bt">' + ((r.livros || []).length ? '<button type="button" class="ok" id="mm-ver">Ver meus livros</button>' : '') + '<button type="button" data-mm-fechar>Fechar</button></div></div>';
         var v = document.getElementById('mm-ver'); if (v) v.onclick = function () { abrir(); };
       } else if (/^(rejected|null)$/.test(q.get('status') || q.get('collection_status') || '')) {
-        // Mercado Pago: cartão recusado ou o comprador voltou sem pagar.
-        m.innerHTML = '<div class="cx"><h3>Pagamento não concluído</h3><p>O pedido <strong>' + E(id) + '</strong> continua salvo e nada foi cobrado. Você pode tentar de novo.</p><div class="bt"><button type="button" class="ok" data-lj="pagar-de-novo" data-gw="mercadopago" data-pedido="' + E(id) + '">Tentar de novo</button><button type="button" data-mm-fechar>Fechar</button></div></div>';
+        // Cartão recusado ou o comprador voltou sem pagar.
+        m.innerHTML = '<div class="cx"><h3>Pagamento não concluído</h3><p>O pedido <strong>' + E(id) + '</strong> continua salvo e nada foi cobrado. Você pode tentar de novo.</p><div class="bt"><button type="button" class="ok" data-lj="pagar-de-novo" data-pedido="' + E(id) + '">Tentar de novo</button><button type="button" data-mm-fechar>Fechar</button></div></div>';
       } else if (n < 4) {
         setTimeout(function () { tentar(n + 1); }, 2500);
       } else {

@@ -23,6 +23,8 @@
 //   INFINITEPAY_API_KEY  (Secret) — opcional, recomendada: chave inchk_... criada no app InfinitePay
 //                         (Configurações do Checkout). Com ela a InfinitePay identifica a conta certa
 //                         mesmo se a InfiniteTag mudar; os dois precisam ser da MESMA conta.
+//   PAGARME_SECRET_KEY   (Secret) — chave secreta de PRODUÇÃO da Pagar.me (começa com sk_). A de teste
+//                         (sk_test_) só funciona no botão "Testar Pagar.me" do ADM, nunca para o comprador.
 //   MERCADOPAGO_ACCESS_TOKEN (Secret) — Access Token de PRODUÇÃO da aplicação criada em
 //                         mercadopago.com.br/developers > Suas integrações (Checkout Pro). O aviso de
 //                         pagamento (webhook) vai junto em cada cobrança: não precisa cadastrar no painel deles.
@@ -37,7 +39,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -108,6 +110,7 @@ export default {
     ctx.waitUntil((async () => {
       try { await garantirSchema(env); const r = await atualizarRastreios(env, 10); console.log('rastreio automático', JSON.stringify(r)); }
       catch (e) { console.error('rastreio automático', e && e.stack || e); }
+      try { await conferirPendentesPagarme(env); } catch (e) { console.error('pendentes pagar.me', e && e.stack || e); }
     })());
   }
 };
@@ -138,12 +141,13 @@ async function rotear(req, env, url) {
   if (p === '/api/pedidos' && m === 'POST') return novoPedido(req, env);
   if (p === '/api/diagnostico' && m === 'GET') {
     // Só diz SE cada variável existe (sim/não), nunca o valor.
-    const nomes = ['INFINITEPAY_HANDLE', 'INFINITEPAY_API_KEY', 'MERCADOPAGO_ACCESS_TOKEN', 'CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM', 'RESEND_API_KEY', 'BREVO_API_KEY', 'EMAIL_REMETENTE', 'ADMIN_KEY', 'MELHOR_ENVIO_TOKEN', 'MELHOR_ENVIO_SECRET'];
+    const nomes = ['INFINITEPAY_HANDLE', 'INFINITEPAY_API_KEY', 'MERCADOPAGO_ACCESS_TOKEN', 'PAGARME_SECRET_KEY', 'CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM', 'RESEND_API_KEY', 'BREVO_API_KEY', 'EMAIL_REMETENTE', 'ADMIN_KEY', 'MELHOR_ENVIO_TOKEN', 'MELHOR_ENVIO_SECRET'];
     const vars = {}; nomes.forEach((k) => { vars[k] = env[k] ? 'sim' : 'NÃO'; });
     return json({ versao: VERSAO_WORKER, banco: !!env.DB, arquivos: !!env.ASSETS, r2: !!env.R2, variaveis: vars });
   }
-  if (p === '/api/pagamento/estado' && m === 'GET') { const gs = await gatewaysAtivos(env); return json({ ok: true, online: gs.length > 0, gateways: gs, email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) }); }
+  if (p === '/api/pagamento/estado' && m === 'GET') { const gs = await gatewaysAtivos(env); return json({ ok: true, online: gs.length > 0, gateways: gs.length ? gs[0].formas : [], email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) }); }
   if (p === '/api/mercadopago/webhook' && m === 'POST') { await limitar(env, 'mpw:' + ip(req), 600, 600, 'Muitos avisos.'); return webhookMercadoPago(req, env, url); }
+  if (p === '/api/pagarme/webhook' && m === 'POST') { await limitar(env, 'pgw:' + ip(req), 600, 600, 'Muitos avisos.'); return webhookPagarme(req, env); }
   if (p === '/api/infinitepay/webhook' && m === 'POST') return webhookInfinitePay(req, env);
   if (p === '/api/melhorenvio/webhook' && m === 'POST') return webhookMelhorEnvio(req, env);
   if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/pagar$/)) && m === 'POST') { await limitar(env, 'pagar:' + ip(req), 20, 600, 'Muitas tentativas. Aguarde alguns minutos.'); const b = await corpo(req); return json(await pagarDeNovo(env, r[1], b.gateway)); }
@@ -217,7 +221,7 @@ async function rotear(req, env, url) {
         const cancela = !!atualPed && d.status === 'cancelado' && atualPed.status !== 'cancelado', reativa = !!atualPed && atualPed.status === 'cancelado' && d.status !== 'cancelado';
         const jaDevolvido = !!(atualPed && atualPed.estoqueDevolvido), telaMexeu = !!d.estoqueDevolvido !== jaDevolvido;   // telas antigas do ADM mexiam no estoque
         // Frete, envios e avaliação também são do servidor.
-        if (atualPed) ['pagamentoOnline', 'pagamentosDuplicados', 'gateway', 'totalServidor', 'frete', 'envios', 'avaliarToken', 'avaliadoEm', 'avaliacaoPedidaEm', 'canceladoEm', 'canceladoPor', 'canceladoMotivo', 'cancelamentoPedido', 'pagoDepoisDeCancelado', 'docEnvio'].forEach((k) => { if (atualPed[k] !== undefined) d[k] = atualPed[k]; else delete d[k]; });
+        if (atualPed) ['pagamentoOnline', 'pagamentosDuplicados', 'gateway', 'pagarmeId', 'pagarmeIds', 'forma', 'pagamentoReserva', 'totalServidor', 'frete', 'envios', 'avaliarToken', 'avaliadoEm', 'avaliacaoPedidaEm', 'canceladoEm', 'canceladoPor', 'canceladoMotivo', 'cancelamentoPedido', 'pagoDepoisDeCancelado', 'docEnvio'].forEach((k) => { if (atualPed[k] !== undefined) d[k] = atualPed[k]; else delete d[k]; });
         if (atualPed && atualPed.repasse) d.repasse = atualPed.repasse; else delete d.repasse;
         if (atualPed) d.estoqueDevolvido = cancela ? true : reativa ? false : jaDevolvido;
         if (cancela) Object.assign(d, { canceladoEm: agora(), canceladoPor: 'equipe', canceladoMotivo: '' });
@@ -264,7 +268,8 @@ async function rotear(req, env, url) {
     if (p === '/api/admin/correios/teste' && m === 'POST') return correiosTeste(env);
     if (p === '/api/admin/rastreio/atualizar' && m === 'POST') return json(Object.assign({ ok: true }, await atualizarRastreios(env, 10)));
     if (p === '/api/admin/mercadopago/teste' && m === 'POST') return mercadoPagoTeste(env);
-    if (p === '/api/admin/pagamento' && m === 'GET') return json({ dados: await pagamentoSalvo(env), mercadopago: temMercadoPago(env), infinitepay: temInfinitePay(env) });
+    if (p === '/api/admin/pagamento' && m === 'GET') return json({ dados: await pagamentoSalvo(env), mercadopago: temMercadoPago(env), infinitepay: temInfinitePay(env), pagarme: temPagarme(env), pagarmeTeste: pagarmeDeTeste(env), prontas: operadorasProntas(env) });
+    if (p === '/api/admin/pagarme/teste' && m === 'POST') return pagarmeTeste(env);
     if (p === '/api/admin/infinitepay/teste' && m === 'POST') return infinitePayTeste(env);
     if (p === '/api/admin/repasses' && m === 'GET') return adminRepasses(env);
     if ((r = p.match(/^\/api\/admin\/repasses\/(OM[\w]{5,20})\/recalcular$/)) && m === 'POST') return adminRecalcularRepasse(env, r[1]);
@@ -614,12 +619,13 @@ async function novoPedido(req, env) {
     });
     await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), autorId).run();
   }
-  // Pagamento online: cria a cobrança no gateway escolhido, com o total conferido no servidor.
+  // Pagamento online: cria a cobrança na operadora escolhida no ADM, com o total conferido no servidor.
   let checkoutUrl = '';
   if (gateways.length) {
-    const gw = (gateways.find((g) => g.k === p.gateway) || gateways[0]).k;
-    try { checkoutUrl = await abrirCobranca(env, p, gw); }
-    catch (e) { console.error('pagamento', gw, e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 600); }
+    p.forma = FORMAS_PG[p.gateway] ? p.gateway : '';   // o comprador escolhe Pix, cartão ou boleto; a operadora é do ADM
+    if (p.forma) p.pagamento = FORMAS_PG[p.forma];
+    try { checkoutUrl = await abrirPagamento(env, p, gateways); }
+    catch (e) { p.pagamentoErro = String(e && e.message || e).slice(0, 600); }
     await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
   }
   return json({ pedido: p, checkoutUrl }, 201);
@@ -628,19 +634,22 @@ async function novoPedido(req, env) {
 async function abrirCobranca(env, p, gw) {
   const at = p.pagamentoOnline || {}, links = Object.assign({}, at.links || (at.link ? { [at.gateway || 'infinitepay']: at.link } : {}));
   p.gateway = gw;
-  if (!links[gw]) {
+  const k = gw + (p.forma ? ':' + p.forma : '');   // um link para cada forma de pagamento
+  // Cobrança que falhou ou foi cancelada na Pagar.me não abre mais: faz outra.
+  if (gw === 'pagarme' && links[k]) { try { const o = await lerPedidoPagarme(env, (p.pagarmeIds || {})[k] || p.pagarmeId); if (!o || /^(failed|canceled)$/.test(o.status)) delete links[k]; } catch (e) { console.error('pagar.me link', e && e.message || e); } }
+  if (!links[k]) {
     // Já existe outro link deste pedido: o valor tem que ser o mesmo, ainda que o preço do livro tenha mudado.
     const tot = Object.keys(links).length && p.totalServidor ? { ok: true, total: p.totalServidor } : await totalDoServidor(env, p);
     p.totalServidor = tot.total; if (tot.aviso) p.avisoTotal = tot.aviso;
     if (!tot.ok) throw new Error(tot.aviso || 'Não foi possível conferir o total do pedido.');
     if (tot.total < 1) throw new Error('Total abaixo de R$ 1,00: não é possível cobrar online.');
-    links[gw] = gw === 'mercadopago' ? await criarLinkMercadoPago(env, p, tot.total) : await criarLinkInfinitePay(env, p, tot.total);
+    links[k] = gw === 'mercadopago' ? await criarLinkMercadoPago(env, p, tot.total) : gw === 'pagarme' ? await criarLinkPagarme(env, p, tot.total) : await criarLinkInfinitePay(env, p, tot.total);
   }
-  p.pagamentoOnline = { gateway: gw, link: links[gw], links, criado: at.criado || agora() }; delete p.pagamentoErro;
-  return links[gw];
+  p.pagamentoOnline = { gateway: gw, link: links[k], links, criado: at.criado || agora() }; delete p.pagamentoErro;
+  return links[k];
 }
 // "Tentar pagar de novo": abre (ou refaz) o link de um pedido que ainda não foi pago (tudo dentro do site).
-async function pagarDeNovo(env, id, gateway) {
+async function pagarDeNovo(env, id, forma) {
   const gateways = await gatewaysAtivos(env);
   if (!gateways.length) return { ok: false, erro: 'O pagamento online ainda não está ligado.' };
   const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
@@ -649,20 +658,21 @@ async function pagarDeNovo(env, id, gateway) {
   if (p.status !== 'aguardando_pagamento') return { ok: false, erro: 'Este pedido não está aguardando pagamento (situação: ' + p.status + ').' };
   // Só grava se o pedido não mudou enquanto o link era criado (o pagamento pode ter chegado nesse meio tempo).
   const salvar = () => env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(p), id, row.dados).run();
-  const gw = (gateways.find((g) => g.k === gateway) || gateways.find((g) => g.k === p.gateway) || gateways[0]).k;
   try {
     if (p.frete && p.frete.modo === 'correios' && p.entrega && p.frete.valorConferido == null && correiosLigado(env)) {
       const r = await (await correiosFrete(new Request('https://x/', { method: 'POST', body: JSON.stringify({ cep: p.entrega.cep, itens: p.itens }) }), env)).json();
       const o = (r.opcoes || []).find((x) => x.ok && x.codigo === String(p.frete.codigo || ''));
       if (o) { p.frete.valorConferido = o.valor; p.frete.prazo = o.prazo; delete p.frete.semConferencia; }
     }
-    const link = await abrirCobranca(env, p, gw);
+    if (FORMAS_PG[forma]) { p.forma = forma; p.pagamento = FORMAS_PG[forma]; }
+    const link = await abrirPagamento(env, p, gateways);
     await salvar();
     return { ok: true, checkoutUrl: link };
   } catch (e) {
     p.pagamentoErro = String(e && e.message || e).slice(0, 600);
     try { await salvar(); } catch (x) {}
-    return { ok: false, erro: p.pagamentoErro };
+    // O motivo técnico fica no pedido, para o ADM. O comprador não vê o nome da operadora.
+    return { ok: false, erro: /mercado ?pago|pagar\.?me|infinite/i.test(p.pagamentoErro) ? '' : p.pagamentoErro };
   }
 }
 
@@ -811,7 +821,7 @@ function donoDoPedido(p, b) {
   return (!!p.avaliarToken && String(b.token || '') === p.avaliarToken) || (!!e && (e === limpaEmail(p.cliente && p.cliente.email) || e === limpaEmail(p.leitorEmail)));
 }
 // Botão "Cancelar compra" do site. Sem pagamento: cancela na hora. Já pago: vira pedido de cancelamento para a equipe,
-// porque o dinheiro precisa ser devolvido no Mercado Pago ou na InfinitePay.
+// porque o dinheiro precisa ser devolvido no Mercado Pago, na Pagar.me ou na InfinitePay.
 async function clienteCancela(req, env, id) {
   await limitar(env, 'cancela:' + ip(req), 15, 3600, 'Muitas tentativas. Aguarde alguns minutos.');
   const b = await corpo(req), ler = async () => { const r = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(); return r ? JSON.parse(r.dados) : null; };
@@ -830,7 +840,7 @@ async function clienteCancela(req, env, id) {
       x.cancelamentoPedido = { em, motivo: texto(b.motivo, 300) };
       const g = await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(x), id, row.dados).run(); if (!g.meta || g.meta.changes !== 0) break;
     }
-    try { await enviarEmail(env, 'contato@solucoesomega.com.br', 'Cliente pediu para cancelar o pedido ' + id, emailPadrao(env, 'Pedido de cancelamento', '<p>O pedido <strong>' + escHtml(id) + '</strong> já está pago e o cliente pediu o cancelamento.</p><p>Devolva o valor no Mercado Pago ou na InfinitePay e mude o pedido para Cancelado no Painel ADM. O livro volta sozinho ao estoque.</p>', { texto: 'Abrir Painel ADM', link: siteLivros(env) + '/admin#pedidos' })); } catch (e) { console.error('email cancelamento', e); }
+    try { await enviarEmail(env, 'contato@solucoesomega.com.br', 'Cliente pediu para cancelar o pedido ' + id, emailPadrao(env, 'Pedido de cancelamento', '<p>O pedido <strong>' + escHtml(id) + '</strong> já está pago e o cliente pediu o cancelamento.</p><p>Devolva o valor na forma de pagamento usada (' + ({ mercadopago: 'Mercado Pago', pagarme: 'Pagar.me', infinitepay: 'InfinitePay' }[p.pagamentoOnline && p.pagamentoOnline.gateway] || 'veja no pedido') + ') e mude o pedido para Cancelado no Painel ADM. O livro volta sozinho ao estoque.</p>', { texto: 'Abrir Painel ADM', link: siteLivros(env) + '/admin#pedidos' })); } catch (e) { console.error('email cancelamento', e); }
   }
   return json({ ok: true, status: 'pago', solicitado: true, mensagem: 'Recebemos seu pedido de cancelamento. A equipe vai devolver o valor e confirmar.' });
 }
@@ -2823,12 +2833,18 @@ async function mpApi(env, metodo, caminho, corpoReq) {
 }
 async function criarLinkMercadoPago(env, p, total) {
   const c = p.cliente || {}, nomes = String(c.nome || '').trim().split(/\s+/), volta = siteLivros(env) + '/livros.html?pedido=' + encodeURIComponent(p.id);
-  const r = await mpApi(env, 'POST', '/checkout/preferences', {
+  // Abre a página já só com a forma escolhida na loja. O saldo em conta do Mercado Pago não pode ser retirado.
+  const tirar = { pix: ['credit_card', 'debit_card', 'ticket'], cartao: ['ticket', 'bank_transfer'], boleto: ['credit_card', 'debit_card', 'bank_transfer'] }[p.forma] || [];
+  const pref = {
     items: [{ id: p.id, title: 'Pedido ' + p.id + ' - Soluções Omega Livros', quantity: 1, unit_price: centavos(total), currency_id: 'BRL' }],
     payer: c.email ? { name: texto(nomes[0], 60), surname: texto(nomes.slice(1).join(' '), 100), email: texto(c.email, 160) } : undefined,
     external_reference: p.id, back_urls: { success: volta, pending: volta, failure: volta }, auto_return: 'approved',
-    notification_url: siteLivros(env) + '/api/mercadopago/webhook', statement_descriptor: 'SOLUCOESOMEGA'
-  });
+    notification_url: siteLivros(env) + '/api/mercadopago/webhook', statement_descriptor: 'SOLUCOESOMEGA',
+    payment_methods: { excluded_payment_types: tirar.map((id) => ({ id })), installments: (await pagamentoSalvo(env)).mpParcelas }
+  };
+  let r = await mpApi(env, 'POST', '/checkout/preferences', pref);
+  // Se o Mercado Pago não aceitar o filtro, a venda não para: abre com todas as formas.
+  if (r.status === 400) { console.error('Mercado Pago filtro', JSON.stringify(r.d || {}).slice(0, 300)); delete pref.payment_methods; r = await mpApi(env, 'POST', '/checkout/preferences', pref); }
   const link = r.d && r.d.init_point;
   if (!r.ok || !/^https:/.test(link || '')) {
     const bruto = JSON.stringify(r.d || {}).slice(0, 300); console.error('Mercado Pago', r.status, bruto);
@@ -2876,7 +2892,7 @@ async function confirmarRetorno(env, id, b) {
   if (!row) return { ok: false, erro: 'Pedido não encontrado.' };
   const p = JSON.parse(row.dados);
   if (b.slug && b.transaction_nsu) return confirmarPagamento(env, id, b.slug, b.transaction_nsu);
-  if (p.status === 'aguardando_pagamento' && temMercadoPago(env) && (b.payment_id || (p.pagamentoOnline && p.pagamentoOnline.links && p.pagamentoOnline.links.mercadopago))) {
+  if (p.status === 'aguardando_pagamento' && temMercadoPago(env) && (b.payment_id || (p.pagamentoOnline && p.pagamentoOnline.links && Object.keys(p.pagamentoOnline.links).some((k) => k.startsWith('mercadopago'))))) {
     try {
       let r = await conferirMercadoPago(env, b.payment_id, id);
       if (!r) {
@@ -2886,6 +2902,9 @@ async function confirmarRetorno(env, id, b) {
       if (r) return r;
     } catch (e) { console.error('retorno mercado pago', e && e.message || e); }
   }
+  if (p.status === 'aguardando_pagamento' && p.pagarmeId) {
+    for (const orId of idsPagarme(p)) { try { const r = await conferirPagarme(env, orId, id); if (r) return r; } catch (e) { console.error('retorno pagar.me', e && e.message || e); } }
+  }
   return resumoPagamento(p);
 }
 async function mercadoPagoTeste(env) {
@@ -2893,21 +2912,143 @@ async function mercadoPagoTeste(env) {
   try { return json({ ok: true, teste: /^TEST-/.test(mpToken(env)), link: await criarLinkMercadoPago(env, { id: 'TESTE' + String(Date.now()).slice(-6), cliente: {} }, 1) }); }
   catch (e) { return json({ ok: false, erro: String(e && e.message || e) }); }
 }
-// Gateways que aparecem para o comprador: precisam estar configurados no Cloudflare e ligados no ADM.
+// ---------------------------------------------------------------- Pagar.me (pedido com checkout, API v5)
+// Docs: docs.pagar.me/reference/checkout-2. O aviso (webhook) só diz qual pedido olhar: situação e valor são
+// sempre lidos na API com a chave secreta, então um aviso falso não libera nada.
+function pgmChave(env) { return String(env.PAGARME_SECRET_KEY || '').trim(); }
+function temPagarme(env) { return !!pgmChave(env); }
+// Com a chave de teste qualquer pessoa "pagaria" com cartão falso: ela só vale para o botão de teste do ADM.
+function pagarmeDeTeste(env) { return /^sk_test_/i.test(pgmChave(env)); }
+async function pgmApi(env, metodo, caminho, corpoReq) {
+  const res = await fetch('https://api.pagar.me/core/v5' + caminho, { method: metodo, signal: AbortSignal.timeout(15000), headers: { 'Authorization': 'Basic ' + btoa(pgmChave(env) + ':'), 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'loja-livros/1.0' }, body: corpoReq ? JSON.stringify(corpoReq) : undefined });
+  const d = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, d };
+}
+function clientePagarme(p) {
+  const c = p.cliente || {}, e = p.entrega || {}, so = (v) => String(v || '').replace(/\D/g, ''), cpf = so(c.cpf), tel = so(c.whats).replace(/^55(?=\d{10,11}$)/, ''), cep = so(e.cep);
+  const r = { name: texto(c.nome, 64).trim() || 'Cliente', email: texto(c.email, 64).trim() || undefined, type: 'individual' };
+  if (cpf.length === 11) { r.document = cpf; r.document_type = 'CPF'; }
+  if (/^\d{10,11}$/.test(tel)) r.phones = { mobile_phone: { country_code: '55', area_code: tel.slice(0, 2), number: tel.slice(2) } };
+  if (cep.length === 8 && e.rua && e.cidade && /^[A-Za-z]{2}$/.test(e.uf || '')) {
+    const limpo = (v, n) => texto(v, n).replace(/,/g, ' ').trim();
+    r.address = { line_1: [limpo(e.num, 15) || 'S/N', limpo(e.rua, 150), limpo(e.bairro, 60)].filter(Boolean).join(', '), line_2: limpo(e.comp, 100) || undefined, zip_code: cep, city: texto(e.cidade, 64).trim(), state: e.uf.toUpperCase(), country: 'BR' };
+  }
+  return r;
+}
+async function criarLinkPagarme(env, p, total) {
+  const valor = Math.round(total * 100), max = (await pagamentoSalvo(env)).pagarmeParcelas, parcelas = [];
+  // Parcelas sem juros para o comprador, de pelo menos R$ 5,00 cada. O máximo é escolhido no ADM.
+  for (let n = 1; n <= max && (n === 1 || valor / n >= 500); n++) parcelas.push({ number: n, total: valor });
+  const r = await pgmApi(env, 'POST', '/orders', {
+    code: p.id, items: [{ code: p.id, description: 'Pedido ' + p.id + ' - Soluções Omega Livros', quantity: 1, amount: valor }],
+    customer: clientePagarme(p),
+    payments: [{ payment_method: 'checkout', amount: valor, checkout: {
+      accepted_payment_methods: { pix: ['pix'], cartao: ['credit_card'], boleto: ['boleto'] }[p.forma] || ['pix', 'credit_card', 'boleto'], customer_editable: true, billing_address_editable: true, skip_checkout_success_page: true,
+      success_url: siteLivros(env) + '/livros.html?pedido=' + encodeURIComponent(p.id),
+      credit_card: { capture: true, statement_descriptor: 'SOLUCOESOMEGA', installments: parcelas },
+      pix: { expires_in: 86400 },
+      boleto: { instructions: 'Pagar até o vencimento', due_at: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 19) + 'Z' }
+    } }]
+  });
+  const link = r.d && r.d.checkouts && r.d.checkouts[0] && r.d.checkouts[0].payment_url;
+  if (!r.ok || !/^https:/.test(link || '')) {
+    const bruto = JSON.stringify((r.d && (r.d.errors || r.d.message) ? { message: r.d.message, errors: r.d.errors } : { status: r.d && r.d.status }) || {}).slice(0, 400); console.error('Pagar.me', r.status, bruto);
+    if (r.status === 401 || r.status === 403) throw new Error('A Pagar.me recusou a chave (' + r.status + '). Confira se PAGARME_SECRET_KEY é a chave secreta (começa com sk_) e se a lista de IPs permitidos está vazia no painel da Pagar.me. Resposta: ' + bruto);
+    throw new Error('A Pagar.me recusou a cobrança (' + r.status + '): ' + bruto);
+  }
+  p.pagarmeId = r.d.id; p.pagarmeIds = Object.assign({}, p.pagarmeIds, { ['pagarme' + (p.forma ? ':' + p.forma : '')]: r.d.id });
+  return link;
+}
+function idsPagarme(p) { return [...new Set(Object.values(p.pagarmeIds || {}).concat(p.pagarmeId || []))].filter(Boolean); }
+async function lerPedidoPagarme(env, orId) {
+  if (!temPagarme(env) || !/^or_[A-Za-z0-9]{8,48}$/.test(String(orId || ''))) return null;
+  const r = await pgmApi(env, 'GET', '/orders/' + orId);
+  if (r.status === 404) return null;
+  if (!r.ok || !r.d) throw new Error('Pagar.me respondeu ' + r.status);
+  return r.d;
+}
+async function conferirPagarme(env, orId, pedidoId) {
+  if (pagarmeDeTeste(env)) return null;
+  const o = await lerPedidoPagarme(env, orId); if (!o) return null;
+  const id = String(o.code || '');
+  if (o.id !== orId || !/^OM[\w]{5,20}$/.test(id) || (pedidoId && id !== pedidoId) || (o.currency && o.currency !== 'BRL')) return null;
+  const cs = Array.isArray(o.charges) ? o.charges : [], pagas = cs.filter((c) => c && (c.status === 'paid' || c.status === 'overpaid'));
+  if (!pagas.length) {
+    // Nada mais está pago: se este pedido tinha sido pago por aqui, o valor foi devolvido ou contestado.
+    const volta = cs.some((c) => c && c.status === 'chargedback') ? 'charged_back' : cs.some((c) => c && /^(canceled|refunded)$/.test(c.status)) ? 'refunded' : '';
+    if (!volta) return null;
+    const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), p = row && JSON.parse(row.dados), po = p && p.pagamentoOnline;
+    if (!po || !po.pago || po.transacao !== orId) return null;
+    if (po.devolvido !== volta) { po.devolvido = volta; await gravarPedido(env, p); }
+    if (volta === 'refunded' && p.status === 'pago' && !p.pagamentosDuplicados) await cancelarPedido(env, id, 'reembolso', 'Valor devolvido na Pagar.me', ['pago']);
+    return null;
+  }
+  const cent = pagas.reduce((a, c) => a + (Number(c.paid_amount) || Number(c.amount) || 0), 0), c0 = pagas[0];
+  return liquidarPedido(env, id, { gateway: 'pagarme', centavos: cent, valor: cent / 100, metodo: String(c0.payment_method || ''), parcelas: (c0.last_transaction && c0.last_transaction.installments) || 1, transacao: orId });
+}
+async function webhookPagarme(req, env) {
+  let b = {}; try { b = JSON.parse(await req.text() || '{}'); } catch (e) {}
+  const d = (b && b.data) || {}, orId = [d.id, d.order && d.order.id, d.order_id].find((x) => /^or_/.test(String(x || '')));
+  if (!orId) return json({ ok: true, ignorado: true });
+  // Em caso de falha responde erro, para a Pagar.me repetir o aviso.
+  try { await conferirPagarme(env, String(orId)); } catch (e) { console.error('webhook pagar.me', e && e.message || e); return json({ ok: false }, 500); }
+  return json({ ok: true });
+}
+// Reserva para o caso de um aviso se perder: a cada 2 horas confere os pedidos dos últimos 7 dias que ainda esperam pagamento.
+async function conferirPendentesPagarme(env) {
+  if (!temPagarme(env) || pagarmeDeTeste(env)) return;
+  const rs = await env.DB.prepare("SELECT dados FROM pedidos WHERE criado > ? AND dados LIKE '%\"pagarmeId\"%' AND dados LIKE '%\"status\":\"aguardando_pagamento\"%' ORDER BY criado DESC LIMIT 15").bind(new Date(Date.now() - 7 * 864e5).toISOString()).all();
+  for (const x of rs.results) { const p = JSON.parse(x.dados); if (p.status !== 'aguardando_pagamento') continue; for (const orId of idsPagarme(p)) { try { if (await conferirPagarme(env, orId, p.id)) break; } catch (e) { console.error('pendente pagar.me', p.id, e && e.message || e); } } }
+}
+async function pagarmeTeste(env) {
+  if (!temPagarme(env)) return json({ ok: false, erro: 'PAGARME_SECRET_KEY não está definida neste Worker. Crie o Secret em Settings > Variables and Secrets e faça um novo deploy.' });
+  if (!/^sk_/.test(pgmChave(env))) return json({ ok: false, erro: 'A chave salva não começa com sk_. Copie a chave secreta (não a pública, pk_).' });
+  try { return json({ ok: true, teste: pagarmeDeTeste(env), link: await criarLinkPagarme(env, { id: 'TESTE' + String(Date.now()).slice(-6), cliente: { nome: 'Teste do site', email: 'contato@solucoesomega.com.br' } }, 1) }); }
+  catch (e) { return json({ ok: false, erro: String(e && e.message || e) }); }
+}
+// Operadora de pagamento: quem escolhe é o ADM. O comprador escolhe Pix, cartão ou boleto e nunca vê o nome da operadora
+// no site (na página de pagamento, que é da operadora, a marca dela aparece).
+const OPERADORAS = { mercadopago: 'Mercado Pago', pagarme: 'Pagar.me', infinitepay: 'InfinitePay' };
+const FORMAS_PG = { pix: 'Pix', cartao: 'Cartão de crédito', boleto: 'Boleto' };
+function parcelasPagarme(v, padrao) { return Math.min(12, Math.max(1, parseInt(v, 10) || padrao || 1)); }
+function formasLigadas(f) { const r = {}; Object.keys(FORMAS_PG).forEach((k) => { r[k] = !f || f[k] !== false; }); return r; }
+function operadorasProntas(env) {
+  return { mercadopago: temMercadoPago(env), pagarme: temPagarme(env) && !pagarmeDeTeste(env), infinitepay: temInfinitePay(env) };
+}
 async function pagamentoSalvo(env) {
   const row = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'pagamento'").first(); let d = {}; try { d = JSON.parse(row.dados) || {}; } catch (e) {}
-  return { mercadopago: d.mercadopago !== false, infinitepay: d.infinitepay !== false };
+  const prontas = operadorasProntas(env);
+  // Nada escolhido ainda: vale a primeira configurada no Cloudflare que não estava desligada na versão anterior do ADM.
+  const principal = OPERADORAS[d.principal] ? d.principal : Object.keys(OPERADORAS).find((k) => prontas[k] && d[k] !== false) || '';
+  return { principal, reserva: OPERADORAS[d.reserva] && d.reserva !== principal ? d.reserva : '', pagarmeParcelas: parcelasPagarme(d.pagarmeParcelas), mpParcelas: parcelasPagarme(d.mpParcelas, 12), formas: formasLigadas(d.formas) };
 }
+// Operadoras em uso, na ordem: a principal e, se houver, a reserva.
 async function gatewaysAtivos(env) {
-  const c = await pagamentoSalvo(env), l = [];
-  if (temMercadoPago(env) && c.mercadopago) l.push({ k: 'mercadopago', nome: 'Mercado Pago', desc: 'Pix, cartão ou boleto' });
-  if (temInfinitePay(env) && c.infinitepay) l.push({ k: 'infinitepay', nome: 'InfinitePay', desc: 'Pix ou cartão em até 12x' });
-  return l;
+  const c = await pagamentoSalvo(env), prontas = operadorasProntas(env);
+  const parcelas = { mercadopago: c.mpParcelas, pagarme: c.pagarmeParcelas, infinitepay: 12 };
+  // A InfinitePay não tem boleto. "semJuros" só quando quem define isso é o site (Pagar.me).
+  return [c.principal, c.reserva].filter((k) => k && prontas[k]).map((k) => ({ k, formas: Object.keys(FORMAS_PG).filter((f) => c.formas[f] && !(f === 'boleto' && k === 'infinitepay')).map((f) => Object.assign({ k: f, nome: FORMAS_PG[f], desc: { pix: 'Aprovação na hora', cartao: 'Crédito', boleto: 'Aprovação em até 3 dias úteis' }[f] }, f === 'cartao' ? { parcelas: parcelas[k], semJuros: k === 'pagarme' } : {})) })).filter((g) => g.formas.length);
 }
 async function salvarPagamento(req, env) {
-  const x = (await corpo(req)).dados || {}, d = { mercadopago: x.mercadopago !== false, infinitepay: x.infinitepay !== false };
-  if (!d.mercadopago && !d.infinitepay) throw new Falha('Deixe pelo menos uma forma de pagamento ligada.');
+  const x = (await corpo(req)).dados || {}, prontas = operadorasProntas(env);
+  const d = { principal: OPERADORAS[x.principal] ? x.principal : '', reserva: OPERADORAS[x.reserva] ? x.reserva : '', pagarmeParcelas: parcelasPagarme(x.pagarmeParcelas), mpParcelas: parcelasPagarme(x.mpParcelas, 12), formas: formasLigadas(x.formas) };
+  if (!Object.values(d.formas).some(Boolean)) throw new Falha('Deixe ligada pelo menos uma forma: Pix, cartão ou boleto.');
+  if (d.principal === 'infinitepay' && !d.formas.pix && !d.formas.cartao) throw new Falha('A InfinitePay não tem boleto. Ligue Pix ou cartão.');
+  if (!d.principal) throw new Falha('Escolha a operadora que recebe os pagamentos.');
+  if (d.reserva === d.principal) throw new Falha('A operadora reserva precisa ser diferente da principal.');
+  for (const k of [d.principal, d.reserva]) if (k && !prontas[k]) throw new Falha(k === 'pagarme' && pagarmeDeTeste(env) ? 'A chave da Pagar.me no Cloudflare é a de teste. Troque pela de produção antes de escolher.' : OPERADORAS[k] + ' ainda não está configurada no Cloudflare.');
   await gravarConfigObj(env, 'pagamento', d); return json({ dados: d });
+}
+// Abre a cobrança na operadora principal; se ela recusar, tenta a reserva e deixa o motivo anotado para o ADM.
+async function abrirPagamento(env, p, gateways) {
+  let falha = null;
+  if (p.forma && gateways[0] && !gateways[0].formas.some((f) => f.k === p.forma)) p.forma = '';
+  for (const g of gateways) {
+    if (p.forma && !g.formas.some((f) => f.k === p.forma)) continue;   // a reserva pode não ter boleto
+    try { const link = await abrirCobranca(env, p, g.k); if (falha) p.pagamentoReserva = String(falha.message || falha).slice(0, 400); else delete p.pagamentoReserva; return link; }
+    catch (e) { console.error('pagamento', g.k, e && e.message || e); falha = falha || e; }
+  }
+  throw falha || new Error('O pagamento online ainda não está ligado.');
 }
 
 // ---------------------------------------------------------------- comissão e repasses aos autores

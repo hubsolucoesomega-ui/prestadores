@@ -578,17 +578,30 @@ function FreteForm(host, opts) {
           <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-testar">Testar conexão</button></div>
         </div>
         <div class="card">
-          <div class="card-h"><h3>Formas de pagamento do site</h3></div>
-          <p class="meta" style="margin:0 0 10px">O comprador escolhe entre as que estiverem ligadas aqui e configuradas no Cloudflare.</p>
-          <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" id="pg-mercadopago" style="width:auto;height:auto"> Mercado Pago <span class="meta" id="pg-mercadopago-st"></span></label>
-          <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="pg-infinitepay" style="width:auto;height:auto"> InfinitePay <span class="meta" id="pg-infinitepay-st"></span></label>
-          <button class="btn btn-navy" type="button" id="pg-salvar">Salvar formas de pagamento</button>
+          <div class="card-h"><h3>Operadora de pagamento</h3></div>
+          <p class="meta" style="margin:0 0 10px">Só a equipe vê esta escolha. O cliente vê apenas Pix, cartão e boleto.</p>
+          <div class="field"><label for="pg-principal">Operadora que recebe os pagamentos</label><select id="pg-principal"></select></div>
+          <div class="field" style="margin:10px 0 12px"><label for="pg-reserva">Reserva (opcional)</label><select id="pg-reserva"></select><div class="hint">Usada sozinha só quando a principal recusar a cobrança. O dinheiro cai na conta da reserva.</div></div>
+          <div class="field" style="margin-bottom:12px"><label>Formas que o cliente pode usar</label><div style="display:flex;gap:18px;flex-wrap:wrap">
+            <label style="display:flex;gap:7px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="pg-f-pix" style="width:auto;height:auto">Pix</label>
+            <label style="display:flex;gap:7px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="pg-f-cartao" style="width:auto;height:auto">Cartão</label>
+            <label style="display:flex;gap:7px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="pg-f-boleto" style="width:auto;height:auto">Boleto</label></div><div class="hint">A InfinitePay não tem boleto: com ela, essa opção some da loja. No Mercado Pago, o Pix só funciona depois de cadastrar uma chave Pix na sua conta. Até lá, deixe o Pix desmarcado.</div></div>
+          <button class="btn btn-navy" type="button" id="pg-salvar">Salvar operadora</button>
         </div>
         <div class="card">
           <div class="card-h"><h3>Mercado Pago</h3></div>
           <div id="mp-res" class="notice">Clique em "Testar Mercado Pago" para conferir se o checkout abre.</div>
           <p class="meta" style="margin:8px 0 0">O teste cria um link real de R$ 1,00. Nada é cobrado se ninguém pagar.</p>
+          <div class="field" style="margin-top:10px"><label for="pg-mp-parcelas">Máximo de parcelas no cartão</label><select id="pg-mp-parcelas"></select><div class="hint">Quem paga os juros é definido na sua conta do Mercado Pago. Clique em "Salvar operadora" depois de mudar.</div></div>
           <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="mp-testar">Testar Mercado Pago</button></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Pagar.me</h3></div>
+          <div id="pgm-res" class="notice">Clique em "Testar Pagar.me" para conferir se o checkout abre.</div>
+          <p class="meta" style="margin:8px 0 0">O teste cria um link de R$ 1,00. Nada é cobrado se ninguém pagar.</p>
+          <div class="field" style="margin-top:10px"><label for="pg-parcelas">Parcelas no cartão, sem juros para o comprador</label><select id="pg-parcelas"></select><div class="hint">A loja recebe o valor menos a taxa de parcelamento da sua conta. Clique em "Salvar operadora" depois de mudar.</div></div>
+          <div class="field" style="margin-top:10px"><label for="pg-webhook">Endereço de aviso (webhook) para cadastrar no painel da Pagar.me</label><input id="pg-webhook" readonly value="https://livros.solucoesomega.com.br/api/pagarme/webhook" onclick="this.select()"></div>
+          <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="pgm-testar">Testar Pagar.me</button></div>
         </div>
         <div class="card">
           <div class="card-h"><h3>InfinitePay</h3></div>
@@ -755,7 +768,7 @@ function FreteForm(host, opts) {
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-navy" type="button" id="fr-salvar">Salvar formas de entrega</button><button class="btn btn-ghost" type="button" id="fr-cor-teste">Testar conexão com os Correios</button></div>
           <div class="hint" id="fr-cor-res" style="margin-top:6px"></div>
         </details>
-        <div class="notice info">💳 <span>O leitor paga <strong>no site</strong> (Mercado Pago ou InfinitePay), já com o frete incluído. O autor informa o código de rastreio no painel dele, e você também pode informar aqui. Depois disso o status muda sozinho: <strong>Enviado</strong> quando o objeto é postado e <strong>Entregue</strong> quando chega ao leitor. O site confere a cada 2 horas.</span></div>
+        <div class="notice info">💳 <span>O leitor paga <strong>no site</strong> (Mercado Pago, Pagar.me ou InfinitePay), já com o frete incluído. O autor informa o código de rastreio no painel dele, e você também pode informar aqui. Depois disso o status muda sozinho: <strong>Enviado</strong> quando o objeto é postado e <strong>Entregue</strong> quando chega ao leitor. O site confere a cada 2 horas.</span></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><button class="btn btn-ghost btn-sm" type="button" id="pd-rastreio-agora">Atualizar rastreios agora</button><span class="hint" id="pd-rastreio-res"></span></div>
         <div class="field" style="max-width:560px;margin-bottom:12px"><label for="pd-busca">Buscar venda</label><input id="pd-busca" type="search" placeholder="Produto, número do pedido, nome, e-mail ou CPF do cliente"></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px;align-items:end;margin-bottom:8px">
@@ -1413,6 +1426,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
 
   function toast(m, bad) { var t = $('toast'); t.textContent = m; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(t._h); t._h = setTimeout(function () { t.className = 'toast'; }, 3000); }
   function initials(n) { var p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); }
+  function nomeGw(g) { return { mercadopago: 'Mercado Pago', pagarme: 'Pagar.me' }[g] || 'InfinitePay'; }
   function money(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
   function dt(iso) { try { return new Date(iso).toLocaleDateString('pt-BR'); } catch (e) { return '—'; } }
   function guard(fn) { try { fn(); return true; } catch (e) { toast(e.message, true); return false; } }
@@ -1509,20 +1523,39 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     return ['❌ ' + esc(r.erro || 'Os Correios recusaram o acesso.'), false];
   }
   $('lg-testar').onclick = function () { testeAdmin(this, $('lg-config'), '/api/admin/correios/teste', resultadoCorreios); };
+  $('pg-mp-parcelas').innerHTML = $('pg-parcelas').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return '<option value="' + n + '">' + (n === 1 ? 'Só à vista' : 'Até ' + n + 'x') + '</option>'; }).join('');
+  var PG_NOMES = [['mercadopago', 'Mercado Pago'], ['pagarme', 'Pagar.me'], ['infinitepay', 'InfinitePay']];
   function carregarPagamento() {
     try {
       var r = rpCall('GET', '/api/admin/pagamento');
-      ['mercadopago', 'infinitepay'].forEach(function (k) { $('pg-' + k).checked = r.dados[k]; $('pg-' + k + '-st').textContent = r[k] ? '(configurado)' : '(falta configurar no Cloudflare)'; });
+      var ops = function (atual) {
+        return PG_NOMES.map(function (n) {
+          var ok = r.prontas[n[0]], por = n[0] === 'pagarme' && r.pagarmeTeste ? ' (chave de teste)' : ' (falta configurar no Cloudflare)';
+          return '<option value="' + n[0] + '"' + (ok || n[0] === atual ? '' : ' disabled') + '>' + n[1] + (ok ? '' : por) + '</option>';
+        }).join('');
+      };
+      $('pg-principal').innerHTML = '<option value="">Escolha a operadora</option>' + ops(r.dados.principal); $('pg-principal').value = r.dados.principal;
+      $('pg-reserva').innerHTML = '<option value="">Nenhuma</option>' + ops(r.dados.reserva); $('pg-reserva').value = r.dados.reserva;
+      $('pg-parcelas').value = String(r.dados.pagarmeParcelas || 1); $('pg-mp-parcelas').value = String(r.dados.mpParcelas || 12);
+      ['pix', 'cartao', 'boleto'].forEach(function (f) { $('pg-f-' + f).checked = r.dados.formas[f]; });
     } catch (e) {}
   }
   $('pg-salvar').onclick = function () {
-    if (guard(function () { rpCall('PUT', '/api/admin/config/pagamento', { dados: { mercadopago: $('pg-mercadopago').checked, infinitepay: $('pg-infinitepay').checked } }); })) toast('Formas de pagamento salvas.');
+    if (guard(function () { rpCall('PUT', '/api/admin/config/pagamento', { dados: { principal: $('pg-principal').value, reserva: $('pg-reserva').value, pagarmeParcelas: $('pg-parcelas').value, mpParcelas: $('pg-mp-parcelas').value, formas: { pix: $('pg-f-pix').checked, cartao: $('pg-f-cartao').checked, boleto: $('pg-f-boleto').checked } } }); })) toast('Operadora de pagamento salva.');
   };
   $('mp-testar').onclick = function () {
     testeAdmin(this, $('mp-res'), '/api/admin/mercadopago/teste', function (r) {
       if (r.ok && r.teste) return ['⚠️ O Mercado Pago respondeu, mas o Access Token salvo é o de <strong>teste</strong>. Troque pelo de produção para receber de verdade.', false];
       if (r.ok) return ['✅ Mercado Pago funcionando. <a href="' + esc(r.link) + '" target="_blank" rel="noopener">Abrir link de teste</a>', true];
       return ['❌ ' + esc(r.erro || 'O Mercado Pago recusou.'), false];
+    });
+  };
+  $('pgm-testar').onclick = function () {
+    testeAdmin(this, $('pgm-res'), '/api/admin/pagarme/teste', function (r) {
+      var l = r.ok ? ' <a href="' + esc(r.link) + '" target="_blank" rel="noopener">Abrir link de teste</a>' : '';
+      if (r.ok && r.teste) return ['⚠️ A Pagar.me respondeu, mas a chave salva é a de <strong>teste</strong>. Por isso ela não aparece para o comprador. Troque pela de produção para receber de verdade.' + l, false];
+      if (r.ok) return ['✅ Pagar.me funcionando.' + l, true];
+      return ['❌ ' + esc(r.erro || 'A Pagar.me recusou.'), false];
     });
   };
   $('ip-testar').onclick = function () {
@@ -2603,11 +2636,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
             (p.frete.grupos && p.frete.grupos.length > 1 ? '<br>' + p.frete.grupos.map(function (g) { return '• ' + esc(g.nome) + ' (' + (g.valor > 0 ? money(g.valor) : 'grátis') + (g.regiao ? ', ' + esc(g.regiao) : '') + ')'; }).join('<br>') : '') +
             (p.frete.modo === 'correios' && p.frete.prazo ? ' · até ' + esc(p.frete.prazo) + ' dias' : '') +
             (p.frete.divergente ? ' · <strong style="color:#b42318">Correios conferiu ' + money(p.frete.valorConferido) + '</strong>' : '') : '') + (p.obs ? '<br>Obs.: ' + esc(p.obs) : '') +
-          (p.pagamentoOnline ? '<br>💳 ' + (p.pagamentoOnline.gateway === 'mercadopago' ? 'Mercado Pago' : 'InfinitePay') + ': ' + (p.pagamentoOnline.devolvido ? '<strong style="color:#b42318">' + (p.pagamentoOnline.devolvido === 'charged_back' ? 'contestado pelo comprador' : 'devolvido') + '</strong> · ' : '') + (p.pagamentoOnline.pago ? '<strong style="color:#067647">pago ' + money(p.pagamentoOnline.valor) + '</strong>' + (p.pagamentoOnline.metodo ? ' (' + esc(p.pagamentoOnline.metodo) + ')' : '') + (p.pagamentoOnline.recibo && /^https:/.test(p.pagamentoOnline.recibo) ? ' · <a href="' + esc(p.pagamentoOnline.recibo) + '" target="_blank" rel="noopener">recibo</a>' : '') : 'link de pagamento enviado, aguardando') : '') +
+          (p.pagamentoOnline ? '<br>💳 ' + nomeGw(p.pagamentoOnline.gateway) + ': ' + (p.pagamentoOnline.devolvido ? '<strong style="color:#b42318">' + (p.pagamentoOnline.devolvido === 'charged_back' ? 'contestado pelo comprador' : 'devolvido') + '</strong> · ' : '') + (p.pagamentoOnline.pago ? '<strong style="color:#067647">pago ' + money(p.pagamentoOnline.valor) + '</strong>' + (p.pagamentoOnline.metodo ? ' (' + esc(p.pagamentoOnline.metodo) + ')' : '') + (p.pagamentoOnline.recibo && /^https:/.test(p.pagamentoOnline.recibo) ? ' · <a href="' + esc(p.pagamentoOnline.recibo) + '" target="_blank" rel="noopener">recibo</a>' : '') : 'link de pagamento enviado, aguardando') : '') +
           (p.cancelamentoPedido && p.status === 'pago' ? '<br><strong style="color:#b42318">⚠️ O cliente pediu o cancelamento em ' + esc(new Date(p.cancelamentoPedido.em).toLocaleDateString('pt-BR')) + (p.cancelamentoPedido.motivo ? ': ' + esc(p.cancelamentoPedido.motivo) : '') + '. Devolva o valor e mude para Cancelado.</strong>' : '') +
           (p.status === 'cancelado' && p.canceladoPor ? '<br>Cancelado ' + ({ cliente: 'pelo cliente', reembolso: 'porque o valor foi devolvido' }[p.canceladoPor] || 'pela equipe') + ' em ' + esc(new Date(p.canceladoEm).toLocaleDateString('pt-BR')) + (p.estoqueDevolvido ? ' · livro de volta ao estoque' : '') : '') +
           (p.pagoDepoisDeCancelado ? '<br><strong style="color:#b42318">⚠️ O cliente cancelou e depois pagou pelo link antigo. Confirme com ele antes de enviar.</strong>' : '') +
-          (p.pagamentosDuplicados ? '<br><strong style="color:#b42318">⚠️ Pago mais de uma vez: ' + p.pagamentosDuplicados.map(function (d) { return money(d.valor) + ' no ' + (d.gateway === 'mercadopago' ? 'Mercado Pago' : 'InfinitePay'); }).map(esc).join(', ') + '. Devolva ao comprador.</strong>' : '') +
+          (p.pagamentoReserva ? '<br>⚠️ A operadora principal recusou a cobrança e o site usou a reserva. Motivo: ' + esc(p.pagamentoReserva) : '') +
+          (p.pagamentosDuplicados ? '<br><strong style="color:#b42318">⚠️ Pago mais de uma vez: ' + p.pagamentosDuplicados.map(function (d) { return money(d.valor) + ' em ' + nomeGw(d.gateway); }).map(esc).join(', ') + '. Devolva ao comprador.</strong>' : '') +
           (p.cupom && p.cupom.desconto ? '<br>🏷️ Cupom ' + esc(p.cupom.codigo) + ': − ' + money(p.cupom.desconto) + (p.cupom.pagoPor === 'autor' ? ' (por conta do autor)' : ' (por conta da Soluções Omega)') : '') +
           (p.emailEnviado ? '<br>✉️ Livros enviados por e-mail' : '') + (p.avaliadoEm ? '<br>⭐ Cliente já avaliou' : /^(pago|enviado|entregue)$/.test(p.status) ? '<br><button class="btn btn-ghost btn-sm" type="button" data-avaliar="' + esc(p.id) + '" style="margin-top:4px">Copiar link de avaliação</button>' : '') +
           (p.avisoTotal ? '<br><strong style="color:#b42318">⚠️ ' + esc(p.avisoTotal) + '</strong>' : '') + (p.pagamentoErro ? '<br><strong style="color:#b42318">⚠️ ' + esc(p.pagamentoErro) + '</strong>' : '') +
@@ -2668,7 +2702,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var sel = e.target.closest('[data-pd]'); if (!sel) return;
     var all = pedidos(), p = all.find(function (x) { return x.id === sel.dataset.pd; }); if (!p) return;
     var novo = sel.value;
-    if (novo === 'cancelado' && !confirm('Cancelar o pedido ' + p.id + '? Os livros voltam ao estoque.' + (p.pagamentoOnline && p.pagamentoOnline.pago && !p.pagamentoOnline.devolvido ? ' O dinheiro não volta sozinho: devolva o valor no ' + (p.pagamentoOnline.gateway === 'mercadopago' ? 'Mercado Pago' : 'aplicativo da InfinitePay') + '.' : ''))) { sel.value = p.status; return; }
+    if (novo === 'cancelado' && !confirm('Cancelar o pedido ' + p.id + '? Os livros voltam ao estoque.' + (p.pagamentoOnline && p.pagamentoOnline.pago && !p.pagamentoOnline.devolvido ? ' O dinheiro não volta sozinho: devolva o valor em ' + nomeGw(p.pagamentoOnline.gateway) + '.' : ''))) { sel.value = p.status; return; }
     var era = p.status, cancel = novo === 'cancelado';
     if (cancel !== (era === 'cancelado')) {
       // Cancelar ou reativar: o servidor devolve (ou tira) o estoque uma única vez. A página recarrega para mostrar os números novos.
