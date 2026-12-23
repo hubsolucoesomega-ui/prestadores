@@ -37,9 +37,9 @@ const MAX_BODY = 45 * 1024 * 1024;   // tamanho máximo de uma requisição
 const MAX_MIDIA = 15 * 1024 * 1024;  // tamanho máximo de um arquivo (imagem, vídeo ou PDF)
 const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos maiores são divididos
 const SESSAO_DIAS = 30;
-const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento'];
+const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento', 'envios'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -127,7 +127,7 @@ class Falha extends Error { constructor(msg, status) { super(msg); this.status =
 async function rotear(req, env, url) {
   const m = req.method, p = url.pathname.replace(/\/+$/, '');
   let r;
-  if (p === '/api/estado') return json({ ok: true, db: true, admin: !!env.ADMIN_KEY });
+  if (p === '/api/estado') return json({ ok: true, db: true, admin: !!env.ADMIN_KEY, centroEnvio: !!(await centroEnvio(env)) });
   if (p === '/api/publico' && m === 'GET') return publicoTudo(env);
   if ((r = p.match(/^\/api\/midia\/([a-f0-9]{16,64})$/)) && m === 'GET') return servirMidia(env, r[1], req, url);
   if ((r = p.match(/^\/api\/arquivo\/([a-f0-9]{16,64})$/))) {
@@ -282,6 +282,8 @@ async function rotear(req, env, url) {
     if (p === '/api/admin/rastreio/atualizar' && m === 'POST') return json(Object.assign({ ok: true }, await atualizarRastreios(env, 10)));
     if (p === '/api/admin/pagamento/conferir' && m === 'POST') return conferirPagamentosAgora(env);
     if (p === '/api/admin/mercadopago/teste' && m === 'POST') return mercadoPagoTeste(env);
+    if (p === '/api/admin/envios' && m === 'GET') return json({ dados: await enviosSalvo(env), cepPadrao: soNum(env.CORREIOS_CEP_ORIGEM) });
+    if (p === '/api/admin/envios/teste' && m === 'POST') return testarAvisosEquipe(env);
     if (p === '/api/admin/pagamento' && m === 'GET') return json({ dados: await pagamentoSalvo(env), mercadopago: temMercadoPago(env), infinitepay: temInfinitePay(env), pagarme: temPagarme(env), pagarmeTeste: pagarmeDeTeste(env), prontas: operadorasProntas(env) });
     if (p === '/api/admin/pagarme/teste' && m === 'POST') return pagarmeTeste(env);
     if (p === '/api/admin/infinitepay/teste' && m === 'POST') return infinitePayTeste(env);
@@ -706,15 +708,16 @@ async function envioDoPedido(env, id, k, autorId) {
 async function dadosEnvio(env, id, k, autorId) { return json(await montarEnvio(env, id, k, autorId)); }
 async function montarEnvio(env, id, k, autorId) {
   const { p, e } = await envioDoPedido(env, id, k, autorId), contas = {}, itens = [], donos = new Set();
+  const centro = doCentro(await centroEnvio(env), p, e), juntos = e && (centro && autorId === null ? mesmoPacote(p, e) : [e]);
   for (const i of (p.itens || []).filter(ehFisico)) {
-    if (e && !(String(i.autorId) === e.autorId && e.livros.includes(i.livroId))) continue;
+    if (e && !juntos.some((x) => String(i.autorId) === x.autorId && x.livros.includes(i.livroId))) continue;
     if (!(i.autorId in contas)) { const r = i.autorId && await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = r ? JSON.parse(r.dados) : null; }
     const u = contas[i.autorId], l = ((u && u.livros) || []).find((x) => x.id === i.livroId) || {}, f = l.formatos && l.formatos.fisico;
     itens.push({ titulo: texto(l.titulo || i.titulo, 160), isbn: texto(l.isbn, 20), qtd: qtdItem(i), valor: centavos(Number(i.preco) || (f && Number(f.preco)) || Number(l.preco) || 0), peso: Number(l.peso) > 0 ? Number(l.peso) : null });
     donos.add(i.autorId);
   }
   const u = donos.size === 1 ? contas[[...donos][0]] || {} : {}, c = u.cadastro || {}, r = (u.entrega && u.entrega.remetente) || {}, ent = p.entrega || {};
-  const remetente = { nome: r.nome || u.nome || '', doc: soNum(r.doc || c.cnpj || c.cpf), endereco: r.endereco || c.endereco || '', cidade: r.cidade || c.city || '', uf: r.uf || c.state || c.uf || '', cep: soNum((u.entrega && u.entrega.cep) || '') };
+  const remetente = centro ? { nome: centro.nome, doc: centro.doc, endereco: centro.rua + ', ' + centro.num + ' - ' + centro.bairro, cidade: centro.cidade, uf: centro.uf, cep: centro.cep, centro } : { nome: r.nome || u.nome || '', doc: soNum(r.doc || c.cnpj || c.cpf), endereco: r.endereco || c.endereco || '', cidade: r.cidade || c.city || '', uf: r.uf || c.state || c.uf || '', cep: soNum((u.entrega && u.entrega.cep) || '') };
   const destinatario = { nome: p.cliente.nome, doc: soNum(p.cliente.cpf), whats: p.cliente.whats || '', rua: ent.rua || '', num: ent.num || '', comp: ent.comp || '', bairro: ent.bairro || '', cidade: ent.cidade || '', uf: ent.uf || '', cep: soNum(ent.cep) };
   return { pedido: p.id, prepostagem: (e && e.prepostagem && e.prepostagem.codigo) || '', data: p.data || '', status: p.status, forma: (e && e.nome) || (p.frete && p.frete.nome) || '', rastreio: (e ? e.rastreio : p.rastreio) || '', remetente, destinatario, itens, total: centavos(itens.reduce((a, i) => a + i.valor * i.qtd, 0)), doc: (e ? e.doc : p.docEnvio) || null };
 }
@@ -910,7 +913,7 @@ async function clienteCancela(req, env, id) {
       x.cancelamentoPedido = { em, motivo: texto(b.motivo, 300) };
       const g = await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(x), id, row.dados).run(); if (!g.meta || g.meta.changes !== 0) break;
     }
-    try { await enviarEmail(env, 'contato@solucoesomega.com.br', 'Cliente pediu para cancelar o pedido ' + id, emailPadrao(env, 'Pedido de cancelamento', '<p>O pedido <strong>' + escHtml(id) + '</strong> já está pago e o cliente pediu o cancelamento.</p><p>Devolva o valor na forma de pagamento usada (' + ({ mercadopago: 'Mercado Pago', pagarme: 'Pagar.me', infinitepay: 'InfinitePay' }[p.pagamentoOnline && p.pagamentoOnline.gateway] || 'veja no pedido') + ') e mude o pedido para Cancelado no Painel ADM. O livro volta sozinho ao estoque.</p>', { texto: 'Abrir Painel ADM', link: siteLivros(env) + '/admin#pedidos' })); } catch (e) { console.error('email cancelamento', e); }
+    try { await avisarEquipe(env, 'Cliente pediu para cancelar o pedido ' + id, emailPadrao(env, 'Pedido de cancelamento', '<p>O pedido <strong>' + escHtml(id) + '</strong> já está pago e o cliente pediu o cancelamento.</p><p>Devolva o valor na forma de pagamento usada (' + ({ mercadopago: 'Mercado Pago', pagarme: 'Pagar.me', infinitepay: 'InfinitePay' }[p.pagamentoOnline && p.pagamentoOnline.gateway] || 'veja no pedido') + ') e mude o pedido para Cancelado no Painel ADM. O livro volta sozinho ao estoque.</p>', { texto: 'Abrir Painel ADM', link: siteLivros(env) + '/admin#pedidos' })); } catch (e) { console.error('email cancelamento', e); }
   }
   return json({ ok: true, status: 'pago', solicitado: true, mensagem: 'Recebemos seu pedido de cancelamento. A equipe vai devolver o valor e confirmar.' });
 }
@@ -1644,6 +1647,7 @@ async function salvarConfig(req, env, chave) {
   if (chave === 'frete') return salvarFreteLoja(req, env);
   if (chave === 'google') return salvarGoogle(req, env);
   if (chave === 'pagamento') return salvarPagamento(req, env);
+  if (chave === 'envios') return salvarEnvios(req, env);
   const b = await corpo(req), bruto = Array.isArray(b.dados) ? b.dados : [];
   // Banners são objetos (imagem + textos). "ocultos" é uma lista de textos curtos.
   const dados = chave.startsWith('banners_') ? limparBanners(bruto) : bruto.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 500);
@@ -2095,7 +2099,7 @@ async function correiosPacotes(env, itens, qtdAvulsa) {
   const padraoPeso = Math.max(50, Number(env.CORREIOS_PESO_LIVRO) || 400);
   const pm = String(env.CORREIOS_MEDIDAS || '23x16x3').split(/x/i).map(Number);
   const padrao = { c: pm[0] || 23, l: pm[1] || 16, a: pm[2] || 3 };
-  const origemPadrao = soNum(env.CORREIOS_CEP_ORIGEM);
+  const origemPadrao = soNum(env.CORREIOS_CEP_ORIGEM), centro = env.DB ? await centroEnvio(env) : null;
   const fis = (Array.isArray(itens) ? itens : []).filter((i) => i && i.tipo !== 'vale' && i.formato !== 'ebook' && i.formato !== 'audio').slice(0, 50);
   if (!fis.length) fis.push({ qty: Math.min(50, Math.max(1, parseInt(qtdAvulsa, 10) || 1)) });
   const contas = {}, grupos = {};
@@ -2113,6 +2117,7 @@ async function correiosPacotes(env, itens, qtdAvulsa) {
     const lg = nPos(l.largura) || nPos(ent.larg) || padrao.l;
     const a = nPos(l.espessura) || nPos(ent.alt) || padrao.a;
     let origem = soNum(l.cepOrigem); if (origem.length !== 8) origem = soNum(ent.cep); if (origem.length !== 8) origem = origemPadrao;
+    if (centro) origem = centro.cep;
     const g = grupos[origem] = grupos[origem] || { origem, peso: 0, comprimento: 0, largura: 0, altura: 0, livros: 0 };
     g.peso += peso * qtd; g.livros += qtd;
     // Livros deitados um sobre o outro: maior comprimento, maior largura e soma das espessuras.
@@ -2985,7 +2990,7 @@ async function confirmarRetorno(env, id, b) {
 // Reserva para o aviso que não chegou: lê os pagamentos mexidos nos últimos 3 dias e libera os pedidos que ainda esperam.
 const CRON_PAGAMENTO = '*/10 * * * *';
 async function conferirPendentesMercadoPago(env) {
-  const saida = { verificados: 0, mudaram: [], erros: [] };
+  const saida = { verificados: 0, mudaram: [], erros: [], vistos: null };
   if (!temMercadoPago(env)) return saida;
   const rs = await env.DB.prepare("SELECT id FROM pedidos WHERE criado > ? AND dados LIKE '%\"status\":\"aguardando_pagamento\"%' AND dados LIKE '%\"mercadopago%'").bind(new Date(Date.now() - 7 * 864e5).toISOString()).all();
   const esperando = new Set(rs.results.map((x) => x.id)); saida.verificados = esperando.size;
@@ -2994,13 +2999,25 @@ async function conferirPendentesMercadoPago(env) {
   ex.results.forEach((x) => esperando.add(x.id));
   if (!esperando.size) return saida;
   const q = await mpApi(env, 'GET', '/v1/payments/search?sort=date_last_updated&criteria=desc&range=date_last_updated&begin_date=NOW-3DAYS&end_date=NOW&limit=100');
-  if (!q.ok || !q.d) throw new Error('O Mercado Pago respondeu ' + q.status + ' ao consultar os pagamentos: ' + JSON.stringify(q.d || {}).slice(0, 200));
-  for (const x of (q.d.results || [])) {
-    const id = String(x.external_reference || '');
-    if (x.status !== 'approved' || !esperando.has(id)) continue;
+  if (q.status === 401 || q.status === 403) throw new Error('O Mercado Pago recusou o Access Token (' + q.status + ').');
+  if (q.ok && q.d) saida.vistos = (q.d.results || []).length;
+  else saida.erros.push('A lista de pagamentos falhou (' + q.status + '): ' + JSON.stringify(q.d || {}).slice(0, 200));
+  const liberar = async (x, id) => {
     esperando.delete(id);
-    try { const r = await conferirMercadoPago(env, x.id, id); if (r && r.pago) saida.mudaram.push(id); else saida.erros.push(id + ': pagamento encontrado, mas o pedido não foi liberado.'); }
+    try { const r = await conferirMercadoPago(env, x.id, id); if (r && r.pago) saida.mudaram.push(id); else { const l = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), y = l && JSON.parse(l.dados); saida.erros.push(id + ': pagamento encontrado, mas o pedido não foi liberado. ' + ((y && y.pagamentoErro) || '')); } }
     catch (e) { saida.erros.push(id + ': ' + String(e && e.message || e)); }
+  };
+  for (const x of ((q.ok && q.d && q.d.results) || [])) {
+    const id = String(x.external_reference || '');
+    if (x.status === 'approved' && esperando.has(id)) await liberar(x, id);
+  }
+  // O que não veio na lista é procurado pelo número do pedido, um por um.
+  for (const id of rs.results.map((x) => x.id).filter((x) => esperando.has(x)).slice(-10)) {
+    const s = await mpApi(env, 'GET', '/v1/payments/search?sort=date_created&criteria=desc&external_reference=' + encodeURIComponent(id));
+    if (!s.ok || !s.d) { saida.erros.push(id + ': a busca falhou (' + s.status + ').'); continue; }
+    const l = (s.d.results || []).filter((x) => String(x.external_reference || '') === id), x = l.find((y) => y.status === 'approved');
+    if (x) await liberar(x, id);
+    else (saida.situacao = saida.situacao || []).push(id + ': ' + (l.length ? ({ pending: 'pagamento ainda pendente', in_process: 'pagamento em análise', rejected: 'pagamento recusado', cancelled: 'pagamento cancelado ou vencido', refunded: 'valor devolvido' }[l[0].status] || l[0].status) : 'nenhum pagamento encontrado nesta conta'));
   }
   return saida;
 }
@@ -3020,6 +3037,43 @@ async function mercadoPagoTeste(env) {
 // Roda uma vez por pedido, assim que o pagamento é confirmado: cria a pré-postagem de cada envio pelos Correios e
 // avisa comprador, autores e plataforma. O que falhar fica anotado no pedido, e o botão do ADM tenta só o que faltou.
 const EMAIL_PLATAFORMA = 'contato@solucoesomega.com.br';
+// ADM > Logística Correios: de onde os livros saem (centro de distribuição) e quem da equipe recebe os avisos de venda.
+async function enviosSalvo(env) {
+  const row = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'envios'").first(); let d = {}; try { d = JSON.parse(row.dados) || {}; } catch (e) {}
+  return { centro: Object.assign({ ligado: false, nome: '', doc: '', cep: '', rua: '', num: '', bairro: '', cidade: '', uf: '' }, d.centro), avisos: Array.isArray(d.avisos) && d.avisos.length ? d.avisos : [EMAIL_PLATAFORMA] };
+}
+async function centroEnvio(env) { const c = (await enviosSalvo(env)).centro; return c.ligado ? c : null; }
+async function salvarEnvios(req, env) {
+  const b = (await corpo(req)).dados || {}, x = b.centro || {}, t = (v, n) => texto(v, n).trim();
+  const centro = { ligado: x.ligado === true, nome: t(x.nome, 50), doc: soNum(x.doc).slice(0, 14), cep: soNum(x.cep).slice(0, 8), rua: t(x.rua, 50), num: t(x.num, 6), bairro: t(x.bairro, 30), cidade: t(x.cidade, 30), uf: t(x.uf, 2).toUpperCase() };
+  if (centro.ligado) {
+    const falta = []; if (!centro.nome) falta.push('nome'); if (![11, 14].includes(centro.doc.length)) falta.push('CNPJ ou CPF completo'); if (centro.cep.length !== 8) falta.push('CEP com 8 números');
+    if (!centro.rua) falta.push('rua'); if (!centro.num) falta.push('número (ou S/N)'); if (!centro.bairro) falta.push('bairro'); if (!centro.cidade) falta.push('cidade'); if (!UFS.includes(centro.uf)) falta.push('UF');
+    if (falta.length) throw new Falha('Complete o centro de distribuição: ' + falta.join(', ') + '.');
+  }
+  const avisos = [...new Set((Array.isArray(b.avisos) ? b.avisos : []).map((e) => t(e, 120).toLowerCase()).filter(Boolean))];
+  const ruim = avisos.find((e) => !/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(e)); if (ruim) throw new Falha('E-mail inválido: ' + ruim);
+  if (!avisos.length) throw new Falha('Informe pelo menos um e-mail para os avisos de venda.');
+  if (avisos.length > 5) throw new Falha('Use no máximo 5 e-mails.');
+  await gravarConfigObj(env, 'envios', { centro, avisos }); return json({ dados: { centro, avisos } });
+}
+// Sai do centro tudo o que não tem taxa fixa, frete grátis ou retirada definidos pelo próprio autor.
+function doCentro(centro, p, e) {
+  if (!centro || !e) return centro;
+  const g = ((p.frete && p.frete.grupos) || []).find((x) => e.k === x.k + '~' + e.autorId);
+  return ['correios', 'melhorenvio'].includes(e.modo) || !g || g.nivel === 'loja' ? centro : null;
+}
+function mesmoPacote(p, e) { const g = e.k.split('~')[0]; return (p.envios || []).filter((x) => x.k.split('~')[0] === g && (x.rastreio || '') === (e.rastreio || '')); }
+// Um e-mail para cada contato. "enviados" guarda quem já recebeu, para uma nova tentativa não repetir.
+async function avisarEquipe(env, assunto, html, enviados) {
+  const para = (await enviosSalvo(env)).avisos, ok = enviados || {};
+  for (const e of para) if (!ok[e]) ok[e] = await enviarEmail(env, e, assunto, html);
+  return para.every((e) => ok[e]);
+}
+async function testarAvisosEquipe(env) {
+  const ok = {}; await avisarEquipe(env, 'Teste: avisos de venda da loja', emailPadrao(env, 'Teste dos avisos de venda', '<p>Este contato está cadastrado para receber os avisos de pedido pago da loja.</p>'), ok);
+  return json({ enviados: Object.keys(ok).filter((e) => ok[e]), falharam: Object.keys(ok).filter((e) => !ok[e]) });
+}
 async function mudarPedido(env, id, muda) {
   for (let t = 0; t < 5; t++) {
     const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(); if (!row) return null;
@@ -3035,10 +3089,12 @@ async function avisarPago(env, id, deNovo) {
     x.avisosPago = Object.assign({ autores: {} }, x.avisosPago, { em: agora() });
   });
   if (!p) return null;
-  const pre = {};
+  const pre = {}, centro = await centroEnvio(env);
   for (const e of (p.envios || [])) {
-    if (e.modo !== 'correios' || e.rastreio || e.status !== 'pendente') continue;
-    try { pre[e.k] = await criarPrePostagem(env, p, e); } catch (x) { pre[e.k] = { erro: String(x && x.message || x).slice(0, 300), em: agora() }; console.error('pré-postagem', id, pre[e.k].erro); }
+    if (pre[e.k] || e.modo !== 'correios' || e.rastreio || e.status !== 'pendente') continue;
+    // No centro de distribuição, livros de autores diferentes seguem no mesmo pacote, com um código só.
+    const levar = (r) => { for (const x of (centro ? mesmoPacote(p, e) : [e])) pre[x.k] = r; };
+    try { levar(await criarPrePostagem(env, p, e)); } catch (x) { levar({ erro: String(x && x.message || x).slice(0, 300), em: agora() }); console.error('pré-postagem', id, pre[e.k].erro); }
   }
   if (Object.keys(pre).length) {
     p = await mudarPedido(env, id, (x) => { (x.envios || []).forEach((e) => { if (!pre[e.k]) return; e.prepostagem = pre[e.k]; if (pre[e.k].codigo && !e.rastreio) e.rastreio = pre[e.k].codigo; }); }) || p;
@@ -3050,6 +3106,7 @@ async function avisarPago(env, id, deNovo) {
   // E-book tem e-mail próprio, com o acesso. Se ele não saiu antes, o botão do ADM tenta de novo.
   if (deNovo && !p.emailEnviado && (p.leituras || []).length && await emailLivrosLiberados(env, p, p.leituras)) p.emailEnviado = agora();
   feito.comprador = a.comprador || (p.emailEnviado && !itens.some(ehFisico) ? true : await emailPagoComprador(env, p));
+  feito.equipe = Object.assign({}, a.equipe);
   feito.plataforma = a.plataforma || await emailPagoPlataforma(env, p, feito);
   return await mudarPedido(env, id, (x) => { x.avisosPago = Object.assign({}, x.avisosPago, feito); if (p.emailEnviado) x.emailEnviado = p.emailEnviado; }) || p;
 }
@@ -3075,8 +3132,8 @@ async function emailPagoComprador(env, p) {
 }
 async function emailPagoAutor(env, p, aid) {
   const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(aid).first(), u = row && JSON.parse(row.dados); if (!u || !u.email) return false;
-  const meus = (p.itens || []).filter((i) => i && String(i.autorId) === aid && i.tipo !== 'vale'), env2 = (p.envios || []).filter((e) => e.autorId === aid);
-  const envio = env2.map((e) => envioEmail(e) + (e.modo === 'retirada' ? '' : e.prepostagem && e.prepostagem.codigo
+  const meus = (p.itens || []).filter((i) => i && String(i.autorId) === aid && i.tipo !== 'vale'), env2 = (p.envios || []).filter((e) => e.autorId === aid), centro = await centroEnvio(env);
+  const envio = env2.map((e) => envioEmail(e) + (e.modo === 'retirada' ? '' : doCentro(centro, p, e) ? '<p>O livro sai do centro de distribuição da Soluções Omega. Você não precisa postar nada.</p>' : e.prepostagem && e.prepostagem.codigo
     ? '<p>O envio já está registrado nos Correios com o código <strong>' + escHtml(e.prepostagem.codigo) + '</strong>. No painel, informe a nota fiscal ou a DC-e, baixe a etiqueta, cole no pacote e poste em uma agência.</p>'
     : '<p>Prepare o pacote com a nota fiscal ou a DC-e, poste e informe o código de rastreio no painel.</p>')).join('');
   return enviarEmail(env, u.email, 'Você vendeu! Pedido ' + p.id + ' pago', emailPadrao(env, 'Você tem uma venda paga',
@@ -3086,10 +3143,10 @@ async function emailPagoAutor(env, p, aid) {
 async function emailPagoPlataforma(env, p, feito) {
   const c = p.cliente || {}, o = p.pagamentoOnline || {}, falhas = Object.keys(feito.autores).filter((k) => !feito.autores[k]).length;
   const envios = (p.envios || []).map((e) => '<li>' + escHtml(e.nome) + ' · ' + escHtml(e.titulos.join(', ')) + (e.autor ? ' · ' + escHtml(e.autor) : '') + (e.modo !== 'correios' || !e.prepostagem ? '' : e.prepostagem.codigo ? ' · registrado nos Correios: <strong>' + escHtml(e.prepostagem.codigo) + '</strong>' : ' · <strong style="color:#b42318">não registrado nos Correios: ' + escHtml(e.prepostagem.erro) + '</strong>') + '</li>').join('');
-  return enviarEmail(env, EMAIL_PLATAFORMA, 'Pedido pago: ' + p.id + ' (' + reaisTxt(valorPago(p)) + ')', emailPadrao(env, 'Pedido pago',
+  return avisarEquipe(env, 'Pedido pago: ' + p.id + ' (' + reaisTxt(valorPago(p)) + ')', emailPadrao(env, 'Pedido pago',
     '<p>Pedido <strong>' + escHtml(p.id) + '</strong>, ' + reaisTxt(valorPago(p)) + (o.pago ? ', pago por ' + escHtml(OPERADORAS[o.gateway] || 'pagamento online') + (o.metodo ? ' (' + escHtml(o.metodo) + ')' : '') : '') + '.</p><p>Comprador: ' + escHtml(c.nome || '') + ' · ' + escHtml(c.email || p.leitorEmail || '') + '</p>' +
     listaItensEmail((p.itens || []).filter(Boolean)) + (envios ? '<p>Envios:</p><ul style="padding-left:18px">' + envios + '</ul>' : '') + (falhas ? '<p><strong style="color:#b42318">O e-mail para ' + falhas + ' autor(es) não saiu.</strong></p>' : ''),
-    { texto: 'Abrir os pedidos', link: siteLivros(env) + '/admin#pedidos' }));
+    { texto: 'Abrir os pedidos', link: siteLivros(env) + '/admin#pedidos' }), feito.equipe);
 }
 // Pré-postagem (API Correios v1): registra o envio e devolve o código do objeto. A cobrança só acontece na postagem, no
 // cartão de postagem do Worker. A chave da NF-e ou da DC-e entra depois, quando o vendedor salva o documento.
@@ -3111,11 +3168,12 @@ async function criarPrePostagem(env, p, e) {
   const cepR = r.cep.length === 8 ? await correiosCep(env, r.cep) : null, ce = (cepR && cepR.endereco) || {};
   // O autor digita o endereço em um campo só: "Rua X, 123 - Bairro". Rua e bairro do CEP, quando existem, valem mais.
   const partes = /^(.*?)[,\s]+(?:n[º°o.]*\s*)?(\d{1,6}|s\/?n)\b[\s,-]*(.*)$/i.exec(r.endereco) || ['', r.endereco, '', ''];
-  const rua = ce.rua || partes[1], num = partes[2] || 'S/N', bairro = ce.bairro || partes[3].split(/\s+-\s+|,/).pop(), falta = [];
+  const cd = r.centro, rua = cd ? cd.rua : ce.rua || partes[1], num = cd ? cd.num : partes[2] || 'S/N', bairro = cd ? cd.bairro : ce.bairro || partes[3].split(/\s+-\s+|,/).pop(), falta = [];
   if (!r.nome) falta.push('nome'); if (![11, 14].includes(r.doc.length)) falta.push('CPF ou CNPJ'); if (r.cep.length !== 8) falta.push('CEP'); if (!rua) falta.push('rua'); if (!bairro) falta.push('bairro');
   if (!(r.cidade || ce.cidade)) falta.push('cidade'); if (!(r.uf || ce.uf)) falta.push('UF');
-  if (falta.length) throw new Falha('Faltam dados do remetente' + (e.autor ? ' (' + e.autor + ')' : '') + ': ' + falta.join(', ') + '.');
-  const itens = (p.itens || []).filter((i) => ehFisico(i) && String(i.autorId) === e.autorId && e.livros.includes(i.livroId)), pac = (await correiosPacotes(env, itens))[0], lim = (v, n) => texto(v, n).trim();
+  if (falta.length) throw new Falha('Faltam dados do remetente' + (e.autor ? ' (' + e.autor + ')' : '') + ': ' + falta.join(', ') + '. Se o livro sai do centro de distribuição, cadastre em Logística Correios.');
+  const juntos = cd ? mesmoPacote(p, e) : [e];
+  const itens = (p.itens || []).filter((i) => ehFisico(i) && juntos.some((x) => String(i.autorId) === x.autorId && x.livros.includes(i.livroId))), pac = (await correiosPacotes(env, itens))[0], lim = (v, n) => texto(v, n).trim();
   const q = await correiosEnviar(env, 'POST', '/prepostagem/v1/prepostagens', {
     remetente: { nome: lim(r.nome, 50), cpfCnpj: r.doc, endereco: { cep: r.cep, logradouro: lim(rua, 50), numero: num.toUpperCase().replace('SN', 'S/N'), bairro: lim(bairro, 30), cidade: lim(ce.cidade || r.cidade, 30), uf: String(ce.uf || r.uf).toUpperCase() } },
     destinatario: { nome: lim(t.nome, 50), ...(t.doc ? { cpfCnpj: t.doc } : {}), ...(p.cliente.email ? { email: lim(p.cliente.email, 50) } : {}), ...foneCorreios(t.whats), endereco: { cep: t.cep, logradouro: lim(t.rua, 50), numero: lim(t.num, 6) || 'S/N', ...(t.comp ? { complemento: lim(t.comp, 30) } : {}), bairro: lim(t.bairro, 30) || 'Centro', cidade: lim(t.cidade, 30), uf: String(t.uf).toUpperCase(), regiao: String(t.uf).toUpperCase() } },

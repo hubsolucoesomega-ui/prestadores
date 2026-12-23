@@ -868,7 +868,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }
     r = xhr('GET', '/api/estado');
     if (r.status !== 200 || !r.data || !r.data.db) return;
-    API.on = true;
+    API.on = true; API.centroEnvio = !!r.data.centroEnvio;
     if (CTX === 'painel') {
       var s = sess();
       if (s && s.token) {
@@ -1372,6 +1372,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if (!(r.doc || c.cnpj || c.cpf)) falta.push('CPF ou CNPJ'); if (!(r.endereco || c.endereco)) falta.push('endereço'); if (!(r.cidade || c.city)) falta.push('cidade');
       if (!(r.uf || c.state || c.uf)) falta.push('estado'); if (String(e.cep || '').replace(/\D/g, '').length !== 8) falta.push('CEP');
     }
+    // Com centro de distribuição, quem envia é a equipe: o autor não precisa completar o remetente.
+    if (S.api.centroEnvio && falta.length) { falta = []; html = '<div class="notice">📦 <span>Os livros enviados pelos Correios saem do centro de distribuição da Soluções Omega. Você não precisa postar nem preencher o remetente.</span></div>'; }
     if (falta.length) html = '<div class="notice warn">📦 <span><strong>Complete seus dados de remetente antes do próximo envio.</strong><br>Falta: ' + esc(falta.join(', ')) + '. Eles saem na etiqueta. Todo pacote também precisa de nota fiscal ou da DC-e, a declaração feita no aplicativo DCe ou nos Correios.<br>' +
       '<button class="btn btn-navy btn-sm" type="button" data-goto="entregas" style="margin-top:8px">Preencher agora</button></span></div>';
     document.querySelectorAll('[data-aviso-remetente]').forEach(function (x) { x.innerHTML = html; });

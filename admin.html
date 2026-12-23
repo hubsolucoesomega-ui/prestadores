@@ -578,6 +578,24 @@ function FreteForm(host, opts) {
           <div style="margin-top:10px"><button class="btn btn-navy" type="button" id="lg-testar">Testar conexão</button></div>
         </div>
         <div class="card">
+          <div class="card-h"><h3>Centro de distribuição e avisos de venda</h3></div>
+          <label style="display:flex;gap:8px;align-items:center;margin:0 0 4px;font-weight:600"><input type="checkbox" id="cd-ligado" style="width:auto;height:auto">Os livros saem do nosso centro de distribuição</label>
+          <p class="meta" style="margin:0 0 12px">Com isto ligado, o frete é calculado a partir deste CEP e a etiqueta sai com estes dados. O autor não precisa preencher remetente nem postar.</p>
+          <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+            <div class="field"><label for="cd-nome">Nome ou empresa</label><input id="cd-nome" maxlength="50"></div>
+            <div class="field"><label for="cd-doc">CNPJ ou CPF</label><input id="cd-doc" inputmode="numeric" maxlength="18"></div>
+            <div class="field"><label for="cd-cep">CEP</label><input id="cd-cep" inputmode="numeric" maxlength="9" placeholder="00000-000"></div>
+            <div class="field"><label for="cd-rua">Rua ou avenida</label><input id="cd-rua" maxlength="50"></div>
+            <div class="field"><label for="cd-num">Número</label><input id="cd-num" maxlength="6" placeholder="S/N se não tiver"></div>
+            <div class="field"><label for="cd-bairro">Bairro</label><input id="cd-bairro" maxlength="30"></div>
+            <div class="field"><label for="cd-cidade">Cidade</label><input id="cd-cidade" maxlength="30"></div>
+            <div class="field"><label for="cd-uf">Estado (UF)</label><input id="cd-uf" maxlength="2" placeholder="PR"></div>
+          </div>
+          <div class="field" style="margin:14px 0 12px"><label for="cd-avisos">E-mails da plataforma que recebem os avisos de venda</label><textarea id="cd-avisos" rows="3" placeholder="Um e-mail por linha"></textarea><div class="hint">Um por linha, até 5. O comprador e o autor já recebem no e-mail do cadastro deles.</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-navy" type="button" id="cd-salvar">Salvar</button><button class="btn btn-ghost" type="button" id="cd-testar">Enviar e-mail de teste</button></div>
+          <div id="cd-res" class="notice" style="margin-top:10px" hidden></div>
+        </div>
+        <div class="card">
           <div class="card-h"><h3>Operadora de pagamento</h3></div>
           <p class="meta" style="margin:0 0 10px">Só a equipe vê esta escolha. O cliente vê apenas Pix, cartão e boleto.</p>
           <div class="field"><label for="pg-principal">Operadora que recebe os pagamentos</label><select id="pg-principal"></select></div>
@@ -1477,7 +1495,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if ($('pane-logistica').classList.contains('active')) carregarConfigLogistica();
   }
   function carregarConfigLogistica() {
-    carregarPagamento();
+    carregarPagamento(); carregarEnvios();
     var box = $('lg-config'); box.className = 'notice';
     try {
       var r = S.call('GET', '/api/correios/estado', null, '');
@@ -1526,6 +1544,32 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   $('lg-testar').onclick = function () { testeAdmin(this, $('lg-config'), '/api/admin/correios/teste', resultadoCorreios); };
   $('pg-mp-parcelas').innerHTML = $('pg-parcelas').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return '<option value="' + n + '">' + (n === 1 ? 'Só à vista' : 'Até ' + n + 'x') + '</option>'; }).join('');
   var PG_NOMES = [['mercadopago', 'Mercado Pago'], ['pagarme', 'Pagar.me'], ['infinitepay', 'InfinitePay']];
+  var CD_CAMPOS = ['nome', 'doc', 'cep', 'rua', 'num', 'bairro', 'cidade', 'uf'];
+  function mostrarEnvios(d, cepPadrao) {
+    $('cd-ligado').checked = d.centro.ligado; CD_CAMPOS.forEach(function (c) { $('cd-' + c).value = d.centro[c] || ''; });
+    if (!d.centro.cep && cepPadrao) { $('cd-cep').value = cepPadrao; cdBuscaCep(); }
+    $('cd-avisos').value = d.avisos.join('\n');
+  }
+  function carregarEnvios() { try { var r = rpCall('GET', '/api/admin/envios'); mostrarEnvios(r.dados, r.cepPadrao); } catch (e) {} }
+  function cdBuscaCep() {
+    var cep = $('cd-cep').value.replace(/\D/g, ''); if (cep.length !== 8) return;
+    fetch('/api/correios/cep/' + cep).then(function (r) { return r.json(); }).then(function (r) {
+      var e = r && r.endereco; if (!e || $('cd-cep').value.replace(/\D/g, '') !== cep) return;
+      ['rua', 'bairro', 'cidade', 'uf'].forEach(function (c) { if (e[c]) $('cd-' + c).value = e[c]; });
+    }).catch(function () {});
+  }
+  $('cd-cep').onchange = cdBuscaCep;
+  function cdSalvar() {
+    var c = { ligado: $('cd-ligado').checked }; CD_CAMPOS.forEach(function (x) { c[x] = $('cd-' + x).value.trim(); });
+    return guard(function () { mostrarEnvios(rpCall('PUT', '/api/admin/config/envios', { dados: { centro: c, avisos: $('cd-avisos').value.split(/[\s,;]+/).filter(Boolean) } }).dados); });
+  }
+  $('cd-salvar').onclick = function () { if (cdSalvar()) toast('Centro de distribuição e avisos salvos.'); };
+  $('cd-testar').onclick = function () {
+    if (!cdSalvar()) return; var box = $('cd-res'); box.hidden = false;
+    testeAdmin(this, box, '/api/admin/envios/teste', function (r) {
+      return [(r.enviados.length ? '✅ Teste enviado para ' + esc(r.enviados.join(', ')) + '. Confira também a caixa de spam.' : '') + (r.falharam.length ? '<br>❌ Não saiu para ' + esc(r.falharam.join(', ')) + '.' : ''), !r.falharam.length];
+    });
+  };
   function carregarPagamento() {
     try {
       var r = rpCall('GET', '/api/admin/pagamento');
@@ -2643,7 +2687,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-env-abrir]'); if (!b) return; var ref = b.dataset.envAbrir, i = ref.indexOf('|');
-    abrirEnvio({ base: '/api/admin/pedidos/', pedido: ref.slice(0, i), envio: ref.slice(i + 1), chamar: rpCall, ondeCompletar: 'Complete em Prestadores e Autores > Editar; o CEP fica no painel do autor, em Entregas.',
+    abrirEnvio({ base: '/api/admin/pedidos/', pedido: ref.slice(0, i), envio: ref.slice(i + 1), chamar: rpCall, ondeCompletar: 'Se o livro sai do centro de distribuição, complete em Logística Correios. Se sai do autor, ele completa em Entregas, no painel dele.',
       chave: function () { try { return sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (x) { return ''; } } });
   });
   // ---------- filtros por data, autor e livro ----------
@@ -2758,7 +2802,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if (d.mudaram.length) setTimeout(function () { location.reload(); }, 2500);
       return ['✅ ' + d.verificados + ' pedido(s) do Mercado Pago aguardando. ' + (d.mudaram.length ? 'Pagos: ' + esc(d.mudaram.join(', ')) + '. Recarregando...' : 'Nenhum pagamento novo encontrado.') +
         ' Último aviso do Mercado Pago: ' + (d.ultimoAviso ? esc(new Date(d.ultimoAviso).toLocaleString('pt-BR')) : 'nenhum recebido desde esta versão') + '.' +
-        (d.erros.length ? '<br>⚠️ ' + esc(d.erros.slice(0, 3).join(' · ')) : ''), true];
+        (d.situacao && d.situacao.length ? '<br>' + d.situacao.map(esc).join('<br>') : '') + (d.vistos === 0 ? '<br>⚠️ A conta ligada ao site não tem nenhum pagamento nos últimos 3 dias. Confira se o Access Token é da mesma conta do Mercado Pago que recebeu o dinheiro.' : '') +
+        (d.erros.length ? '<br>⚠️ ' + d.erros.slice(0, 5).map(esc).join('<br>⚠️ ') : ''), true];
     });
   };
   $('pd-rastreio-agora').onclick = function () {
