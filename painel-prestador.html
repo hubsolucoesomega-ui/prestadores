@@ -250,6 +250,106 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 </style>
 </head>
 <body>
+<style>
+.ff{display:grid;gap:12px;font-size:14px}
+.ff label.ff-l{display:flex;align-items:center;gap:8px;font-weight:700;margin:0;cursor:pointer}
+.ff input[type=checkbox],.ff input[type=radio]{width:auto!important;height:auto!important;margin:0;flex:none}
+.ff-bloco{border:1px solid var(--line-2,#dfe3ea);border-radius:12px;padding:12px}
+.ff-corpo{margin-top:10px;display:grid;gap:8px}
+.ff-hint{color:var(--muted,#667085);font-size:12.5px;margin-top:4px;line-height:1.45}
+.ff-reg{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ff-reg select,.ff-reg input,.ff-txt{border:1.5px solid var(--line-2,#dfe3ea);border-radius:10px;padding:8px 10px;font:inherit;background:#fff;min-width:0;height:auto}
+.ff-reg select{flex:1 1 150px;width:auto}.ff-reg input.ff-cid{flex:2 1 170px;width:auto}.ff-reg input.ff-val{flex:1 1 100px;width:auto}
+.ff-txt{width:100%;box-sizing:border-box}
+.ff-x,.ff-add{background:none!important;border:0;width:auto!important;color:var(--muted,#667085);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;padding:6px 2px;justify-self:start}
+.ff-add{color:#0f3a66;font-weight:700}
+</style>
+<script>
+// Formulário "formas de entrega", igual na loja (ADM), no autor e no livro.
+// opts.herda = texto da opção "usar o padrão" (sem ela, a escolha é obrigatória). get() devolve null quando usa o padrão.
+function FreteForm(host, opts) {
+  opts = opts || {};
+  var UFS = [['AC', 'Acre'], ['AL', 'Alagoas'], ['AP', 'Amapá'], ['AM', 'Amazonas'], ['BA', 'Bahia'], ['CE', 'Ceará'], ['DF', 'Distrito Federal'], ['ES', 'Espírito Santo'], ['GO', 'Goiás'], ['MA', 'Maranhão'], ['MT', 'Mato Grosso'], ['MS', 'Mato Grosso do Sul'], ['MG', 'Minas Gerais'], ['PA', 'Pará'], ['PB', 'Paraíba'], ['PR', 'Paraná'], ['PE', 'Pernambuco'], ['PI', 'Piauí'], ['RJ', 'Rio de Janeiro'], ['RN', 'Rio Grande do Norte'], ['RS', 'Rio Grande do Sul'], ['RO', 'Rondônia'], ['RR', 'Roraima'], ['SC', 'Santa Catarina'], ['SP', 'São Paulo'], ['SE', 'Sergipe'], ['TO', 'Tocantins']];
+  var nome = 'ff' + Math.random().toString(36).slice(2, 8), D = null, proprio = false;
+  var esc = function (t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var num = function (v) { var s = String(v == null ? '' : v).replace(/[^\d.,]/g, ''); if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); var n = parseFloat(s); return isFinite(n) && n > 0 ? n : 0; };
+  var dinheiro = function (v) { return v ? String(Number(v).toFixed(2)).replace('.', ',') : ''; };
+  function vazio() { return { correios: false, melhorenvio: false, fixo: { on: false, prazo: '', regras: [{ uf: '', cidade: '', valor: '' }] }, gratis: { on: false, min: '', regras: [] }, retirada: { on: false, local: '' } }; }
+  function linha(tipo, q, i) {
+    return '<div class="ff-reg" data-t="' + tipo + '" data-i="' + i + '"><select data-c="uf" aria-label="Estado"><option value="">' + (tipo === 'fixo' ? 'Todo o Brasil' : 'Escolha o estado') + '</option>' +
+      UFS.map(function (u) { return '<option value="' + u[0] + '"' + (q.uf === u[0] ? ' selected' : '') + '>' + u[1] + '</option>'; }).join('') + '</select>' +
+      '<input class="ff-cid" data-c="cidade" aria-label="Cidade" maxlength="80" placeholder="Cidade (vazio = estado todo)" value="' + esc(q.cidade) + '"' + (q.uf ? '' : ' hidden') + '>' +
+      (tipo === 'fixo' ? '<input class="ff-val" data-c="valor" aria-label="Valor em reais" inputmode="decimal" placeholder="R$ 15,00" value="' + esc(typeof q.valor === 'number' ? dinheiro(q.valor) : q.valor) + '">' : '') +
+      '<button type="button" class="ff-x" data-x="1">Remover</button></div>';
+  }
+  function bloco(k, titulo, dica, corpo) {
+    var on = typeof D[k] === 'boolean' ? D[k] : D[k].on;
+    return '<div class="ff-bloco"><label class="ff-l"><input type="checkbox" data-on="' + k + '"' + (on ? ' checked' : '') + '>' + titulo + '</label><div class="ff-hint">' + dica + '</div>' + (on && corpo ? '<div class="ff-corpo">' + corpo + '</div>' : '') + '</div>';
+  }
+  function desenhar() {
+    var h = '';
+    if (opts.herda) h += '<div style="display:grid;gap:8px"><label class="ff-l"><input type="radio" name="' + nome + '" value="0"' + (proprio ? '' : ' checked') + '>' + esc(opts.herda) + '</label><label class="ff-l"><input type="radio" name="' + nome + '" value="1"' + (proprio ? ' checked' : '') + '>' + esc(opts.proprio) + '</label></div>';
+    if (proprio || !opts.herda) {
+      h += bloco('correios', 'Correios (SEDEX e PAC)', 'O valor é calculado pelo CEP do comprador.') +
+        bloco('melhorenvio', 'Melhor Envio', 'Transportadoras do Melhor Envio, com valor calculado pelo CEP do comprador.' + (opts.avisoMe ? ' ' + esc(opts.avisoMe) : '')) +
+        bloco('fixo', 'Taxa fixa', 'Exemplo: envio pela Lei do Escritor. O vendedor precisa digitar o código de rastreio de cada venda.',
+          '<div class="ff-hint" style="margin:0">Valor por região. Vale sempre a regra mais específica: cidade, depois estado, depois Brasil. Sem regra para a região, a taxa fixa não aparece para o comprador.</div>' +
+          D.fixo.regras.map(function (q, i) { return linha('fixo', q, i); }).join('') + '<button type="button" class="ff-add" data-add="fixo">+ Adicionar estado ou cidade</button>' +
+          '<input class="ff-txt" data-campo="prazo" aria-label="Prazo" maxlength="60" placeholder="Prazo (ex.: 10 a 15 dias úteis)" value="' + esc(D.fixo.prazo) + '">') +
+        bloco('gratis', 'Frete grátis', 'O comprador não paga o envio.',
+          '<input class="ff-txt" data-campo="min" aria-label="Compra mínima" inputmode="decimal" placeholder="Compra mínima em R$ (vazio = qualquer valor)" value="' + esc(typeof D.gratis.min === 'number' ? dinheiro(D.gratis.min) : D.gratis.min) + '">' +
+          '<div class="ff-hint" style="margin:0">' + (D.gratis.regras.length ? 'Grátis só para estes lugares:' : 'Grátis para todo o Brasil. Adicione estados ou cidades para limitar.') + '</div>' +
+          D.gratis.regras.map(function (q, i) { return linha('gratis', q, i); }).join('') + '<button type="button" class="ff-add" data-add="gratis">+ Adicionar estado ou cidade</button>') +
+        bloco('retirada', 'Retirada no local', 'O comprador busca o livro e não paga envio.',
+          '<input class="ff-txt" data-campo="local" aria-label="Local de retirada" maxlength="200" placeholder="Endereço e horário de retirada" value="' + esc(D.retirada.local) + '">');
+    }
+    host.innerHTML = '<div class="ff">' + h + '</div>';
+  }
+  host.onchange = function (e) {
+    var t = e.target, r = t.closest('.ff-reg');
+    if (t.name === nome) { proprio = t.value === '1'; desenhar(); }
+    else if (t.dataset.on) { var k = t.dataset.on; if (typeof D[k] === 'boolean') D[k] = t.checked; else D[k].on = t.checked; desenhar(); }
+    else if (r && t.dataset.c === 'uf') { var q = D[r.dataset.t].regras[+r.dataset.i]; q.uf = t.value; if (!q.uf) q.cidade = ''; desenhar(); }
+  };
+  host.oninput = function (e) {
+    var t = e.target, r = t.closest('.ff-reg'), c = t.dataset.campo;
+    if (r && (t.dataset.c === 'cidade' || t.dataset.c === 'valor')) D[r.dataset.t].regras[+r.dataset.i][t.dataset.c] = t.value;
+    else if (c === 'prazo') D.fixo.prazo = t.value; else if (c === 'min') D.gratis.min = t.value; else if (c === 'local') D.retirada.local = t.value;
+  };
+  host.onclick = function (e) {
+    var a = e.target.closest('[data-add]'), x = e.target.closest('[data-x]');
+    if (a) { D[a.dataset.add].regras.push({ uf: '', cidade: '', valor: '' }); desenhar(); }
+    if (x) { var r = x.closest('.ff-reg'); D[r.dataset.t].regras.splice(+r.dataset.i, 1); desenhar(); }
+  };
+  function set(c) {
+    proprio = !!c; var v = vazio(); c = c ? JSON.parse(JSON.stringify(c)) : {};
+    D = { correios: !!c.correios, melhorenvio: !!c.melhorenvio, fixo: Object.assign(v.fixo, c.fixo || {}), gratis: Object.assign(v.gratis, c.gratis || {}), retirada: Object.assign(v.retirada, c.retirada || {}) };
+    if (!(D.fixo.regras || []).length) D.fixo.regras = [{ uf: '', cidade: '', valor: '' }];
+    if (!D.gratis.regras) D.gratis.regras = [];
+    desenhar();
+  }
+  // Devolve a configuração pronta, null (usa o padrão) ou dispara um erro com o que falta.
+  function get() {
+    if (opts.herda && !proprio) return null;
+    if (!(D.correios || D.melhorenvio || D.fixo.on || D.gratis.on || D.retirada.on)) throw new Error('Escolha pelo menos uma forma de entrega.');
+    var o = { correios: D.correios, melhorenvio: D.melhorenvio,
+      fixo: { on: D.fixo.on, prazo: D.fixo.prazo.trim(), regras: D.fixo.regras.map(function (q) { return { uf: q.uf, cidade: String(q.cidade || '').trim(), valor: typeof q.valor === 'number' ? q.valor : num(q.valor) }; }) },
+      gratis: { on: D.gratis.on, min: typeof D.gratis.min === 'number' ? D.gratis.min : num(D.gratis.min), regras: D.gratis.regras.map(function (q) { return { uf: q.uf, cidade: String(q.cidade || '').trim() }; }) },
+      retirada: { on: D.retirada.on, local: D.retirada.local.trim() } };
+    if (o.fixo.on) {
+      if (!o.fixo.regras.length || o.fixo.regras.some(function (q) { return !(q.valor > 0); })) throw new Error('Taxa fixa: informe o valor de cada região.');
+      var vistos = {}; o.fixo.regras.forEach(function (q) { var k = q.uf + '|' + q.cidade.toLowerCase(); if (vistos[k]) throw new Error('Taxa fixa: há duas regras para a mesma região.'); vistos[k] = 1; });
+    } else o.fixo.regras = o.fixo.regras.filter(function (q) { return q.valor > 0; });
+    if (o.gratis.on && o.gratis.regras.some(function (q) { return !q.uf; })) throw new Error('Frete grátis: escolha o estado ou remova a linha vazia.');
+    if (!o.gratis.on) o.gratis.regras = o.gratis.regras.filter(function (q) { return q.uf; });
+    if (o.retirada.on && !o.retirada.local) throw new Error('Retirada no local: informe o endereço.');
+    return o;
+  }
+  set(null);
+  return { set: set, get: get };
+}
+</script>
+
 
 <!-- Ícones (reutilizados com <use>) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -316,7 +416,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     </nav>
     <div class="side-help">
       <svg><use href="#i-help"/></svg>
-      <div><strong>Precisa de ajuda?</strong><p>Fale com nosso suporte</p><a href="#suporte" data-pane="suporte">Contato →</a></div>
+      <div><strong>Precisa de ajuda?</strong><p>Fale com o suporte por e-mail</p><a href="#suporte" data-pane="suporte">Contato →</a></div>
     </div>
   </aside>
 
@@ -447,9 +547,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
               <div class="field"><label for="lv-paginas">Páginas</label><input id="lv-paginas" type="number" min="0" placeholder="Ex.: 220"></div>
               <div class="field"><label for="lv-isbn">ISBN (opcional)</label><input id="lv-isbn" placeholder="000-00-0000-000-0"></div>
               <div class="field"><label for="lv-peso">Peso (gramas) <span class="req">*</span></label><input id="lv-peso" type="number" min="0" step="1" placeholder="Ex.: 350"></div>
-              <div class="field"><label for="lv-altura">Altura (cm)</label><input id="lv-altura" type="number" min="0" step="0.1" placeholder="Ex.: 21"></div>
-              <div class="field"><label for="lv-largura">Largura (cm)</label><input id="lv-largura" type="number" min="0" step="0.1" placeholder="Ex.: 14"></div>
+              <div class="field"><label for="lv-altura">Altura (cm) <span class="req">*</span></label><input id="lv-altura" type="number" min="0" step="0.1" placeholder="Ex.: 21"></div>
+              <div class="field"><label for="lv-largura">Largura (cm) <span class="req">*</span></label><input id="lv-largura" type="number" min="0" step="0.1" placeholder="Ex.: 14"></div>
               <div class="field"><label for="lv-espessura">Espessura (cm)</label><input id="lv-espessura" type="number" min="0" step="0.1" placeholder="Ex.: 2"></div>
+              <div class="field span-2"><label>Formas de entrega deste livro</label><div id="lv-frete"></div></div>
               <div class="field"><label>Capa do livro <span class="req">*</span></label>
                 <label class="drop"><input type="file" id="lv-capa" accept="image/*"><svg><use href="#i-upload"/></svg><div class="t">Enviar capa</div><div class="s">JPG ou PNG</div></label>
                 <div class="media-grid" id="lv-capa-prev"></div>
@@ -485,6 +586,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
           <button class="chip" data-st="concluido" type="button">Concluídos</button>
           <button class="chip" data-st="cancelado" type="button">Cancelados</button>
         </div>
+        <div class="card" style="margin-bottom:14px">
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+            <div class="field" style="flex:1 1 100%"><label for="ped-busca">Buscar venda</label><input id="ped-busca" type="search" placeholder="Produto, número do pedido, nome, e-mail ou CPF do cliente"><div style="color:var(--muted);font-size:12.5px;margin-top:4px" id="ped-busca-msg" aria-live="polite">Para e-mail ou CPF, digite completo.</div></div>
+            <div class="field" style="flex:1 1 180px"><label for="ped-mes">Mês da venda</label><select id="ped-mes"><option value="">Todos os meses</option></select></div>
+            <div class="field" style="flex:1 1 130px"><label for="ped-min">Valor mínimo (R$)</label><input id="ped-min" inputmode="decimal" placeholder="0,00"></div>
+            <div class="field" style="flex:1 1 130px"><label for="ped-max">Valor máximo (R$)</label><input id="ped-max" inputmode="decimal" placeholder="Sem limite"></div>
+            <button class="btn btn-ghost" id="ped-limpar" type="button">Limpar filtros</button>
+          </div>
+          <div id="ped-resumo" aria-live="polite" style="margin-top:14px;font-size:14px;line-height:1.7"></div>
+        </div>
         <div class="card" id="ped-lista"></div>
       </section>
 
@@ -519,15 +630,15 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
         <div class="pane-head"><div><h2>Entregas</h2><p>Dados para o envio dos seus livros físicos.</p></div></div>
         <div class="grid grid-2">
           <div class="card">
-            <div class="card-h"><h3>Origem e transportadoras</h3></div>
+            <div class="card-h"><h3>Remetente</h3></div>
+            <p style="color:var(--muted);font-size:13.5px;margin:0 0 12px">Sai na etiqueta e na ficha de envio.</p>
             <div class="grid">
+              <div class="field"><label for="en-rnome">Nome ou empresa</label><input id="en-rnome" maxlength="120"></div>
+              <div class="field"><label for="en-rdoc">CPF ou CNPJ</label><input id="en-rdoc" inputmode="numeric" maxlength="18"></div>
+              <div class="field"><label for="en-rend">Endereço com número e bairro</label><input id="en-rend" maxlength="200"></div>
+              <div class="field"><label for="en-rcid">Cidade</label><input id="en-rcid" maxlength="80"></div>
+              <div class="field"><label for="en-ruf">Estado (UF)</label><input id="en-ruf" maxlength="2" placeholder="PR"></div>
               <div class="field"><label for="en-cep">CEP de onde você envia</label><input id="en-cep" maxlength="9" placeholder="00000-000"></div>
-              <div class="field"><label>Transportadoras aceitas</label>
-                <div class="chips" id="en-transp" style="margin:0">
-                  <button class="chip" data-t="correios" type="button">Correios</button><button class="chip" data-t="jadlog" type="button">Jadlog</button>
-                  <button class="chip" data-t="latam" type="button">Latam Cargo</button><button class="chip" data-t="azul" type="button">Azul Cargo</button>
-                </div>
-              </div>
             </div>
           </div>
           <div class="card">
@@ -540,7 +651,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
             </div>
           </div>
         </div>
+        <div class="card" style="margin-top:18px"><div class="card-h"><h3>Formas de entrega dos seus livros</h3></div>
+          <p style="color:var(--muted);font-size:13.5px;margin:0 0 12px">Vale para todos os seus livros. Se um livro precisar de outra forma, mude no cadastro dele, em Meus Livros.</p><div id="en-frete"></div></div>
         <div class="form-actions"><button class="btn btn-gold" id="en-salvar" type="button">Salvar dados de entrega</button><span class="msg" id="en-msg"></span></div>
+        <div class="card" id="en-teste" style="margin-top:18px">
+          <div class="card-h"><h3>Testar frete dos Correios</h3></div>
+          <p style="color:var(--muted);font-size:13.5px;margin:0 0 12px">Usa o CEP e as medidas preenchidos acima. É só uma simulação: nada é cobrado.</p>
+          <div class="field" style="max-width:320px"><label for="en-destino">CEP de destino</label><input id="en-destino" inputmode="numeric" maxlength="9" placeholder="00000-000"></div>
+          <button class="btn btn-ghost" id="en-testar" type="button" style="margin-top:12px">Calcular frete</button>
+          <div id="en-teste-res" aria-live="polite" style="margin-top:12px;font-size:14px;line-height:1.7"></div>
+        </div>
       </section>
 
       <!-- AVALIAÇÕES -->
@@ -561,8 +681,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
         <div class="grid grid-2">
           <div class="card link-card">
             <h3 style="font-size:18px">Fale com a equipe</h3>
-            <p class="url">Atendimento por WhatsApp em horário comercial.</p>
-            <a class="btn btn-gold" id="sup-whats" href="https://wa.me/5541999999999" target="_blank" rel="noopener">Chamar no WhatsApp</a>
+            <p class="url">Atendimento somente por e-mail: <strong>contato@solucoesomega.com.br</strong>. Respondemos em horário comercial.</p>
+            <a class="btn btn-gold" id="sup-email" href="mailto:contato@solucoesomega.com.br?subject=Suporte%20-%20Painel%20do%20Prestador">Enviar e-mail</a>
           </div>
           <div class="card">
             <div class="card-h"><h3>Perguntas frequentes</h3></div>
@@ -702,7 +822,20 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
     return { status: x.status, data: d };
   }
+  // Outra aba ou outra pessoa pode ter mudado os dados: ao voltar para esta tela, busca de novo sem recarregar a página.
+  var MUDANCAS = 0, ULTIMA_BUSCA = Date.now();
+  function buscarDeNovo(aoChegar) {
+    if (!API.on || CTX === 'publico' || Date.now() - ULTIMA_BUSCA < 5000) return;
+    var k = CTX === 'admin' ? adminKey() : (sess() || {}).token; if (!k) return;
+    var n = MUDANCAS; ULTIMA_BUSCA = Date.now();
+    fetch(CTX === 'admin' ? '/api/admin/tudo' : '/api/me', { headers: { Authorization: 'Bearer ' + k }, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || n !== MUDANCAS) return;
+      if (CTX === 'admin') { MEM = d.contas || []; setMemK('omega_pedidos', d.pedidos); } else { if (!d.conta) return; MEM = [d.conta]; }
+      snapList('contas', MEM); aoChegar();
+    }).catch(function () {});
+  }
   function call(method, path, body, auth) {
+    if (method !== 'GET') MUDANCAS++;
     var r = xhr(method, path, body, auth);
     if (r.status >= 200 && r.status < 300) return r.data || {};
     var e = new Error((r.data && r.data.erro) || (r.status ? 'Não foi possível salvar no servidor (erro ' + r.status + ').' : 'Sem conexão com o servidor. Verifique a internet e tente de novo.'));
@@ -1086,7 +1219,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     get CATEGORIAS() { return listaCategorias(); }, get GENEROS() { return catalogo().generos; }, catalogo: catalogo, salvarCatalogo: salvarCatalogo, SERVICOS_PADRAO: SERVICOS_PADRAO, LIMITS: LIMITS,
     norm: norm, categoria: categoria, esc: esc, hashPwd: hashPwd, mb: mb,
     accounts: accounts, saveAccounts: saveAccounts, account: account, byEmail: byEmail,
-    saveAccount: saveAccount, updateAccount: updateAccount, createAccount: createAccount, criarContaAdm: criarContaAdm,
+    buscarDeNovo: buscarDeNovo, saveAccount: saveAccount, updateAccount: updateAccount, createAccount: createAccount, criarContaAdm: criarContaAdm,
     login: login, session: session, logout: logout, isAutor: isAutor, isPrestador: isPrestador,
     publicName: publicName, providersByCategory: providersByCategory, publishedBooks: publishedBooks,
     legacyQueue: legacyQueue, saveLegacyQueue: saveLegacyQueue,
@@ -1207,6 +1340,15 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     go((location.hash || '#inicio').slice(1));
   }
 
+  function voltou() {
+    if (!user) return;
+    S.buscarDeNovo(function () {
+      user = S.account(user.id) || user; renderLivros(); var digitando = [].some.call(document.querySelectorAll('#ped-lista input'), function (i) { return i.value !== i.defaultValue; });
+      if (!digitando) renderPedidos();
+    });
+  }
+  window.addEventListener('focus', voltou);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) voltou(); });
   function renderHeader() {
     var nome = S.publicName(user);
     $('u-name').textContent = nome;
@@ -1553,7 +1695,9 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   function showPdf() { $('lv-pdf-prev').innerHTML = lvPdf ? '<div class="media-item"><a class="pdf" href="' + lvPdf.src + '" download="' + esc(lvPdf.name) + '"><b>📄</b>' + esc(lvPdf.name) + '</a><span class="tag">PDF</span><button class="rm" type="button" id="lv-pdf-rm">×</button></div>' : ''; var r = $('lv-pdf-rm'); if (r) r.onclick = function () { lvPdf = null; showPdf(); }; }
   $('lv-capa').onchange = function () { var f = this.files[0]; this.value = ''; if (!f) return; S.readMedia(f, { only: ['image'], max: 700 }).then(function (m) { lvCapa = m.src; showCapa(); }).catch(function (e) { toast(e.message, true); }); };
   $('lv-pdf').onchange = function () { var f = this.files[0]; this.value = ''; if (!f) return; S.readMedia(f, { only: ['pdf'] }).then(function (m) { lvPdf = { name: m.name, src: m.src }; showPdf(); }).catch(function (e) { toast(e.message, true); }); };
+  var lvFrete = FreteForm($('lv-frete'), { herda: 'Usar as minhas formas de entrega (aba Entregas)', proprio: 'Escolher só para este livro' });
   function lvReset() {
+    lvFrete.set(null);
     lvEdit = null; lvCapa = null; lvPdf = null; showCapa(); showPdf(); lvMidias.clear();
     ['lv-titulo', 'lv-sinopse', 'lv-preco', 'lv-preco-ant', 'lv-paginas', 'lv-isbn', 'lv-peso', 'lv-altura', 'lv-largura', 'lv-espessura'].forEach(function (id) { $(id).value = ''; });
     $('lv-genero').value = ''; $('lv-formato').value = 'fisico'; $('lv-estoque').value = '1';
@@ -1574,7 +1718,19 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       peso: parseFloat($('lv-peso').value) || null, altura: parseFloat($('lv-altura').value) || null, largura: parseFloat($('lv-largura').value) || null, espessura: parseFloat($('lv-espessura').value) || null };
     if (!d.titulo || !d.genero || !d.sinopse || !(d.preco >= 0) || isNaN(d.preco)) { flash('lv-msg', 'Preencha título, gênero, sinopse e preço.', true); return; }
     if (!d.capa) { flash('lv-msg', 'Envie a capa do livro.', true); return; }
-    if (d.formato !== 'ebook' && !d.peso) { flash('lv-msg', 'Informe o peso do livro físico (em gramas) para o cálculo do frete.', true); return; }
+    var lvFisico = d.formatos.fisico.ativo || (!d.formatos.ebook.ativo && !d.formatos.audio.ativo && d.formato !== 'ebook');
+    if (lvFisico) {
+      var faltam = [];
+      if (!(d.peso > 0)) faltam.push(['lv-peso', 'peso (gramas)']);
+      if (!(d.altura > 0)) faltam.push(['lv-altura', 'altura (cm)']);
+      if (!(d.largura > 0)) faltam.push(['lv-largura', 'largura (cm)']);
+      if (faltam.length) {
+        flash('lv-msg', 'Para o cálculo do frete, informe: ' + faltam.map(function (f) { return f[1]; }).join(', ') + '.', true);
+        var campo = $(faltam[0][0]); campo.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(function () { campo.focus({ preventScroll: true }); }, 300);
+        return;
+      }
+    }
+    try { d.frete = lvFrete.get(); } catch (er) { flash('lv-msg', er.message, true); return; }
     var editing = lvEdit;
     var ok = persist(function (u) {
       u.livros = u.livros || [];
@@ -1605,6 +1761,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       var l = (user.livros || []).find(function (x) { return x.id === ed.dataset.lvEdit; }); if (!l) return;
       lvEdit = l.id; $('lv-titulo').value = l.titulo; $('lv-genero').value = l.genero || ''; $('lv-sinopse').value = l.sinopse; $('lv-preco').value = l.preco;
       $('lv-preco-ant').value = l.precoAnterior || ''; $('lv-formato').value = l.formato || 'fisico'; $('lv-estoque').value = l.estoque || 0; $('lv-paginas').value = l.paginas || ''; $('lv-isbn').value = l.isbn || ''; $('lv-peso').value = l.peso || ''; $('lv-altura').value = l.altura || ''; $('lv-largura').value = l.largura || ''; $('lv-espessura').value = l.espessura || '';
+      lvFrete.set(l.frete || null);
       lvCapa = l.capa || null; lvPdf = l.pdf || null; showCapa(); showPdf(); lvMidias.set(l.midias || []);
       lvAudio = (l.audio || []).map(function (f) { return { id: f.id, titulo: f.titulo, arquivo: f.arquivo, tamanho: f.tamanho }; });
       mostrarAudio();
@@ -1628,20 +1785,186 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var b = e.target.closest('[data-st]'); if (!b) return; pedFiltro = b.dataset.st;
     document.querySelectorAll('#ped-filtros .chip').forEach(function (c) { c.classList.toggle('on', c === b); }); renderPedidos();
   });
+  var MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  // Mês do pedido no formato AAAA-MM. A data vem como "14/12/2026 11:36" (ou ISO em registros antigos).
+  function pedMes(p) {
+    var d = String(p.data || ''), m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) return m[3] + '-' + ('0' + m[2]).slice(-2);
+    m = d.match(/^(\d{4})-(\d{2})/); return m ? m[1] + '-' + m[2] : '';
+  }
+  // Aceita 1.234,56 · 1234,56 · 1234.56
+  function pedValor(id) {
+    var t = $(id).value.replace(/[^\d.,]/g, ''); if (!t) return null;
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    var n = parseFloat(t); return isFinite(n) ? n : null;
+  }
+  ['ped-min', 'ped-max'].forEach(function (id) { $(id).addEventListener('input', function () { renderPedidos(); }); });
+  $('ped-mes').addEventListener('change', function () { renderPedidos(); });
+  $('ped-limpar').onclick = function () {
+    $('ped-busca').value = ''; $('ped-mes').value = ''; $('ped-min').value = ''; $('ped-max').value = ''; pedFiltro = 'todos';
+    document.querySelectorAll('#ped-filtros .chip').forEach(function (c) { c.classList.toggle('on', c.dataset.st === 'todos'); }); renderPedidos();
+  };
+  function pedNorm(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  // E-mail e CPF do comprador não ficam no painel (dados pessoais): o servidor só diz quais vendas deste autor são daquele cliente.
+  var pedServ = { q: '', ids: null }, pedBuscaT;
+  function pedBuscarCliente() {
+    var q = $('ped-busca').value.trim(), dig = q.replace(/\D/g, ''), msg = $('ped-busca-msg');
+    var ehEmail = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(q), ehCpf = /^[\d.\-\s]+$/.test(q) && dig.length === 11;
+    pedServ = { q: q, ids: null }; msg.textContent = 'Para e-mail ou CPF, digite completo.';
+    if (!ehEmail && !ehCpf) return;
+    var x = new XMLHttpRequest(); x.open('POST', '/api/me/pedidos/buscar', true); x.timeout = 20000;
+    x.setRequestHeader('Content-Type', 'application/json'); x.setRequestHeader('Authorization', 'Bearer ' + S.token());
+    msg.textContent = 'Buscando pelo cliente...';
+    function falhou() { if ($('ped-busca').value.trim() === q) msg.textContent = 'Não foi possível buscar por e-mail ou CPF agora. Tente de novo.'; }
+    x.onerror = x.ontimeout = falhou;
+    x.onload = function () {
+      if ($('ped-busca').value.trim() !== q) return;
+      var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status !== 200 || !d || !d.pedidos) return falhou();
+      pedServ = { q: q, ids: d.pedidos }; msg.textContent = 'Para e-mail ou CPF, digite completo.'; renderPedidos();
+    };
+    x.send(JSON.stringify(ehEmail ? { email: q } : { cpf: dig }));
+  }
+  function pedAcha(p, q) {
+    if (pedServ.q === q && pedServ.ids && pedServ.ids.indexOf(p.pedidoId) >= 0) return true;
+    var t = pedNorm([p.pedidoId, p.cliente, p.item].join(' '));
+    return pedNorm(q).split(/\s+/).every(function (w) { return t.indexOf(w) >= 0; });
+  }
+  $('ped-busca').addEventListener('input', function () { clearTimeout(pedBuscaT); pedBuscaT = setTimeout(pedBuscarCliente, 500); renderPedidos(); });
+  // Entrega de cada venda: o vendedor digita aqui o código de rastreio (obrigatório na taxa fixa).
+  function envioHtml(p) {
+    var e = p.envio; if (!e) return p.rastreio ? '<div style="font-size:12.5px">Rastreio: ' + esc(p.rastreio) + '</div>' : '';
+    var h = '<div style="margin-top:6px;font-size:13px">Entrega: <strong>' + esc(e.nome) + '</strong>' + (e.prazoTexto ? ' · ' + esc(e.prazoTexto) : '') + (e.modo === 'retirada' && e.local ? ' · ' + esc(e.local) : '');
+    var d = p.entrega; if (d && e.modo !== 'retirada') h += '<br>' + esc([d.rua, d.num, d.comp].filter(Boolean).join(', ') + ' · ' + (d.bairro || '') + ' · ' + (d.cidade || '') + '/' + (d.uf || '') + ' · CEP ' + (d.cep || ''));
+    if (e.modo !== 'retirada' && p.status === 'novo') h += '<br><span style="color:var(--muted)">Aguardando pagamento. O rastreio é liberado depois.</span>';
+    if (e.modo !== 'retirada' && p.status === 'em_andamento') h += (p.rastreio ? '' : '<br><strong style="color:#b42318">Falta o código de rastreio' + (e.modo === 'fixo' ? ' (obrigatório)' : '') + '</strong>') +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input data-ras="' + esc(p.id) + '" value="' + esc(p.rastreio || '') + '" aria-label="Código de rastreio" maxlength="40" placeholder="Código de rastreio" style="border:1.5px solid var(--line-2);border-radius:8px;padding:6px 8px;font:inherit;width:190px;max-width:100%;text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-ras-ok="' + esc(p.id) + '">Salvar código</button></div>';
+    else if (p.rastreio) h += '<br>Rastreio: ' + esc(p.rastreio);
+    if (e.modo !== 'retirada' && (p.status === 'em_andamento' || p.status === 'concluido')) h += '<div style="margin-top:6px"><button class="btn btn-navy btn-sm" type="button" data-env-abrir="' + esc(p.id) + '">Rastreio, etiqueta e nota</button></div>';
+    return h + '</div>';
+  }
+  $('ped-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-ras-ok]'); if (!b) return;
+    var p = user.pedidos.find(function (x) { return x.id === b.dataset.rasOk; }), inp = [].find.call(document.querySelectorAll('#ped-lista [data-ras]'), function (x) { return x.dataset.ras === p.id; });
+    try {
+      var r = S.call('POST', '/api/me/pedidos/' + p.pedidoId + '/rastreio', { envio: p.envio.k, codigo: inp.value }, S.token());
+      user.pedidos.forEach(function (x) { if (x.pedidoId === p.pedidoId && x.envio && x.envio.k === p.envio.k) x.rastreio = r.rastreio; });
+      toast('Código de rastreio salvo.'); renderPedidos(); renderInicio();
+    } catch (e) { toast(e.message, true); }
+  });
+  // ---------- envio e nota (rastreio, etiqueta, ficha e nota fiscal de um envio) ----------
+  // Usado igual no Painel ADM e no Painel do Prestador. "chamar" faz a chamada autenticada; "chave" devolve a senha da sessão.
+  function abrirEnvio(o) {
+    var d, base = o.base + o.pedido, qk = '?k=' + encodeURIComponent(o.envio || '');
+    try { d = o.chamar('GET', base + '/envio' + qk); } catch (e) { toast(e.message, true); return; }
+    var m = document.getElementById('env-modal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'env-modal'; m.style.cssText = 'position:fixed;inset:0;background:rgba(11,31,58,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') m.style.display = 'none'; }); document.body.appendChild(m);
+    }
+    var cep = function (c) { c = String(c || '').replace(/\D/g, ''); return c.length === 8 ? c.slice(0, 5) + '-' + c.slice(5) : c; };
+    var doc = function (c) { return c.length === 11 ? c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : c.length === 14 ? c.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : c; };
+    var r = d.remetente, t = d.destinatario, falta = [];
+    if (!r.nome) falta.push('nome do remetente'); if (!r.doc) falta.push('CPF ou CNPJ do remetente'); if (!r.endereco || !r.cidade || !r.uf || !r.cep) falta.push('endereço completo do remetente'); var ajuda = falta.length ? ' ' + o.ondeCompletar : ''; if (!t.doc) falta.push('CPF do comprador, que não foi informado na compra');
+    var nomeDoc = function (x) { return x.tipo === 'dce' ? 'DC-e' : 'Nota fiscal (NF-e)'; }, sec = 'border-top:1px solid #e3e7ee;margin-top:16px;padding-top:14px', cp = 'style="width:100%;box-sizing:border-box;border:1.5px solid #d3dbe7;border-radius:10px;padding:9px 11px;font:inherit;background:#fff"';
+    m.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Envio e nota" style="background:#fff;color:#0b1f3a;border-radius:16px;max-width:600px;width:100%;max-height:90vh;overflow:auto;padding:22px;position:relative;font-size:14px;line-height:1.5">' +
+      '<button type="button" data-x aria-label="Fechar" style="position:absolute;top:10px;right:12px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;width:36px;height:36px">×</button>' +
+      '<h3 style="margin:0 34px 4px 0;font-size:19px">Envio e nota do pedido ' + esc(d.pedido) + '</h3><div style="color:#5b6779">' + esc(d.itens.map(function (i) { return i.qtd + '× ' + i.titulo; }).join(', ')) + '</div>' +
+      '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".</p>' +
+      (falta.length ? '<div style="background:#fff7dc;border-radius:10px;padding:9px 12px;margin-bottom:10px">Falta: ' + esc(falta.join(', ')) + '.' + esc(ajuda) + ' Os campos saem em branco para preencher à mão.</div>' : '') +
+      '<button type="button" class="btn btn-navy btn-sm" data-imprimir>Imprimir ou salvar em PDF</button></div>' +
+      '<div style="' + sec + '"><strong>2. Nota fiscal ou DC-e</strong><p style="margin:4px 0 10px">Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.</p>' +
+      '<div data-doc>' + docHtml(d.doc) + '</div>' +
+      '<div style="display:grid;gap:8px"><label>Tipo<select data-tipo ' + cp + '><option value="nfe">Nota fiscal (NF-e)</option><option value="dce">DC-e, declaração de conteúdo</option></select></label>' +
+      '<label>Chave de acesso, 44 números<input data-chave inputmode="numeric" maxlength="60" ' + cp + '></label><label>PDF do documento, até 1 MB<input type="file" data-pdf accept="application/pdf" ' + cp + '></label>' +
+      '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-avisar checked style="width:auto;height:auto">Mandar ao comprador por e-mail</label></div>' +
+      '<button type="button" class="btn btn-navy btn-sm" data-salvar style="margin-top:10px">Salvar documento</button> <span data-msg role="status"></span></div>' +
+      '<div style="' + sec + '"><strong>3. Rastreamento</strong><div style="margin-top:4px">' + (d.rastreio ? 'Código: <strong>' + esc(d.rastreio) + '</strong><br><button type="button" class="btn btn-ghost btn-sm" data-rastrear style="margin-top:8px">Rastrear agora</button><div data-eventos style="margin-top:8px"></div>' : 'Ainda sem código. Digite o código do comprovante na lista de pedidos, no campo "Código de rastreio".') + '</div></div></div>';
+    m.style.display = 'flex';
+    var $q = function (s) { return m.querySelector(s); };
+    if (d.doc) { $q('[data-tipo]').value = d.doc.tipo; $q('[data-chave]').value = d.doc.chave || ''; }
+    function docHtml(x) { return x ? '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px;word-break:break-all">✓ ' + nomeDoc(x) + ' salva' + (x.chave ? '. Chave: ' + esc(x.chave) : '') + (x.pdf ? ' <button type="button" class="btn btn-ghost btn-sm" data-baixar>Baixar PDF</button>' : '') + '</div>' : ''; }
+    m.onclick = function (e) {
+      if (e.target === m || e.target.closest('[data-x]')) { m.style.display = 'none'; return; }
+      if (e.target.closest('[data-imprimir]')) return imprimir();
+      if (e.target.closest('[data-salvar]')) return salvar(e.target.closest('[data-salvar]'));
+      if (e.target.closest('[data-baixar]')) return baixar();
+      if (e.target.closest('[data-rastrear]')) return rastrear();
+    };
+    function salvar(b) {
+      var f = $q('[data-pdf]').files[0], msg = $q('[data-msg]');
+      function manda(pdf) {
+        try { var r2 = o.chamar('POST', base + '/documento', { envio: o.envio || '', tipo: $q('[data-tipo]').value, chave: $q('[data-chave]').value, pdf: pdf, avisar: $q('[data-avisar]').checked }); d.doc = r2.doc; $q('[data-doc]').innerHTML = docHtml(r2.doc); $q('[data-pdf]').value = ''; msg.textContent = 'Salvo.' + (r2.avisado ? ' O comprador recebeu por e-mail.' : $q('[data-avisar]').checked ? ' O e-mail ao comprador não saiu.' : ''); if (o.aoSalvar) o.aoSalvar(); }
+        catch (e) { msg.textContent = e.message; } b.disabled = false;
+      }
+      b.disabled = true; msg.textContent = 'Salvando...'; if (!f) return setTimeout(function () { manda(''); }, 20);
+      if (f.size > 1048576) { b.disabled = false; msg.textContent = 'O PDF passa de 1 MB.'; return; }
+      var L = new FileReader(); L.onload = function () { manda(String(L.result).replace(/^data:[^;,]*/, 'data:application/pdf')); }; L.onerror = function () { b.disabled = false; msg.textContent = 'Não consegui ler o arquivo.'; }; L.readAsDataURL(f);
+    }
+    function baixar() {
+      fetch(base + '/documento' + qk, { headers: { Authorization: 'Bearer ' + o.chave() } }).then(function (x) { if (!x.ok) throw 0; return x.blob(); }).then(function (b) {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'documento-' + d.pedido + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      }).catch(function () { toast('Não consegui baixar o PDF.', true); });
+    }
+    function rastrear() {
+      var box = $q('[data-eventos]');
+      if (!/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(d.rastreio)) { box.innerHTML = '<a href="https://app.melhorrastreio.com.br/app/melhorenvio/' + encodeURIComponent(d.rastreio) + '" target="_blank" rel="noopener">Abrir no Melhor Rastreio</a>'; return; }
+      box.textContent = 'Consultando os Correios...';
+      fetch('/api/correios/rastro/' + d.rastreio).then(function (x) { return x.json(); }).then(function (x) {
+        if (!x.ok) throw new Error(x.erro || 'O rastreio dos Correios não está ligado no site.');
+        box.innerHTML = x.eventos.length ? x.eventos.map(function (v) { var q = new Date(v.data); return '<div style="padding:7px 0;border-top:1px solid #eef1f5"><strong>' + esc(v.descricao) + '</strong><br><span style="color:#5b6779">' + (isNaN(q) ? '' : esc(q.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))) + (v.local ? ' · ' + esc(v.local) : '') + '</span></div>'; }).join('') : 'Ainda sem movimentação.';
+      }).catch(function (e) { box.innerHTML = esc(e.message || 'Não consegui consultar agora.') + ' <a href="https://rastreamento.correios.com.br/app/index.php" target="_blank" rel="noopener">Abrir o site dos Correios</a>'; });
+    }
+    function imprimir() {
+      var w = window.open('', '_blank', 'width=820,height=900'); if (!w) { toast('Permita pop-ups para imprimir.', true); return; }
+      w.document.write(fichaEnvio(d, cep, doc)); w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 350);
+    }
+  }
+  function fichaEnvio(d, cep, doc) {
+    var r = d.remetente, t = d.destinatario, br = function (v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }, ou = function (v) { return v ? esc(v) : '<span class="vz"></span>'; };
+    var pesoOk = d.itens.length && d.itens.every(function (i) { return i.peso >= 20; }), peso = d.itens.reduce(function (a, i) { return a + (i.peso || 0) * i.qtd; }, 0);
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Envio ' + esc(d.pedido) + '</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:13px/1.45 Arial,sans-serif;color:#000;margin:0 auto;max-width:186mm}.et{border:2px solid #000;border-radius:6px;padding:14px 16px;display:grid;grid-template-columns:1.5fr 1fr;gap:16px}.et b.t,h2{font-size:11px;letter-spacing:.04em;margin:0 0 4px;display:block}.dest{font-size:17px;line-height:1.35}.cep{font-size:24px;font-weight:bold;margin-top:6px}.rem{border-left:1px solid #000;padding-left:16px}.corte{border-top:1px dashed #000;margin:18px 0;font-size:10px;padding-top:3px}h1{font-size:17px;margin:0 0 2px}.g{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}.g>div{border:1px solid #000;border-radius:4px;padding:9px 11px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:6px 8px;text-align:left}td.n,th.n{text-align:right;white-space:nowrap}.vz{display:inline-block;min-width:130px;border-bottom:1px solid #000;height:1em}.av{margin-top:12px;font-size:11.5px}</style></head><body>' +
+      '<div class="et"><div><b class="t">DESTINATÁRIO</b><div class="dest"><strong>' + esc(t.nome) + '</strong><br>' + esc([t.rua, t.num, t.comp].filter(Boolean).join(', ')) + '<br>' + esc(t.bairro) + '<br>' + esc(t.cidade + ' / ' + t.uf) + '</div><div class="cep">CEP ' + esc(cep(t.cep)) + '</div></div>' +
+      '<div class="rem"><b class="t">REMETENTE</b><strong>' + ou(r.nome) + '</strong><br>' + ou(r.endereco) + '<br>' + (r.cidade ? esc(r.cidade + ' / ' + r.uf) : ou('')) + '<br>CEP ' + ou(cep(r.cep)) + '<br><br>Pedido ' + esc(d.pedido) + (d.forma ? '<br>' + esc(d.forma) : '') + (d.rastreio ? '<br>Rastreio ' + esc(d.rastreio) : '') + '</div></div>' +
+      '<div class="corte">Recorte aqui. A etiqueta acima vai colada no pacote.</div><h1>Ficha de envio do pedido ' + esc(d.pedido) + '</h1><div>Dados para emitir a nota fiscal ou a DC-e' + (d.data ? ' · Pedido feito em ' + esc(d.data) : '') + '</div>' +
+      '<div class="g"><div><h2>REMETENTE</h2>' + ou(r.nome) + '<br>CPF/CNPJ: ' + ou(doc(r.doc)) + '<br>' + ou(r.endereco) + '<br>' + (r.cidade ? esc(r.cidade + ' / ' + r.uf) : ou('')) + ' · CEP ' + ou(cep(r.cep)) + '</div><div><h2>DESTINATÁRIO</h2>' + esc(t.nome) + '<br>CPF/CNPJ: ' + ou(doc(t.doc)) + '<br>' + esc([t.rua, t.num, t.comp, t.bairro].filter(Boolean).join(', ')) + '<br>' + esc(t.cidade + ' / ' + t.uf) + ' · CEP ' + esc(cep(t.cep)) + '</div></div>' +
+      '<table><thead><tr><th>Conteúdo</th><th class="n">Quantidade</th><th class="n">Valor unitário</th><th class="n">Total</th></tr></thead><tbody>' + d.itens.map(function (i) { return '<tr><td>Livro: ' + esc(i.titulo) + (i.isbn ? '<br>ISBN ' + esc(i.isbn) : '') + '</td><td class="n">' + i.qtd + '</td><td class="n">' + br(i.valor) + '</td><td class="n">' + br(i.valor * i.qtd) + '</td></tr>'; }).join('') + '<tr><td colspan="3"><strong>Total</strong></td><td class="n"><strong>' + br(d.total) + '</strong></td></tr></tbody></table>' +
+      '<div style="margin-top:8px">Peso aproximado: ' + (pesoOk ? (peso / 1000).toFixed(3).replace('.', ',') + ' kg' : ou('')) + '</div>' + (d.doc && d.doc.chave ? '<div style="margin-top:6px">Chave da ' + (d.doc.tipo === 'dce' ? 'DC-e' : 'NF-e') + ': ' + esc(d.doc.chave) + '</div>' : '') +
+      '<div class="av"><strong>Esta ficha não é documento fiscal</strong> e não substitui a nota fiscal nem a DC-e, que precisa acompanhar o pacote.</div></body></html>';
+  }
+  $('ped-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-env-abrir]'); if (!b) return;
+    var p = user.pedidos.find(function (x) { return x.id === b.dataset.envAbrir; }); if (!p) return;
+    abrirEnvio({ base: '/api/me/pedidos/', pedido: p.pedidoId, envio: p.envio.k, chamar: function (m, c, d) { return S.call(m, c, d, S.token()); }, chave: function () { return S.token(); }, ondeCompletar: 'Complete em Entregas > Remetente.' });
+  });
   function renderPedidos() {
-    var list = (user.pedidos || []).filter(function (p) { return pedFiltro === 'todos' || p.status === pedFiltro; });
-    $('ped-lista').innerHTML = !list.length ? '<div class="empty"><div class="big">📦</div>Nenhum pedido' + (pedFiltro !== 'todos' ? ' com este status' : '') + ' ainda.<br>Quando um cliente comprar ou pedir orçamento, ele aparece aqui.</div>' :
+    var q = $('ped-busca').value.trim();
+    var todos = user.pedidos || [], sel = $('ped-mes'), mes = sel.value, meses = {};
+    todos.forEach(function (p) { var k = pedMes(p); if (k) meses[k] = 1; });
+    sel.innerHTML = '<option value="">Todos os meses</option>' + Object.keys(meses).sort().reverse().map(function (k) { return '<option value="' + k + '">' + (MESES[Number(k.slice(5)) - 1] || k.slice(5)) + ' de ' + k.slice(0, 4) + '</option>'; }).join('');
+    if (!meses[mes]) mes = ''; sel.value = mes;
+    var min = pedValor('ped-min'), max = pedValor('ped-max'), extra = !!q || !!mes || min != null || max != null;
+    var list = todos.filter(function (p) {
+      var v = Number(p.valor) || 0;
+      return (!q || pedAcha(p, q)) && (pedFiltro === 'todos' || p.status === pedFiltro) && (!mes || pedMes(p) === mes) && (min == null || v >= min) && (max == null || v <= max);
+    });
+    var soma = function (f) { return list.filter(f).reduce(function (a, p) { return a + (Number(p.valor) || 0); }, 0); };
+    $('ped-resumo').innerHTML = '<strong>' + list.length + (list.length === 1 ? ' pedido' : ' pedidos') + '</strong> · Total sem cancelados: <strong>' + money(soma(function (p) { return p.status !== 'cancelado'; })) +
+      '</strong> · Concluídos: <strong>' + money(soma(function (p) { return p.status === 'concluido'; })) + '</strong> · Cancelados: <strong>' + money(soma(function (p) { return p.status === 'cancelado'; })) + '</strong>';
+    $('ped-lista').innerHTML = !list.length && extra ? '<div class="empty"><div class="big">📦</div>Nenhum pedido com estes filtros.</div>' : !list.length ? '<div class="empty"><div class="big">📦</div>Nenhum pedido' + (pedFiltro !== 'todos' ? ' com este status' : '') + ' ainda.<br>Quando um cliente comprar ou pedir orçamento, ele aparece aqui.</div>' :
       '<div class="table-wrap"><table class="tbl"><thead><tr><th>Cliente</th><th>Item</th><th>Valor</th><th>Status</th><th>Data</th><th>Atualizar</th></tr></thead><tbody>' +
       list.map(function (p) {
         var s = ST[p.status] || [p.status, 'b-gray'];
-        return '<tr><td>' + esc(p.cliente || '—') + '</td><td>' + esc(p.item || '—') + '</td><td>' + money(p.valor) + '</td><td><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span></td><td>' + esc(p.data || '—') + '</td>' +
+        return '<tr><td>' + esc(p.cliente || '—') + '</td><td>' + esc(p.item || '—') + (p.pedidoId ? '<div style="color:var(--muted);font-size:12px">Pedido ' + esc(p.pedidoId) + '</div>' : '') + envioHtml(p) + '</td><td>' + money(p.valor) + '</td><td><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span></td><td>' + esc(p.data || '—') + '</td>' +
           '<td><select data-ped="' + esc(p.id) + '" style="border:1.5px solid var(--line-2);border-radius:8px;padding:5px 8px;font:inherit">' +
           Object.keys(ST).map(function (k) { return '<option value="' + k + '"' + (p.status === k ? ' selected' : '') + '>' + ST[k][0] + '</option>'; }).join('') + '</select></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   $('ped-lista').addEventListener('change', function (e) {
     var s = e.target.closest('[data-ped]'); if (!s) return;
-    if (persist(function (u) { var p = (u.pedidos || []).find(function (x) { return x.id === s.dataset.ped; }); if (p) p.status = s.value; })) { toast('Status atualizado.'); renderPedidos(); renderInicio(); }
+    var ped = (user.pedidos || []).find(function (x) { return x.id === s.dataset.ped; }), antes = ped && ped.status;
+    if (ped && s.value === 'concluido' && ped.envio && ped.envio.modo === 'fixo' && !ped.rastreio) { toast('Informe o código de rastreio antes de concluir o pedido ' + ped.pedidoId + '.', true); s.value = antes; return; }
+    if (persist(function (u) { var p = (u.pedidos || []).find(function (x) { return x.id === s.dataset.ped; }); if (p) p.status = s.value; })) { toast('Status atualizado.'); renderPedidos(); renderInicio(); } else { if (ped) ped.status = antes; renderPedidos(); }
   });
 
   // ---------- financeiro ----------
@@ -1660,26 +1983,57 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   };
 
   // ---------- entregas ----------
+  var enFrete = FreteForm($('en-frete'), { herda: 'Usar as formas de entrega da loja', proprio: 'Escolher as minhas formas de entrega' });
   function renderEntregas() {
     var e = user.entrega || {};
     $('en-cep').value = e.cep || ''; ['peso', 'comp', 'larg', 'alt'].forEach(function (k) { $('en-' + k).value = e[k] || ''; });
-    document.querySelectorAll('#en-transp .chip').forEach(function (c) { c.classList.toggle('on', e[c.dataset.t] !== false && (e[c.dataset.t] === true || c.dataset.t === 'correios')); });
+    var rm = e.remetente || {}, cd = user.cadastro || {};
+    $('en-rnome').value = rm.nome || user.nome || ''; $('en-rdoc').value = rm.doc || cd.cnpj || cd.cpf || ''; $('en-rend').value = rm.endereco || cd.endereco || ''; $('en-rcid').value = rm.cidade || cd.city || ''; $('en-ruf').value = rm.uf || cd.state || cd.uf || '';
+    enFrete.set(e.frete || null);
   }
-  $('en-transp').addEventListener('click', function (ev) { var c = ev.target.closest('.chip'); if (c) c.classList.toggle('on'); });
+  $('en-testar').onclick = function () {
+    var btn = this, box = $('en-teste-res'), n = function (id) { return $(id).value.replace(/\D/g, ''); };
+    var origem = n('en-cep'), destino = n('en-destino');
+    var a = { cep: origem, peso: $('en-peso').value, comp: $('en-comp').value, larg: $('en-larg').value, alt: $('en-alt').value };
+    if (origem.length !== 8) { box.textContent = 'Preencha o CEP de onde você envia (8 números).'; $('en-cep').focus(); return; }
+    var falta = ['peso', 'comp', 'larg', 'alt'].filter(function (k) { return !(parseFloat(a[k]) > 0); })[0];
+    if (falta) { box.textContent = 'Preencha o peso e as medidas do livro embalado.'; $('en-' + falta).focus(); return; }
+    if (destino.length !== 8) { box.textContent = 'Preencha o CEP de destino (8 números).'; $('en-destino').focus(); return; }
+    btn.disabled = true; box.textContent = 'Consultando os Correios...';
+    var x = new XMLHttpRequest();
+    function fim(html) { btn.disabled = false; box.innerHTML = html; }
+    x.open('POST', '/api/correios/frete', true); x.timeout = 30000; x.setRequestHeader('Content-Type', 'application/json');
+    x.ontimeout = function () { fim('Os Correios demoraram demais para responder. Tente de novo.'); };
+    x.onerror = function () { fim('Sem conexão com o servidor. Tente de novo.'); };
+    x.onload = function () {
+      var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (!d) return fim('Resposta inesperada do servidor (erro ' + x.status + ').');
+      if (d.ligado === false) return fim('O frete dos Correios ainda não está ligado no site. Fale com o suporte.');
+      if (d.erro || !d.ok) return fim(esc(d.erro || 'Não foi possível consultar agora.'));
+      var pac = (d.pacotes || [])[0] || {};
+      if (pac.origem !== origem) return fim('O servidor ainda está na versão antiga e não aceita este teste. Fale com o suporte.');
+      fim((d.opcoes || []).map(function (o) {
+        return '<div><strong>' + esc(o.nome) + '</strong>: ' + (o.ok ? money(o.valor) + (o.prazo != null ? ' · até ' + esc(String(o.prazo)) + ' dias úteis' : '') : esc(o.erro || 'indisponível')) + '</div>';
+      }).join('') + '<div style="color:var(--muted);font-size:12.5px">Pacote: ' + esc(String(pac.peso)) + ' g · ' + esc(pac.medidas) + ' cm</div>');
+    };
+    x.send(JSON.stringify({ cep: destino, avulso: a }));
+  };
   $('en-salvar').onclick = function () {
+    var frete; try { frete = enFrete.get(); } catch (er) { flash('en-msg', er.message, true); return; }
     var ok = persist(function (u) {
       var e = u.entrega || {}; delete e.token; e.cep = $('en-cep').value.trim();
       ['peso', 'comp', 'larg', 'alt'].forEach(function (k) { e[k] = $('en-' + k).value; });
-      document.querySelectorAll('#en-transp .chip').forEach(function (c) { e[c.dataset.t] = c.classList.contains('on'); }); u.entrega = e;
+      e.remetente = { nome: $('en-rnome').value.trim(), doc: $('en-rdoc').value.replace(/\D/g, ''), endereco: $('en-rend').value.trim(), cidade: $('en-rcid').value.trim(), uf: $('en-ruf').value.trim().toUpperCase() };
+      e.frete = frete; u.entrega = e;
     });
     if (ok) flash('en-msg', '✓ Dados de entrega salvos');
   };
 
   // ---------- avaliações ----------
   function renderAvaliacoes() {
-    var av = user.avaliacoes || [];
+    var av = (user.avaliacoes || []).filter(function (a) { return !a.oculta; });
     $('av-lista').innerHTML = !av.length ? '<div class="empty"><div class="big">⭐</div>Você ainda não recebeu avaliações.<br>Elas aparecem aqui depois que clientes concluírem um serviço ou compra.</div>' :
-      '<div class="items">' + av.map(function (a) { return '<div class="item"><div class="th">⭐</div><div class="bd"><strong>' + esc(a.cliente) + '</strong> <span class="badge b-warn">' + '★'.repeat(a.nota || 5) + '</span><div class="desc" style="white-space:normal">' + esc(a.texto) + '</div></div></div>'; }).join('') + '</div>';
+      '<div class="items">' + av.map(function (a) { return '<div class="item"><div class="th">⭐</div><div class="bd"><strong>' + esc(a.cliente) + '</strong> <span class="badge b-warn">' + '★'.repeat(a.nota || 5) + '☆'.repeat(5 - (a.nota || 5)) + '</span>' + (a.livro ? '<div class="meta">' + esc(a.livro) + '</div>' : '') + '<div class="desc" style="white-space:normal">' + esc(a.texto) + '</div></div></div>'; }).join('') + '</div>';
   }
 
   // ---------- cartas ----------

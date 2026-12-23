@@ -23,6 +23,9 @@
 //   INFINITEPAY_API_KEY  (Secret) — opcional, recomendada: chave inchk_... criada no app InfinitePay
 //                         (Configurações do Checkout). Com ela a InfinitePay identifica a conta certa
 //                         mesmo se a InfiniteTag mudar; os dois precisam ser da MESMA conta.
+//   MERCADOPAGO_ACCESS_TOKEN (Secret) — Access Token de PRODUÇÃO da aplicação criada em
+//                         mercadopago.com.br/developers > Suas integrações (Checkout Pro). O aviso de
+//                         pagamento (webhook) vai junto em cada cobrança: não precisa cadastrar no painel deles.
 //   SITE_LIVROS          (Text)   — opcional, padrão https://livros.solucoesomega.com.br
 //   RESEND_API_KEY       (Secret) — chave do Resend (resend.com) para mandar os e-mails; ou
 //   BREVO_API_KEY        (Secret) — chave do Brevo (brevo.com), se preferir esse serviço
@@ -32,9 +35,9 @@ const MAX_BODY = 45 * 1024 * 1024;   // tamanho máximo de uma requisição
 const MAX_MIDIA = 15 * 1024 * 1024;  // tamanho máximo de um arquivo (imagem, vídeo ou PDF)
 const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos maiores são divididos
 const SESSAO_DIAS = 30;
-const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses'];
+const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento'];
 
-const VERSAO_WORKER = '2026-12-14 Repasses-comissao';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -47,6 +50,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, dados TEXT NOT NULL, atualizado TEXT)',
   'CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS vales (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
+  'CREATE TABLE IF NOT EXISTS docs_envio (id TEXT PRIMARY KEY, pdf TEXT NOT NULL, criado TEXT)',
+  'CREATE TABLE IF NOT EXISTS cupons (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS leituras (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS arquivos (id TEXT PRIMARY KEY, dono TEXT NOT NULL, nome TEXT, mime TEXT, tamanho INTEGER, protegido INTEGER NOT NULL DEFAULT 0, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS leitores (email TEXT PRIMARY KEY, pwd TEXT NOT NULL, dados TEXT NOT NULL, criado TEXT)',
@@ -93,6 +98,14 @@ export default {
       console.error(e && e.stack || e);
       return json({ erro: 'Erro interno. Tente novamente.' }, 500);
     }
+  },
+  // Cron Trigger (wrangler.toml > [triggers]): atualiza o status dos pedidos pelo rastreio.
+  async scheduled(evento, env, ctx) {
+    if (!env.DB) return;
+    ctx.waitUntil((async () => {
+      try { await garantirSchema(env); const r = await atualizarRastreios(env, 10); console.log('rastreio automático', JSON.stringify(r)); }
+      catch (e) { console.error('rastreio automático', e && e.stack || e); }
+    })());
   }
 };
 
@@ -115,26 +128,39 @@ async function rotear(req, env, url) {
   if (p === '/api/login' && m === 'POST') return login(req, env);
   if (p === '/api/logout' && m === 'POST') { const t = bearer(req); if (t) await env.DB.prepare('DELETE FROM sessoes WHERE token = ?').bind(await sha(t)).run(); return json({ ok: true }); }
   if (p === '/api/vale/validar' && m === 'POST') return validarVale(req, env);
+  if (p === '/api/promocao' && m === 'GET') return promocaoDoSite(env);
+  if (p === '/api/cupom/validar' && m === 'POST') return validarCupom(req, env);
     if ((r = p.match(/^\/api\/leitura\/([A-Za-z0-9]{10,24})$/)) && m === 'GET') return abrirLeitura(env, r[1].toUpperCase());
   if (p === '/api/pedidos' && m === 'POST') return novoPedido(req, env);
   if (p === '/api/diagnostico' && m === 'GET') {
     // Só diz SE cada variável existe (sim/não), nunca o valor.
-    const nomes = ['INFINITEPAY_HANDLE', 'INFINITEPAY_API_KEY', 'CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM', 'RESEND_API_KEY', 'BREVO_API_KEY', 'EMAIL_REMETENTE', 'ADMIN_KEY'];
+    const nomes = ['INFINITEPAY_HANDLE', 'INFINITEPAY_API_KEY', 'MERCADOPAGO_ACCESS_TOKEN', 'CORREIOS_USUARIO', 'CORREIOS_SENHA_API', 'CORREIOS_CARTAO', 'CORREIOS_CEP_ORIGEM', 'RESEND_API_KEY', 'BREVO_API_KEY', 'EMAIL_REMETENTE', 'ADMIN_KEY', 'MELHOR_ENVIO_TOKEN', 'MELHOR_ENVIO_SECRET'];
     const vars = {}; nomes.forEach((k) => { vars[k] = env[k] ? 'sim' : 'NÃO'; });
     return json({ versao: VERSAO_WORKER, banco: !!env.DB, arquivos: !!env.ASSETS, r2: !!env.R2, variaveis: vars });
   }
-  if (p === '/api/pagamento/estado' && m === 'GET') return json({ ok: true, online: temInfinitePay(env), email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) });
+  if (p === '/api/pagamento/estado' && m === 'GET') { const gs = await gatewaysAtivos(env); return json({ ok: true, online: gs.length > 0, gateways: gs, email: !!(env.RESEND_API_KEY || env.BREVO_API_KEY) }); }
+  if (p === '/api/mercadopago/webhook' && m === 'POST') { await limitar(env, 'mpw:' + ip(req), 600, 600, 'Muitos avisos.'); return webhookMercadoPago(req, env, url); }
   if (p === '/api/infinitepay/webhook' && m === 'POST') return webhookInfinitePay(req, env);
-  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/pagar$/)) && m === 'POST') { await limitar(env, 'pagar:' + ip(req), 20, 600, 'Muitas tentativas. Aguarde alguns minutos.'); return json(await pagarDeNovo(env, r[1])); }
-  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/confirmar$/)) && m === 'POST') { await limitar(env, 'conf:' + ip(req), 30, 600, 'Muitas tentativas. Aguarde alguns minutos.'); const b = await corpo(req); return json(await confirmarPagamento(env, r[1], b.slug, b.transaction_nsu)); }
+  if (p === '/api/melhorenvio/webhook' && m === 'POST') return webhookMelhorEnvio(req, env);
+  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/pagar$/)) && m === 'POST') { await limitar(env, 'pagar:' + ip(req), 20, 600, 'Muitas tentativas. Aguarde alguns minutos.'); const b = await corpo(req); return json(await pagarDeNovo(env, r[1], b.gateway)); }
+  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/documento$/)) && m === 'GET') return pdfDoComprador(env, r[1], url);
+  if (p === '/api/pedidos/situacao' && m === 'POST') return situacaoPedidos(req, env);
+  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/cancelar$/)) && m === 'POST') return clienteCancela(req, env, r[1]);
+  if ((r = p.match(/^\/api\/pedidos\/(OM[\w]{5,20})\/confirmar$/)) && m === 'POST') { await limitar(env, 'conf:' + ip(req), 30, 600, 'Muitas tentativas. Aguarde alguns minutos.'); const b = await corpo(req); return json(await confirmarRetorno(env, r[1], b)); }
   if (p === '/api/leitor/cadastro' && m === 'POST') return leitorCadastro(req, env);
   if (p === '/api/leitor/login' && m === 'POST') return leitorLogin(req, env);
   if (p === '/api/leitor/sair' && m === 'POST') { const t = bearer(req); if (t) await env.DB.prepare('DELETE FROM sessoes_leitor WHERE token = ?').bind(await sha(t)).run(); return json({ ok: true }); }
   if (p === '/api/leitor/eu' && m === 'GET') { const l = await leitorDaSessao(req, env); return json({ leitor: l, livros: await livrosDoLeitor(env, l.email) }); }
-  if (p === '/api/correios/estado' && m === 'GET') return json({ ok: true, ligado: correiosLigado(env) });
-  if ((r = p.match(/^\/api\/correios\/cep\/(\d{8})$/)) && m === 'GET') { await limitar(env, 'cep:' + ip(req), 60, 600, 'Muitas consultas de CEP. Tente daqui a pouco.'); return json(await correiosCep(env, r[1])); }
+  if (p === '/api/correios/estado' && m === 'GET') return json({ ok: true, ligado: correiosLigado(env), melhorenvio: !!env.MELHOR_ENVIO_TOKEN });
+  if ((r = p.match(/^\/api\/correios\/cep\/(\d{8})$/)) && m === 'GET') { await limitar(env, 'cep:' + ip(req), 60, 600, 'Muitas consultas de CEP. Tente daqui a pouco.'); const e = await enderecoDoCep(env, r[1]); return json(e ? { ok: true, endereco: e } : { ok: false, erro: 'CEP não encontrado.' }); }
   if (p === '/api/correios/frete' && m === 'POST') { await limitar(env, 'frete:' + ip(req), 40, 600, 'Muitas consultas de frete. Tente daqui a pouco.'); return correiosFrete(req, env); }
   if ((r = p.match(/^\/api\/correios\/rastro\/([A-Za-z]{2}\d{9}[A-Za-z]{2})$/)) && m === 'GET') { await limitar(env, 'rastro:' + ip(req), 30, 600, 'Muitas consultas de rastreio. Tente daqui a pouco.'); return json(await correiosRastro(env, r[1].toUpperCase())); }
+  if (p === '/api/frete/opcoes' && m === 'POST') { await limitar(env, 'opcoes:' + ip(req), 80, 600, 'Muitas consultas de frete. Tente daqui a pouco.'); return freteOpcoes(req, env); }
+  if ((r = p.match(/^\/api\/avaliar\/(OM[\w]{5,20})\/([a-f0-9]{24})$/))) {
+    await limitar(env, 'avaliar:' + ip(req), 40, 600, 'Muitas tentativas. Aguarde alguns minutos.');
+    if (m === 'GET') return telaAvaliar(env, r[1], r[2]);
+    if (m === 'POST') return gravarAvaliacao(req, env, r[1], r[2]);
+  }
   if (p === '/api/cartas' && m === 'POST') return novaCarta(req, env);
   if (p === '/api/avisos-estoque' && m === 'POST') return novoAvisoEstoque(req, env);
   if (p === '/api/senha/esqueci' && m === 'POST') return esqueciSenha(req, env);
@@ -146,6 +172,10 @@ async function rotear(req, env, url) {
     if (p === '/api/me' && m === 'GET') return json({ conta: privado(conta), cartas: await cartasDoAutor(env, conta) });
     if (p === '/api/me' && m === 'PUT') return salvarMinhaConta(req, env, conta);
     if (p === '/api/me/senha' && m === 'POST') return trocarSenha(req, env, conta);
+    if (p === '/api/me/pedidos/buscar' && m === 'POST') return buscarMeusPedidos(req, env, conta);
+    if ((r = p.match(/^\/api\/me\/pedidos\/(OM[\w]{5,20})\/envio$/)) && m === 'GET') return dadosEnvio(env, r[1], url.searchParams.get('k') || '', conta.id);
+    if ((r = p.match(/^\/api\/me\/pedidos\/(OM[\w]{5,20})\/documento$/))) { if (m === 'POST') return salvarDocEnvio(req, env, r[1], conta.id); if (m === 'GET') { const k = url.searchParams.get('k') || ''; await envioDoPedido(env, r[1], k, conta.id); return pdfDoEnvio(env, r[1], k); } }
+    if ((r = p.match(/^\/api\/me\/pedidos\/(OM[\w]{5,20})\/rastreio$/)) && m === 'POST') return informarRastreio(req, env, r[1], conta.id);
     if ((r = p.match(/^\/api\/me\/cartas\/([\w-]+)$/)) && m === 'PUT') return marcarCarta(req, env, conta, r[1]);
   }
 
@@ -162,7 +192,7 @@ async function rotear(req, env, url) {
     if ((r = p.match(/^\/api\/admin\/(pedidos|cartas)\/([\w-]+)$/))) {
       if (m === 'PUT' && r[1] === 'pedidos') { const b = await corpo(req); const d = b.item || {}; d.id = r[2];
         if (Array.isArray(d.valesGerados) && /pago|confirmad/i.test(String(d.status || ''))) {
-          for (const cod of d.valesGerados) { const vv = await lerVale(env, cod); if (vv && vv.status === 'pendente') { vv.status = 'ativo'; await gravarVale(env, vv); } }
+          await ativarVales(env, d);
         }
         // Pagamento confirmado: gera as chaves de leitura dos ebooks deste pedido.
         if (/pago|confirmad/i.test(String(d.status || ''))) {
@@ -173,14 +203,43 @@ async function rotear(req, env, url) {
         // Repasse: o que está no banco vale (as marcações de "repassado" são feitas em outra tela).
         const atualRow = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(r[2]).first();
         const atualPed = atualRow ? JSON.parse(atualRow.dados) : null;
+        // O cliente cancelou depois que esta tela do ADM foi aberta: não deixa a tela antiga desfazer o cancelamento.
+        if (atualPed && atualPed.status === 'cancelado' && d.status !== 'cancelado' && atualPed.canceladoEm && atualPed.canceladoEm !== d.canceladoEm) throw new Falha('O pedido ' + r[2] + ' já foi cancelado. Recarregue a página para ver a situação atual.', 409);
+        const cancela = !!atualPed && d.status === 'cancelado' && atualPed.status !== 'cancelado', reativa = !!atualPed && atualPed.status === 'cancelado' && d.status !== 'cancelado';
+        const jaDevolvido = !!(atualPed && atualPed.estoqueDevolvido), telaMexeu = !!d.estoqueDevolvido !== jaDevolvido;   // telas antigas do ADM mexiam no estoque
+        // Frete, envios e avaliação também são do servidor.
+        if (atualPed) ['pagamentoOnline', 'pagamentosDuplicados', 'gateway', 'totalServidor', 'frete', 'envios', 'avaliarToken', 'avaliadoEm', 'avaliacaoPedidaEm', 'canceladoEm', 'canceladoPor', 'canceladoMotivo', 'cancelamentoPedido', 'pagoDepoisDeCancelado', 'docEnvio'].forEach((k) => { if (atualPed[k] !== undefined) d[k] = atualPed[k]; else delete d[k]; });
         if (atualPed && atualPed.repasse) d.repasse = atualPed.repasse; else delete d.repasse;
+        if (atualPed) d.estoqueDevolvido = cancela ? true : reativa ? false : jaDevolvido;
+        if (cancela) Object.assign(d, { canceladoEm: agora(), canceladoPor: 'equipe', canceladoMotivo: '' });
+        if (reativa) ['canceladoEm', 'canceladoPor', 'canceladoMotivo', 'cancelamentoPedido'].forEach((k) => delete d[k]);
+        // Rastreio automático: os dados do rastreio são do servidor. Se o status mudou sozinho depois
+        // da última mudança feita no ADM, vale o status automático (a tela do ADM podia estar desatualizada).
+        if (atualPed) {
+          const mesmoCodigo = String(atualPed.rastreio || '') === String(d.rastreio || '');
+          ['rastreioEventos', 'rastreioUltimo', 'rastreioConsultado', 'rastreioErro', 'rastreioAlerta', 'melhorEnvio', 'statusAuto'].forEach((k) => {
+            if (mesmoCodigo && atualPed[k] !== undefined) d[k] = atualPed[k]; else if (!mesmoCodigo && k !== 'statusAuto') delete d[k];
+          });
+          if (mesmoCodigo && atualPed.statusAuto && atualPed.status === atualPed.statusAuto.status && String(atualPed.statusAuto.em) > String(d.atualizadoEm || '') && d.status !== 'cancelado') d.status = atualPed.status;
+          if (d.status === 'entregue' && atualPed.status !== 'entregue') { (d.envios || []).forEach((e) => { e.status = 'entregue'; }); await pedirAvaliacao(env, d); }
+        }
         if (!d.repasse && /pago|confirmad|enviad|entreg/i.test(String(d.status || ''))) { try { d.repasse = await calcularRepasse(env, d); } catch (e) { console.error('repasse', e); } }
         await env.DB.prepare('INSERT INTO pedidos (id, dados, criado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET dados = excluded.dados').bind(r[2], JSON.stringify(d), agora()).run();
+        if (cancela || reativa) { if (!telaMexeu) await estoqueDoPedido(env, d, cancela, jaDevolvido); await (cancela ? valesDoCancelamento : valesDaReativacao)(env, d); }
         return json({ ok: true, item: d });
       }
       if (m === 'PUT') { const b = await corpo(req); const d = b.item || {}; d.id = r[2]; await env.DB.prepare(`INSERT INTO ${r[1]} (id, dados, criado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET dados = excluded.dados`).bind(r[2], JSON.stringify(d), agora()).run(); return json({ item: d }); }
       if (m === 'DELETE') { await env.DB.prepare(`DELETE FROM ${r[1]} WHERE id = ?`).bind(r[2]).run(); return json({ ok: true }); }
     }
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/envio$/)) && m === 'GET') return dadosEnvio(env, r[1], url.searchParams.get('k') || '', null);
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/documento$/))) { if (m === 'POST') return salvarDocEnvio(req, env, r[1], null); if (m === 'GET') { const k = url.searchParams.get('k') || ''; await envioDoPedido(env, r[1], k, null); return pdfDoEnvio(env, r[1], k); } }
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/rastreio$/)) && m === 'POST') return informarRastreio(req, env, r[1], null);
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/avaliacao$/)) && m === 'POST') return adminLinkAvaliar(env, r[1]);
+    if ((r = p.match(/^\/api\/admin\/avaliacoes\/([\w-]+)\/([\w-]+)$/)) && m === 'PUT') return adminAvaliacao(req, env, r[1], r[2]);
+    if (p === '/api/admin/entrega-avaliacao' && m === 'GET') return json({ frete: await freteDaLoja(env), google: await googleSalvo(env), correios: correiosLigado(env), melhorenvio: !!env.MELHOR_ENVIO_TOKEN });
+    if (p === '/api/admin/cupons' && m === 'GET') return adminListarCupons(env);
+    if (p === '/api/admin/cupons' && m === 'POST') return adminCriarCupom(req, env);
+    if ((r = p.match(/^\/api\/admin\/cupons\/([A-Z0-9]{3,20})$/)) && m === 'PUT') return adminMudarCupom(req, env, r[1]);
     if (p === '/api/admin/vales' && m === 'GET') return adminListarVales(env);
     if (p === '/api/admin/vales' && m === 'POST') return adminCriarVale(req, env);
     if ((r = p.match(/^\/api\/admin\/vales\/([A-Z0-9-]{4,24})$/))) {
@@ -189,6 +248,9 @@ async function rotear(req, env, url) {
     }
     if ((r = p.match(/^\/api\/admin\/config\/([\w-]+)$/)) && m === 'PUT') return salvarConfig(req, env, r[1]);
     if (p === '/api/admin/correios/teste' && m === 'POST') return correiosTeste(env);
+    if (p === '/api/admin/rastreio/atualizar' && m === 'POST') return json(Object.assign({ ok: true }, await atualizarRastreios(env, 10)));
+    if (p === '/api/admin/mercadopago/teste' && m === 'POST') return mercadoPagoTeste(env);
+    if (p === '/api/admin/pagamento' && m === 'GET') return json({ dados: await pagamentoSalvo(env), mercadopago: temMercadoPago(env), infinitepay: temInfinitePay(env) });
     if (p === '/api/admin/infinitepay/teste' && m === 'POST') return infinitePayTeste(env);
     if (p === '/api/admin/repasses' && m === 'GET') return adminRepasses(env);
     if ((r = p.match(/^\/api\/admin\/repasses\/(OM[\w]{5,20})\/recalcular$/)) && m === 'POST') return adminRecalcularRepasse(env, r[1]);
@@ -201,7 +263,8 @@ async function rotear(req, env, url) {
 async function publicoTudo(env) {
   await resolverSlugs(env);
   const rs = await env.DB.prepare("SELECT dados FROM contas WHERE status = 'ativo'").all();
-  const contas = rs.results.map((x) => vitrine(JSON.parse(x.dados)));
+  const titulos = await titulosCategorias(env);
+  const contas = rs.results.map((x) => vitrine(JSON.parse(x.dados), titulos));
   return json({ contas, banners: await banners(env), ocultos: await ocultos(env), catalogo: await catalogoSalvo(env) }, 200, { 'Cache-Control': 'no-store' });
 }
 async function ocultos(env) {
@@ -214,21 +277,46 @@ async function banners(env) {
   rs.results.forEach((x) => { out[x.chave.replace('banners_', '')] = JSON.parse(x.dados); });
   return out;
 }
+const CATEGORIAS_PADRAO = ['Terapia e Bem-Estar', 'Advocacia e Jurídico', 'Contabilidade e Finanças', 'Serviços Domésticos', 'Marido de Aluguel', 'Marketing e Vendas', 'Automação com IA',
+  'Engenharia e Reformas', 'Gastronomia e Eventos', 'Fotografia e Conteúdo', 'Saúde e Estética', 'Educação e Cursos', 'Transporte e Logística', 'Outros Serviços'];
+async function titulosCategorias(env) {
+  const r = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'catalogo'").first();
+  let l = []; try { l = ((JSON.parse(r.dados) || {}).servicos || []).map((c) => c.title).filter(Boolean); } catch (e) { l = []; }
+  return l.length ? l : CATEGORIAS_PADRAO;
+}
+// Categorias em que o prestador aparece. Cadastro feito pelo ADM antes de 23/12/2026 não tinha categoria e sumia
+// do site: nesse caso a categoria sai das especialidades e, se nada combinar, fica em "Outros Serviços".
+function categoriasPrestador(u, titulos) {
+  const c = u.cadastro || {}, dadas = (c.categorias || []).filter(Boolean);
+  if (dadas.length || u.tipo === 'autor') return dadas;
+  const n = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const regras = [[/\bia\b|inteligencia artificial|automac|chatbot/, /\bia\b|automac/], [/mentor|curso|\baulas?\b|professor|treinament/, /mentor|educac|curso/],
+    [/terap|psicolog/, /terap/], [/advog|advoca|juridic/, /advoc|juridic/], [/contab|financ/, /contab|financ/], [/limpeza|domestic|diarista|faxin/, /domestic|limpeza/],
+    [/marketing|vendas|redes sociais|trafego/, /marketing/], [/engenh|reforma|pintur|pedreir/, /engenh|reforma/], [/gastronom|buffet|confeit|eventos/, /gastronom|evento/],
+    [/fotogra|filmag|video/, /fotogra/], [/estetic|saude|manicure|cabel|idosos/, /saude|estetic/], [/transport|frete|mudanca|motorista/, /transport/], [/eletric|encanad|montagem|marido/, /marido/]];
+  for (const txt of [(c.especialidades || []).join(' , '), u.tipo === 'prestador' ? [c.business_name, u.nome, u.desc].join(' , ') : '']) {
+    const t = n(txt); if (!t) continue;
+    const out = titulos.filter((x) => (n(x) && t.includes(n(x))) || regras.some((r) => r[0].test(t) && r[1].test(n(x))));
+    if (out.length) return out.slice(0, 3);
+  }
+  const outros = titulos.find((x) => /^outros/.test(n(x)));
+  return u.tipo === 'prestador' && outros ? [outros] : [];
+}
 // Só o que pode aparecer no site para qualquer visitante
-function vitrine(u) {
+function vitrine(u, titulos) {
   const c = u.cadastro || {}, perfil = Object.assign({}, u.perfil || {});
   ['cpf', 'cnpj', 'email', 'rg', 'endereco', 'documento', 'documentos'].forEach((k) => delete perfil[k]);
   const autorOk = (u.tipo === 'autor' || u.tipo === 'ambos') && u.autorAprovado;
   return {
     id: u.id, nome: u.nome, tipo: u.tipo, status: u.status, autorAprovado: !!u.autorAprovado, slugAutor: u.slugAutor || '',
     whats: u.whats || '', desc: u.desc || '', perfil,
-    cadastro: { businessName: c.businessName, authorName: c.authorName, city: c.city, uf: c.uf, categorias: c.categorias || [], bio: c.bio, providerType: c.providerType },
+    cadastro: { businessName: c.businessName || (u.tipo === 'prestador' ? c.business_name : undefined), authorName: c.authorName, city: c.city, uf: c.uf || c.state, categorias: titulos ? categoriasPrestador(u, titulos) : c.categorias || [], especialidades: u.tipo === 'autor' ? undefined : c.especialidades, bio: c.bio, providerType: c.providerType },
     servicos: (u.servicos || []).filter((s) => s && s.ativo !== false && !s.oculto),
     // A "amostra grátis" do site é só a sinopse: o arquivo de amostra (que às vezes é o livro inteiro) não sai para o público.
-    livros: autorOk ? (u.livros || []).filter((l) => l && l.ativo !== false && !l.oculto).map((l) => { const c = Object.assign({}, l); delete c.amostra; return c; }) : []
+    livros: autorOk ? (u.livros || []).filter((l) => l && l.ativo !== false && !l.oculto).map((l) => { const c = Object.assign({}, l); delete c.amostra; delete c.frete; const av = (u.avaliacoes || []).filter((a) => a.livroId === l.id && !a.oculta); if (av.length) { c.nota = Math.round(av.reduce((x, a) => x + a.nota, 0) / av.length * 10) / 10; c.avaliacoes = av.length; } else { delete c.nota; delete c.avaliacoes; } return c; }) : []
   };
 }
-function privado(u) { const c = Object.assign({}, u); delete c.pwdHash; return c; }
+function privado(u) { const c = comEstoqueLido(u); delete c.pwdHash; return c; }
 
 // ---------------------------------------------------------------- cadastro e login
 async function cadastro(req, env) {
@@ -271,6 +359,17 @@ async function login(req, env) {
   return json({ token, conta: privado(u), cartas: await cartasDoAutor(env, u) });
 }
 
+// Busca do painel do autor por e-mail ou CPF completos do comprador. Devolve só os números dos pedidos que
+// têm livro deste autor: os dados pessoais do cliente não saem daqui.
+async function buscarMeusPedidos(req, env, conta) {
+  await limitar(env, 'busca:' + conta.id, 60, 600, 'Muitas buscas. Aguarde alguns minutos.');
+  const b = await corpo(req), email = limpaEmail(b.email), cpf = soNum(b.cpf);
+  if (!email && cpf.length !== 11) throw new Falha('Informe o e-mail ou o CPF completo.');
+  const rs = await env.DB.prepare('SELECT dados FROM pedidos WHERE instr(dados, ?) > 0').bind('"autorId":"' + conta.id + '"').all();
+  const ids = rs.results.map((x) => JSON.parse(x.dados)).filter((p) => (p.itens || []).some((i) => i && String(i.autorId) === String(conta.id)) && p.cliente &&
+    (email ? limpaEmail(p.cliente.email) === email || limpaEmail(p.leitorEmail) === email : soNum(p.cliente.cpf) === cpf)).map((p) => p.id);
+  return json({ pedidos: ids });
+}
 async function contaDaSessao(req, env) {
   const t = bearer(req); if (!t) throw new Falha('Faça login novamente.', 401);
   const s = await env.DB.prepare('SELECT conta_id, expira FROM sessoes WHERE token = ?').bind(await sha(t)).first();
@@ -291,7 +390,10 @@ async function salvarMinhaConta(req, env, atual) {
   d.repasse = Object.assign({}, repAtual, d.repasse && typeof d.repasse === 'object' ? { pix: texto(d.repasse.pix, 140), titular: texto(d.repasse.titular, 120) } : {});
   if (repAtual.comissao != null) d.repasse.comissao = repAtual.comissao; else delete d.repasse.comissao;
   delete d.pwdHash;
-  return json({ conta: await gravarConta(env, d) });
+  d.avaliacoes = atual.avaliacoes || [];   // quem escreve é o comprador
+  mesclarEstoque(atual, d);
+  d.pedidos = mesclarPedidos(atual.pedidos, d.pedidos, true); estoqueDasLinhas(atual.pedidos, d);
+  return json({ conta: comEstoqueLido(await gravarConta(env, d)) });
 }
 
 async function trocarSenha(req, env, conta) {
@@ -443,21 +545,21 @@ async function novoPedido(req, env) {
   }
   await conferirEstoque(env, p);
   const temDigital = p.itens.some((i) => i && i.tipo !== 'vale' && (i.formato === 'ebook' || i.formato === 'audio'));
-  if (temDigital && !p.leitorEmail && temInfinitePay(env)) throw new Falha('Entre ou crie sua conta de leitor para comprar e-books: é nela que o livro fica guardado.', 401);
+  const gateways = await gatewaysAtivos(env);
+  if (temDigital && !p.leitorEmail && gateways.length) throw new Falha('Entre ou crie sua conta de leitor para comprar e-books: é nela que o livro fica guardado.', 401);
+
+  // Entrega: o servidor refaz a conta do frete com as regras da loja, do autor e do livro. Também antes do vale.
+  await fecharFrete(env, p);
+  p.avaliarToken = rand(12); delete p.avaliadoEm; delete p.avaliacaoPedidaEm;
+
+  // Cupom de desconto: o servidor confere as regras e calcula o desconto com os preços do banco.
+  // Vem antes do vale: se o cupom não valer mais, o pedido para aqui e nenhum saldo de vale é gasto.
+  p.cupom = p.cupom && p.cupom.codigo ? await cupomDoPedido(env, p) : null;
 
   // Vale presente usado como pagamento: o servidor confere e abate, nunca confia no valor que veio da tela.
   if (p.vale && p.vale.codigo) {
     const usado = await abaterVale(env, String(p.vale.codigo).toUpperCase(), p.vale.valor, id);
     p.vale = usado > 0 ? { codigo: String(p.vale.codigo).toUpperCase(), valor: usado } : null;
-  }
-
-  // Frete dos Correios: o servidor refaz a cotação e grava o valor conferido, nunca só o que veio da tela.
-  if (p.frete && p.frete.modo === 'correios' && p.entrega && correiosLigado(env)) {
-    try {
-      const r = await (await correiosFrete(new Request('https://x/', { method: 'POST', body: JSON.stringify({ cep: p.entrega.cep, itens: p.itens }) }), env)).json();
-      const o = (r.opcoes || []).find((x) => x.ok && x.codigo === String(p.frete.codigo || ''));
-      if (o) { p.frete.valorConferido = o.valor; p.frete.prazo = o.prazo; if (Math.abs(o.valor - Number(p.frete.valor || 0)) > 0.009) p.frete.divergente = true; }
-    } catch (e) { p.frete.semConferencia = true; }
   }
 
   // Compra de vale presente: nasce pendente e só é liberado quando o pagamento for confirmado no painel.
@@ -468,6 +570,7 @@ async function novoPedido(req, env) {
       const valor = Math.round((Number(i.preco) || 0) * 100) / 100;
       if (!(valor >= 10) || valor > 200) continue;   // o cliente so pode comprar vale de R$ 10 a R$ 200
       const txt = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
+      for (let n = Math.max(1, Math.min(20, parseInt(i.qty, 10) || 1)); n > 0; n--) {
       const v2 = {
         codigo: novoCodigoVale(), valor: valor, saldo: valor,
         status: 'pendente', origem: 'compra', pedido: id, criado: agora(),
@@ -476,6 +579,7 @@ async function novoPedido(req, env) {
       };
       await gravarVale(env, v2);
       p.valesGerados.push(v2.codigo);
+      }
     }
   }
 
@@ -489,56 +593,241 @@ async function novoPedido(req, env) {
     const u = JSON.parse(row.dados); u.pedidos = u.pedidos || [];
     porAutor[autorId].forEach((i) => {
       const qty = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
-      u.pedidos.push({ id: id + '-' + i.livroId, pedidoId: id, cliente: p.cliente.nome, contato: p.cliente.whats, item: qty + '× ' + i.titulo, valor: Number(i.preco || 0) * qty, status: 'novo', data: p.data, pagamento: p.pagamento, entrega: p.entrega });
+      u.pedidos.push({ id: id + '-' + i.livroId, pedidoId: id, cliente: p.cliente.nome, contato: p.cliente.whats, item: qty + '× ' + i.titulo, valor: centavos(Number(i.preco || 0) * qty * fatorCupomAutor(p, i.autorId, i.livroId)), status: 'novo', qty, formato: i.formato || (((u.livros || []).find((x) => x.id === i.livroId) || {}).formato) || 'fisico', data: p.data, pagamento: p.pagamento, entrega: p.entrega, envio: ehFisico(i) ? resumoEnvio(envioDoLivro(p, autorId, i.livroId)) : null });
       const l = (u.livros || []).find((x) => x.id === i.livroId);
-      if (l && l.formato !== 'ebook' && typeof l.estoque === 'number') l.estoque = Math.max(0, l.estoque - qty);
+      if (usaEstoque(i.formato || (l && l.formato) || 'fisico', l)) l.estoque = Math.max(0, l.estoque - qty);
     });
     await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), autorId).run();
   }
-  // Pagamento online: cria o link da InfinitePay com o total conferido no servidor.
+  // Pagamento online: cria a cobrança no gateway escolhido, com o total conferido no servidor.
   let checkoutUrl = '';
-  if (temInfinitePay(env)) {
-    try {
-      const tot = await totalDoServidor(env, p);
-      p.totalServidor = tot.total; if (tot.aviso) p.avisoTotal = tot.aviso;
-      if (tot.ok && tot.total >= 1) {
-        checkoutUrl = await criarLinkInfinitePay(env, p, tot.total);
-        p.pagamentoOnline = { gateway: 'infinitepay', link: checkoutUrl, criado: agora() };
-        await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
-      }
-      else p.pagamentoErro = tot.ok ? 'Total abaixo de R$ 1,00: a InfinitePay não aceita valores menores.' : 'Não foi possível conferir o total do pedido.';
-    } catch (e) { console.error('InfinitePay:', e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 600); }
-    if (p.pagamentoErro) { try { await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); } catch (e) {} }
+  if (gateways.length) {
+    const gw = (gateways.find((g) => g.k === p.gateway) || gateways[0]).k;
+    try { checkoutUrl = await abrirCobranca(env, p, gw); }
+    catch (e) { console.error('pagamento', gw, e && e.message || e); p.pagamentoErro = String(e && e.message || e).slice(0, 600); }
+    await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
   }
   return json({ pedido: p, checkoutUrl }, 201);
 }
-// "Tentar pagar de novo": refaz o link da InfinitePay de um pedido que ainda não foi pago (tudo dentro do site).
-async function pagarDeNovo(env, id) {
-  if (!temInfinitePay(env)) return { ok: false, erro: 'O pagamento online ainda não está ligado.' };
+// Cria (ou reaproveita) o link de pagamento do pedido em um gateway. Quem chama grava o pedido.
+async function abrirCobranca(env, p, gw) {
+  const at = p.pagamentoOnline || {}, links = Object.assign({}, at.links || (at.link ? { [at.gateway || 'infinitepay']: at.link } : {}));
+  p.gateway = gw;
+  if (!links[gw]) {
+    // Já existe outro link deste pedido: o valor tem que ser o mesmo, ainda que o preço do livro tenha mudado.
+    const tot = Object.keys(links).length && p.totalServidor ? { ok: true, total: p.totalServidor } : await totalDoServidor(env, p);
+    p.totalServidor = tot.total; if (tot.aviso) p.avisoTotal = tot.aviso;
+    if (!tot.ok) throw new Error(tot.aviso || 'Não foi possível conferir o total do pedido.');
+    if (tot.total < 1) throw new Error('Total abaixo de R$ 1,00: não é possível cobrar online.');
+    links[gw] = gw === 'mercadopago' ? await criarLinkMercadoPago(env, p, tot.total) : await criarLinkInfinitePay(env, p, tot.total);
+  }
+  p.pagamentoOnline = { gateway: gw, link: links[gw], links, criado: at.criado || agora() }; delete p.pagamentoErro;
+  return links[gw];
+}
+// "Tentar pagar de novo": abre (ou refaz) o link de um pedido que ainda não foi pago (tudo dentro do site).
+async function pagarDeNovo(env, id, gateway) {
+  const gateways = await gatewaysAtivos(env);
+  if (!gateways.length) return { ok: false, erro: 'O pagamento online ainda não está ligado.' };
   const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
   if (!row) return { ok: false, erro: 'Pedido não encontrado.' };
   const p = JSON.parse(row.dados);
   if (p.status !== 'aguardando_pagamento') return { ok: false, erro: 'Este pedido não está aguardando pagamento (situação: ' + p.status + ').' };
-  if (p.pagamentoOnline && p.pagamentoOnline.link) return { ok: true, checkoutUrl: p.pagamentoOnline.link };
+  // Só grava se o pedido não mudou enquanto o link era criado (o pagamento pode ter chegado nesse meio tempo).
+  const salvar = () => env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(p), id, row.dados).run();
+  const gw = (gateways.find((g) => g.k === gateway) || gateways.find((g) => g.k === p.gateway) || gateways[0]).k;
   try {
     if (p.frete && p.frete.modo === 'correios' && p.entrega && p.frete.valorConferido == null && correiosLigado(env)) {
       const r = await (await correiosFrete(new Request('https://x/', { method: 'POST', body: JSON.stringify({ cep: p.entrega.cep, itens: p.itens }) }), env)).json();
       const o = (r.opcoes || []).find((x) => x.ok && x.codigo === String(p.frete.codigo || ''));
       if (o) { p.frete.valorConferido = o.valor; p.frete.prazo = o.prazo; delete p.frete.semConferencia; }
     }
-    const tot = await totalDoServidor(env, p);
-    p.totalServidor = tot.total;
-    if (!tot.ok) throw new Error(tot.aviso || 'Não foi possível conferir o total do pedido.');
-    if (tot.total < 1) throw new Error('Total abaixo de R$ 1,00: a InfinitePay não aceita valores menores.');
-    const link = await criarLinkInfinitePay(env, p, tot.total);
-    p.pagamentoOnline = { gateway: 'infinitepay', link, criado: agora() }; delete p.pagamentoErro;
-    await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run();
+    const link = await abrirCobranca(env, p, gw);
+    await salvar();
     return { ok: true, checkoutUrl: link };
   } catch (e) {
     p.pagamentoErro = String(e && e.message || e).slice(0, 600);
-    try { await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); } catch (x) {}
+    try { await salvar(); } catch (x) {}
     return { ok: false, erro: p.pagamentoErro };
   }
+}
+
+// ---------------------------------------------------------------- etiqueta, ficha de envio e nota fiscal
+// A ficha junta os dados para a nota ou para a DC-e (declaração de conteúdo eletrônica, obrigatória nos Correios desde
+// 06/04/2026 para quem envia sem NF-e). Ela não é documento fiscal: a nota ou a DC-e emitida é anexada depois.
+async function envioDoPedido(env, id, k, autorId) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), p = row && JSON.parse(row.dados);
+  if (!p) throw new Falha('Pedido não encontrado.', 404);
+  const e = (p.envios || []).find((x) => x.k === k && (autorId === null || x.autorId === String(autorId)));
+  // Pedido antigo, sem divisão por envio: a equipe usa o pedido inteiro.
+  if (!e && (autorId !== null || (p.envios || []).length || k)) throw new Falha('Envio não encontrado.', 404);
+  if (!['pago', 'enviado', 'entregue'].includes(p.status) && autorId !== null) throw new Falha('Os dados de envio ficam disponíveis depois do pagamento.', 409);
+  if (e && e.modo === 'retirada') throw new Falha('Este pedido é para retirada no local.', 409);
+  return { p, e, bruto: row.dados };
+}
+async function dadosEnvio(env, id, k, autorId) {
+  const { p, e } = await envioDoPedido(env, id, k, autorId), contas = {}, itens = [], donos = new Set();
+  for (const i of (p.itens || []).filter(ehFisico)) {
+    if (e && !(String(i.autorId) === e.autorId && e.livros.includes(i.livroId))) continue;
+    if (!(i.autorId in contas)) { const r = i.autorId && await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = r ? JSON.parse(r.dados) : null; }
+    const u = contas[i.autorId], l = ((u && u.livros) || []).find((x) => x.id === i.livroId) || {}, f = l.formatos && l.formatos.fisico;
+    itens.push({ titulo: texto(l.titulo || i.titulo, 160), isbn: texto(l.isbn, 20), qtd: qtdItem(i), valor: centavos(Number(i.preco) || (f && Number(f.preco)) || Number(l.preco) || 0), peso: Number(l.peso) > 0 ? Number(l.peso) : null });
+    donos.add(i.autorId);
+  }
+  const u = donos.size === 1 ? contas[[...donos][0]] || {} : {}, c = u.cadastro || {}, r = (u.entrega && u.entrega.remetente) || {}, ent = p.entrega || {};
+  const remetente = { nome: r.nome || u.nome || '', doc: soNum(r.doc || c.cnpj || c.cpf), endereco: r.endereco || c.endereco || '', cidade: r.cidade || c.city || '', uf: r.uf || c.state || c.uf || '', cep: soNum((u.entrega && u.entrega.cep) || '') };
+  const destinatario = { nome: p.cliente.nome, doc: soNum(p.cliente.cpf), whats: p.cliente.whats || '', rua: ent.rua || '', num: ent.num || '', comp: ent.comp || '', bairro: ent.bairro || '', cidade: ent.cidade || '', uf: ent.uf || '', cep: soNum(ent.cep) };
+  return json({ pedido: p.id, data: p.data || '', status: p.status, forma: (e && e.nome) || (p.frete && p.frete.nome) || '', rastreio: (e ? e.rastreio : p.rastreio) || '', remetente, destinatario, itens, total: centavos(itens.reduce((a, i) => a + i.valor * i.qtd, 0)), doc: (e ? e.doc : p.docEnvio) || null });
+}
+// Chave de 44 números: o último é um dígito verificador (módulo 11), então erro de digitação é percebido.
+function chaveFiscalOk(c) { if (!/^\d{44}$/.test(c)) return false; let s = 0; for (let i = 42, w = 2; i >= 0; i--, w = w === 9 ? 2 : w + 1) s += +c[i] * w; const r = s % 11; return +c[43] === (r < 2 ? 0 : 11 - r); }
+async function salvarDocEnvio(req, env, id, autorId) {
+  const b = await corpo(req), k = String(b.envio || ''), tipo = b.tipo === 'dce' ? 'dce' : 'nfe', chave = soNum(b.chave), pdf = String(b.pdf || '');
+  if (chave && !chaveFiscalOk(chave)) throw new Falha('A chave precisa ter 44 números e algum deles não confere. Copie de novo do documento.');
+  let bin = '';
+  if (pdf) {
+    const m = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(pdf); if (!m) throw new Falha('Envie o documento em PDF.');
+    if (m[1].length > 1600000) throw new Falha('O PDF passa de 1 MB. Reduza o arquivo e envie de novo.', 413);
+    if (!atob(m[1].slice(0, 12)).startsWith('%PDF-')) throw new Falha('Este arquivo não é um PDF válido.'); bin = m[1];
+  }
+  await envioDoPedido(env, id, k, autorId);
+  for (let t = 0; t < 5; t++) {
+    const { p, e, bruto } = await envioDoPedido(env, id, k, autorId), antes = (e ? e.doc : p.docEnvio) || null;
+    if (!chave && !bin && !(antes && antes.pdf)) throw new Falha('Informe a chave ou anexe o PDF.');
+    const doc = { tipo, chave, pdf: !!bin || !!(antes && antes.pdf), em: agora() }; if (e) e.doc = doc; else p.docEnvio = doc;
+    if (bin) await env.DB.prepare('INSERT INTO docs_envio (id, pdf, criado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET pdf = excluded.pdf').bind(id + '|' + k, bin, agora()).run();
+    const g = await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(p), id, bruto).run();
+    if (g.meta && g.meta.changes === 0) continue;
+    const para = (p.cliente && p.cliente.email) || p.leitorEmail, nome = tipo === 'dce' ? 'Declaração de conteúdo' : 'Nota fiscal'; let avisado = false;
+    if (para && b.avisar) try {
+      const n = e ? p.envios.indexOf(e) : 0, link = siteLivros(env) + '/api/pedidos/' + id + '/documento?n=' + n + '&t=' + encodeURIComponent(p.avaliarToken || '');
+      avisado = !!(await enviarEmail(env, para, nome + ' do pedido ' + id, emailPadrao(env, nome + ' do seu pedido', '<p>' + nome + ' do pedido ' + escHtml(id) + '.</p>' + (chave ? '<p>Chave de acesso: <strong>' + chave + '</strong></p>' : ''), doc.pdf && p.avaliarToken ? { texto: 'Baixar PDF', link } : { texto: 'Abrir a loja', link: siteLivros(env) + '/livros.html' })));
+    } catch (x) { console.error('email documento', x); }
+    return json({ ok: true, doc, avisado });
+  }
+  throw new Falha('Não consegui salvar agora. Tente de novo.', 409);
+}
+async function pdfDoEnvio(env, id, k) {
+  const r = await env.DB.prepare('SELECT pdf FROM docs_envio WHERE id = ?').bind(id + '|' + k).first(); if (!r) throw new Falha('Documento não encontrado.', 404);
+  const s = atob(r.pdf), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return new Response(a, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="documento-' + id + '.pdf"', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
+async function pdfDoComprador(env, id, url) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), p = row && JSON.parse(row.dados), t = url.searchParams.get('t') || '';
+  if (!p || !p.avaliarToken || t !== p.avaliarToken) throw new Falha('Link inválido.', 404);
+  const e = (p.envios || [])[parseInt(url.searchParams.get('n'), 10) || 0]; return pdfDoEnvio(env, id, e ? e.k : '');
+}
+
+// ---------------------------------------------------------------- cancelamento e estoque
+// O livro sai do estoque quando o pedido é feito e volta quando o pedido é cancelado (pelo cliente, pela equipe ou
+// por reembolso). Cada linha do autor guarda "estoqueDevolvido": o mesmo livro nunca volta duas vezes.
+const qtdItem = (i) => Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
+function usaEstoque(formato, l) { return !!l && typeof l.estoque === 'number' && (formato ? formato === 'fisico' : l.formato !== 'ebook'); }
+async function estoqueDoPedido(env, p, cancelar, jaDevolvido) {
+  const faltou = [], itens = (p.itens || []).filter((i) => i && i.autorId && i.livroId && i.tipo !== 'vale');
+  for (const aid of [...new Set(itens.map((i) => String(i.autorId)))]) {
+    for (let t = 0; ; t++) {
+      const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(aid).first(); if (!row) break;
+      const u = JSON.parse(row.dados), usadas = new Set(), falta = [];
+      for (const i of itens.filter((x) => String(x.autorId) === aid)) {
+        const l = (u.livros || []).find((x) => x.id === i.livroId), fmt = i.formato || (l && l.formato) || 'fisico';
+        const x = (u.pedidos || []).find((y) => y.id === p.id + '-' + i.livroId && !usadas.has(y) && (!y.formato || y.formato === fmt));
+        const devolvido = x && x.estoqueDevolvido !== undefined ? x.estoqueDevolvido : !!jaDevolvido;
+        if (x) { usadas.add(x); x.status = PARA_AUTOR_ST[p.status] || x.status; x.estoqueDevolvido = cancelar; }
+        if (devolvido === cancelar || !usaEstoque(x && !x.formato ? '' : fmt, l)) continue;
+        if (cancelar) l.estoque += qtdItem(i);
+        else { if (l.estoque < qtdItem(i)) falta.push(l.titulo || i.titulo); l.estoque = Math.max(0, l.estoque - qtdItem(i)); }
+      }
+      const g = await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(u), agora(), aid, row.dados).run();
+      if (g.meta && g.meta.changes === 0) { if (t < 5) continue; throw new Error('Conta ' + aid + ' ocupada.'); }
+      faltou.push(...falta); break;
+    }
+  }
+  return faltou;
+}
+// O autor marcou (ou desmarcou) "Cancelado" no painel dele: o livro volta (ou sai) do estoque.
+function estoqueDasLinhas(antes, conta) {
+  const era = {}; (antes || []).forEach((x) => { era[x.id] = x.status; });
+  conta.pedidos = (conta.pedidos || []).map((x) => {
+    const c = x.status === 'cancelado'; if (era[x.id] === undefined || c === (era[x.id] === 'cancelado') || !!x.estoqueDevolvido === c) return x;
+    const l = (conta.livros || []).find((y) => x.id === x.pedidoId + '-' + y.id), q = x.qty || parseInt(x.item, 10) || 1;
+    if (usaEstoque(x.formato, l)) l.estoque = Math.max(0, l.estoque + (c ? q : -q));
+    return Object.assign({}, x, { estoqueDevolvido: c });
+  });
+}
+// A tela pode estar aberta há horas: ela devolve também o estoque que leu, e o servidor aplica só a diferença digitada.
+function comEstoqueLido(u) { return Object.assign({}, u, { livros: (u.livros || []).map((l) => l && typeof l.estoque === 'number' ? Object.assign({}, l, { estoqueLido: l.estoque }) : l) }); }
+function mesclarEstoque(atual, d) {
+  (Array.isArray(d.livros) ? d.livros : []).forEach((l) => {
+    if (!l) return; const lido = l.estoqueLido; delete l.estoqueLido;
+    const a = (atual.livros || []).find((x) => x && x.id === l.id);
+    if (a && typeof lido === 'number' && typeof a.estoque === 'number' && typeof l.estoque === 'number') l.estoque = Math.max(0, a.estoque + l.estoque - lido);
+  });
+}
+// Vale presente: o usado como pagamento recupera o saldo; o que estava sendo comprado deixa de valer.
+async function valesDoCancelamento(env, p) {
+  if (p.vale && p.vale.codigo && p.vale.valor > 0) {
+    const v = await lerVale(env, p.vale.codigo);
+    if (v) { v.saldo = centavos(Number(v.saldo) + Number(p.vale.valor)); if (v.status === 'usado') { v.status = 'ativo'; delete v.usadoEm; } v.usos = (v.usos || []).concat([{ pedido: p.id, valor: -p.vale.valor, em: agora() }]).slice(-50); await gravarVale(env, v); }
+  }
+  for (const c of p.valesGerados || []) { const v = await lerVale(env, c); if (v && v.status === 'pendente') { v.status = 'cancelado'; v.canceladoPeloPedido = true; await gravarVale(env, v); } }
+}
+async function valesDaReativacao(env, p) {
+  let ok = true;
+  if (p.vale && p.vale.codigo && p.vale.valor > 0) ok = (await abaterVale(env, p.vale.codigo, p.vale.valor, p.id)) >= p.vale.valor;
+  for (const c of p.valesGerados || []) { const v = await lerVale(env, c); if (v && v.canceladoPeloPedido) { v.status = 'pendente'; delete v.canceladoPeloPedido; await gravarVale(env, v); } }
+  return ok;
+}
+// Cancela no banco uma única vez, mesmo com dois cliques ou dois avisos ao mesmo tempo, e só depois devolve o estoque.
+async function cancelarPedido(env, id, por, motivo, podeDe) {
+  for (let t = 0; t < 5; t++) {
+    const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(); if (!row) return null;
+    const p = JSON.parse(row.dados), ja = !!p.estoqueDevolvido;
+    if (!podeDe.includes(p.status)) return p;
+    Object.assign(p, { status: 'cancelado', canceladoEm: agora(), canceladoPor: por, canceladoMotivo: texto(motivo, 300), estoqueDevolvido: true });
+    const g = await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(p), id, row.dados).run();
+    if (g.meta && g.meta.changes === 0) continue;
+    await estoqueDoPedido(env, p, true, ja); await valesDoCancelamento(env, p);
+    return p;
+  }
+  throw new Falha('Não consegui cancelar agora. Tente de novo.', 409);
+}
+function donoDoPedido(p, b) {
+  const e = limpaEmail(b.email);
+  return (!!p.avaliarToken && String(b.token || '') === p.avaliarToken) || (!!e && (e === limpaEmail(p.cliente && p.cliente.email) || e === limpaEmail(p.leitorEmail)));
+}
+// Botão "Cancelar compra" do site. Sem pagamento: cancela na hora. Já pago: vira pedido de cancelamento para a equipe,
+// porque o dinheiro precisa ser devolvido no Mercado Pago ou na InfinitePay.
+async function clienteCancela(req, env, id) {
+  await limitar(env, 'cancela:' + ip(req), 15, 3600, 'Muitas tentativas. Aguarde alguns minutos.');
+  const b = await corpo(req), ler = async () => { const r = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(); return r ? JSON.parse(r.dados) : null; };
+  let p = await ler();
+  if (!p || !donoDoPedido(p, b)) throw new Falha('Não encontramos este pedido com o e-mail da compra.', 404);
+  if (p.status === 'aguardando_pagamento') {
+    try { await confirmarRetorno(env, id, {}); } catch (e) { console.error('cancelar: conferir pagamento', e); }   // pode ter acabado de pagar
+    p = await cancelarPedido(env, id, 'cliente', b.motivo, ['aguardando_pagamento']);
+  }
+  if (p.status === 'cancelado') return json({ ok: true, status: 'cancelado', mensagem: 'Compra cancelada. Nada será cobrado.' });
+  if (p.status !== 'pago') throw new Falha('Este pedido já foi enviado. Fale com contato@solucoesomega.com.br para combinar a devolução.', 409);
+  if (!p.cancelamentoPedido) {
+    const em = agora();
+    for (let t = 0; t < 5; t++) {
+      const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), x = JSON.parse(row.dados); if (x.cancelamentoPedido) break;
+      x.cancelamentoPedido = { em, motivo: texto(b.motivo, 300) };
+      const g = await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(x), id, row.dados).run(); if (!g.meta || g.meta.changes !== 0) break;
+    }
+    try { await enviarEmail(env, 'contato@solucoesomega.com.br', 'Cliente pediu para cancelar o pedido ' + id, emailPadrao(env, 'Pedido de cancelamento', '<p>O pedido <strong>' + escHtml(id) + '</strong> já está pago e o cliente pediu o cancelamento.</p><p>Devolva o valor no Mercado Pago ou na InfinitePay e mude o pedido para Cancelado no Painel ADM. O livro volta sozinho ao estoque.</p>', { texto: 'Abrir Painel ADM', link: siteLivros(env) + '/admin#pedidos' })); } catch (e) { console.error('email cancelamento', e); }
+  }
+  return json({ ok: true, status: 'pago', solicitado: true, mensagem: 'Recebemos seu pedido de cancelamento. A equipe vai devolver o valor e confirmar.' });
+}
+// Situação atual dos pedidos guardados no aparelho do comprador (cada um com a senha própria do pedido).
+async function situacaoPedidos(req, env) {
+  await limitar(env, 'situ:' + ip(req), 60, 600, 'Muitas consultas. Aguarde alguns minutos.');
+  const out = {};
+  for (const x of ((await corpo(req)).pedidos || []).slice(0, 30)) {
+    const r = x && x.token && await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(String(x.id)).first(), p = r && JSON.parse(r.dados);
+    if (p && donoDoPedido(p, { token: x.token })) out[p.id] = { status: p.status, solicitado: !!p.cancelamentoPedido && p.status === 'pago', vales: /^(pago|enviado|entregue)$/.test(p.status) && Array.isArray(p.valesGerados) ? p.valesGerados : [] };
+  }
+  return json({ pedidos: out });
 }
 
 // "Avise-me quando disponível": o leitor deixa e-mail e/ou WhatsApp para um livro sem estoque.
@@ -790,6 +1079,19 @@ async function validarVale(req, env) {
   return json({ ok: true, codigo: v.codigo, saldo: Number(v.saldo), validade: v.validade || '', de: v.de || '' });
 }
 // Abate do vale o que foi usado no pedido. Chamada só pelo servidor, ao gravar o pedido.
+// Pagamento confirmado: libera os vales comprados e manda o código por e-mail a quem comprou e a quem vai receber.
+async function ativarVales(env, p) {
+  const novos = [];
+  for (const cod of Array.isArray(p.valesGerados) ? p.valesGerados : []) { const v = await lerVale(env, cod); if (v && v.status === 'pendente') { v.status = 'ativo'; await gravarVale(env, v); novos.push(v); } }
+  const comprador = limpaEmail((p.cliente && p.cliente.email) || p.leitorEmail);
+  const bloco = (v) => '<div style="border:2px dashed #f5b800;border-radius:12px;padding:16px;margin:14px 0;text-align:center"><div>Vale de <strong>R$ ' + Number(v.valor).toFixed(2).replace('.', ',') + '</strong>' + (v.para ? ' para ' + escHtml(v.para) : '') + '</div><div style="font-size:24px;font-weight:bold;letter-spacing:2px;margin-top:6px">' + escHtml(v.codigo) + '</div></div>';
+  const como = '<p>Para usar, escolha os livros e digite o código no campo "Tenho um vale presente" do carrinho.</p>', botao = { texto: 'Escolher livros', link: siteLivros(env) + '/livros.html' };
+  try { if (novos.length && comprador) await enviarEmail(env, comprador, 'Seu vale presente do pedido ' + p.id, emailPadrao(env, 'Seu vale presente está pronto 🎁', '<p>Recebemos o pagamento do pedido ' + escHtml(p.id) + '.</p>' + novos.map(bloco).join('') + como, botao)); } catch (e) { console.error('email vale', e); }
+  for (const v of novos) {
+    const para = limpaEmail(v.email); if (!para || para === comprador) continue;
+    try { await enviarEmail(env, para, 'Você ganhou um vale presente de livros', emailPadrao(env, 'Você ganhou um vale presente 🎁', '<p>' + (v.para ? 'Olá, ' + escHtml(v.para) + '! ' : '') + (v.de ? escHtml(v.de) + ' enviou' : 'Você recebeu') + ' um vale presente da Soluções Omega Livros.</p>' + (v.mensagem ? '<p><em>' + escHtml(v.mensagem) + '</em></p>' : '') + bloco(v) + como, botao)); } catch (e) { console.error('email vale', e); }
+  }
+}
 async function abaterVale(env, codigo, valor, pedidoId) {
   const v = await lerVale(env, codigo);
   if (impedimentoVale(v)) return 0;
@@ -829,6 +1131,121 @@ async function adminMudarVale(req, env, codigo) {
   if (b.nota !== undefined) v.nota = String(b.nota || '').trim().slice(0, 160);
   await gravarVale(env, v);
   return json({ ok: true, vale: v });
+}
+
+// ---------------------------------------------------------------- cupons de desconto
+// Criados no Painel ADM. Descontam só dos livros (não do frete nem da compra de vale presente).
+function codigoCupom(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20); }
+async function lerCupom(env, codigo) {
+  const row = await env.DB.prepare('SELECT dados FROM cupons WHERE codigo = ?').bind(codigo).first();
+  return row ? JSON.parse(row.dados) : null;
+}
+function hojeBrasil() { return new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10); }
+// Usos = pedidos pagos + pedidos aguardando pagamento feitos nas últimas 24 horas. Carrinho abandonado não gasta o cupom.
+async function usosCupom(env, codigo) {
+  const rs = await env.DB.prepare('SELECT dados FROM pedidos WHERE instr(dados, ?) > 0').bind('"cupom":{"codigo":"' + codigo + '"').all();
+  const limite = new Date(Date.now() - 864e5).toISOString();
+  return rs.results.map((x) => JSON.parse(x.dados)).filter((p) => p.status !== 'cancelado' && (p.status !== 'aguardando_pagamento' || String(p.criadoEm || '') > limite));
+}
+function impedimentoCupom(c, usos) {
+  if (!c) return 'Cupom não encontrado. Confira o código.';
+  if (c.status !== 'ativo') return 'Este cupom não está mais ativo.';
+  if (c.validade && c.validade < hojeBrasil()) return 'Este cupom venceu em ' + c.validade.split('-').reverse().join('/') + '.';
+  if (c.limite > 0 && usos.length >= c.limite) return 'Este cupom já atingiu o limite de usos.';
+  return null;
+}
+// No máximo 90% dos livros e sempre sobrando R$ 1,00: a InfinitePay não aceita cobrança menor. A mesma conta está em livros.html.
+// Alcance do cupom: site todo (sem alvo), alguns autores (ids "autor") ou alguns livros (ids "autor|livro").
+function noAlvo(alvo, autorId, livroId) { return !alvo || !alvo.ids || !alvo.ids.length || alvo.ids.includes(alvo.modo === 'livro' ? autorId + '|' + livroId : String(autorId)); }
+function textoAlvo(alvo) { if (!alvo || !alvo.nomes || !alvo.nomes.length) return ''; const n = alvo.nomes, t = n.slice(0, 3).join(', ') + (n.length > 3 ? ' e mais ' + (n.length - 3) : ''); return (alvo.modo === 'livro' ? 'só para ' : 'só para livros de ') + t; }
+async function montarAlvo(env, b) {
+  const modo = b.alvo && ['autor', 'livro'].includes(b.alvo.modo) ? b.alvo.modo : ''; if (!modo) return null;
+  const ids = [...new Set((Array.isArray(b.alvo.ids) ? b.alvo.ids : []).map(String))].slice(0, 200), ok = [], nomes = [], contas = {};
+  for (const x of ids) {
+    const [aid, lid] = x.split('|');
+    if (!(aid in contas)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(aid).first(); contas[aid] = row ? JSON.parse(row.dados) : null; }
+    const u = contas[aid]; if (!u) continue;
+    if (modo === 'autor') { ok.push(aid); nomes.push(texto((u.perfil && u.perfil.nome) || u.nome, 80)); }
+    else { const l = (u.livros || []).find((y) => y.id === lid); if (l) { ok.push(aid + '|' + lid); nomes.push(texto(l.titulo, 80)); } }
+  }
+  if (!ok.length) throw new Falha(modo === 'autor' ? 'Escolha pelo menos um autor para este cupom.' : 'Escolha pelo menos um livro para este cupom.');
+  return { modo, ids: ok, nomes };
+}
+// Cupom marcado para aparecer na faixa do topo da loja.
+async function promocaoDoSite(env) {
+  const rs = await env.DB.prepare('SELECT dados FROM cupons ORDER BY criado DESC LIMIT 300').all();
+  for (const x of rs.results) {
+    const c = JSON.parse(x.dados); if (!c.divulgar || impedimentoCupom(c, c.limite > 0 ? await usosCupom(env, c.codigo) : [])) continue;
+    return json({ promocao: { codigo: c.codigo, tipo: c.tipo, valor: c.valor, minimo: c.minimo || 0, validade: c.validade || '', alvo: textoAlvo(c.alvo) } });
+  }
+  return json({ promocao: null });
+}
+function descontoDoCupom(c, base) {
+  const d = c.tipo === 'pct' ? base * c.valor / 100 : c.valor;
+  return Math.max(0, centavos(Math.min(d, base * 0.9, base - 1)));
+}
+async function validarCupom(req, env) {
+  await limitar(env, 'cupom:' + ip(req), 20, 600, 'Muitas tentativas de cupom. Aguarde alguns minutos.');
+  const b = await corpo(req), codigo = codigoCupom(b.codigo);
+  if (codigo.length < 3) throw new Falha('Informe o código do cupom.', 400);
+  const c = await lerCupom(env, codigo);
+  const erro = impedimentoCupom(c, c && c.limite > 0 ? await usosCupom(env, codigo) : []);
+  if (erro) return json({ ok: false, erro });
+  return json({ ok: true, codigo: c.codigo, tipo: c.tipo, valor: c.valor, minimo: c.minimo || 0, umPorCliente: !!c.umPorCliente, alvo: c.alvo ? { modo: c.alvo.modo, ids: c.alvo.ids, texto: textoAlvo(c.alvo) } : null });
+}
+async function cupomDoPedido(env, p) {
+  const sair = (m) => { throw new Falha(m + ' Remova o cupom no carrinho para continuar.'); };
+  const codigo = codigoCupom(p.cupom.codigo), c = await lerCupom(env, codigo);
+  const usos = c ? await usosCupom(env, codigo) : [];
+  const erro = impedimentoCupom(c, usos);
+  if (erro) sair(erro);
+  if (c.umPorCliente) {
+    const email = limpaEmail(p.cliente.email), cpf = soNum(p.cliente.cpf);
+    if (usos.some((x) => x.cliente && ((email && limpaEmail(x.cliente.email) === email) || (cpf && soNum(x.cliente.cpf) === cpf)))) sair('Você já usou este cupom.');
+  }
+  const contas = {}; let base = 0;
+  for (const i of p.itens) {
+    if (!i || i.tipo === 'vale' || !i.autorId || !noAlvo(c.alvo, i.autorId, i.livroId)) continue;
+    if (!(i.autorId in contas)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : {}; }
+    const l = (contas[i.autorId].livros || []).find((x) => x.id === i.livroId); if (!l) continue;
+    const f = l.formatos && l.formatos[i.formato || l.formato || 'fisico'];
+    base += (f && Number(f.preco) > 0 ? Number(f.preco) : Number(l.preco) || 0) * Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
+  }
+  base = centavos(base);
+  if (c.alvo && !(base > 0)) sair('Este cupom vale ' + textoAlvo(c.alvo) + '.');
+  if (c.minimo > 0 && base < c.minimo) sair('Este cupom vale para compras a partir de R$ ' + c.minimo.toFixed(2).replace('.', ',') + ' em livros.');
+  const desconto = descontoDoCupom(c, base);
+  if (!(desconto > 0)) sair('Este cupom não se aplica a esta compra.');
+  return { codigo: c.codigo, tipo: c.tipo, valor: c.valor, base, desconto, pagoPor: c.pagoPor, alvo: c.alvo ? { modo: c.alvo.modo, ids: c.alvo.ids } : null, alvoTexto: textoAlvo(c.alvo) };   // "codigo" vem primeiro: usosCupom procura por ele
+}
+function fatorCupomAutor(p, autorId, livroId) { const c = p.cupom; return c && c.pagoPor === 'autor' && c.base > 0 && noAlvo(c.alvo, autorId, livroId) ? 1 - c.desconto / c.base : 1; }
+async function adminListarCupons(env) {
+  const r = await env.DB.prepare('SELECT dados FROM cupons ORDER BY criado DESC LIMIT 300').all();
+  const ped = await env.DB.prepare('SELECT dados FROM pedidos WHERE instr(dados, ?) > 0').bind('"cupom":{"codigo":"').all();
+  const n = {};
+  ped.results.forEach((x) => { const p = JSON.parse(x.dados); if (!p.cupom || !PAGO_RE.test(String(p.status || '')) || p.status === 'aguardando_pagamento') return; const k = n[p.cupom.codigo] = n[p.cupom.codigo] || { usos: 0, total: 0 }; k.usos++; k.total = centavos(k.total + Number(p.cupom.desconto || 0)); });
+  return json({ cupons: r.results.map((x) => { const c = JSON.parse(x.dados); return Object.assign(c, { usos: (n[c.codigo] || {}).usos || 0, descontado: (n[c.codigo] || {}).total || 0 }); }) });
+}
+async function adminCriarCupom(req, env) {
+  const b = await corpo(req), codigo = codigoCupom(b.codigo), valor = centavos(b.valor), tipo = b.tipo === 'fixo' ? 'fixo' : 'pct';
+  if (codigo.length < 3) throw new Falha('O código precisa ter de 3 a 20 letras ou números.');
+  if (!(valor > 0)) throw new Falha('Informe o desconto.');
+  if (tipo === 'pct' && valor > 90) throw new Falha('O desconto máximo é de 90%.');
+  if (tipo === 'fixo' && valor > 5000) throw new Falha('O desconto máximo é de R$ 5.000,00.');
+  if (await lerCupom(env, codigo)) throw new Falha('Já existe um cupom com o código ' + codigo + '.', 409);
+  const alvo = await montarAlvo(env, b);
+  const c = { codigo, tipo, valor, alvo, divulgar: !!b.divulgar, minimo: Math.max(0, centavos(b.minimo)), limite: Math.max(0, parseInt(b.limite, 10) || 0), umPorCliente: !!b.umPorCliente,
+    validade: /^\d{4}-\d{2}-\d{2}$/.test(b.validade || '') ? b.validade : '', pagoPor: b.pagoPor === 'autor' ? 'autor' : 'marketplace', status: 'ativo', criado: agora() };
+  await env.DB.prepare('INSERT INTO cupons (codigo, dados, criado) VALUES (?, ?, ?)').bind(codigo, JSON.stringify(c), c.criado).run();
+  return json({ ok: true, cupom: c });
+}
+async function adminMudarCupom(req, env, codigo) {
+  const b = await corpo(req), c = await lerCupom(env, codigo);
+  if (!c) throw new Falha('Cupom não encontrado.', 404);
+  if (['ativo', 'pausado'].includes(b.status)) c.status = b.status;
+  if (typeof b.divulgar === 'boolean') c.divulgar = b.divulgar;
+  await env.DB.prepare('UPDATE cupons SET dados = ? WHERE codigo = ?').bind(JSON.stringify(c), codigo).run();
+  return json({ ok: true, cupom: c });
 }
 
 async function adminTudo(env) {
@@ -873,10 +1290,11 @@ async function adminSalvarConta(req, env, id) {
   const atual = JSON.parse(row.dados);
   d.id = id; d.email = atual.email; d.createdAt = atual.createdAt;
   if (!['pendente', 'ativo', 'recusado', 'bloqueado'].includes(d.status)) d.status = atual.status;
+  d.avaliacoes = atual.avaliacoes || []; mesclarEstoque(atual, d); d.pedidos = mesclarPedidos(atual.pedidos, d.pedidos, false);
   const salvo = await gravarConta(env, d);
   // Aviso de aprovação: só quando a conta passa a ativa agora (não repete a cada salvamento)
   if (atual.status !== 'ativo' && salvo.status === 'ativo') { try { await emailContaAprovada(env, salvo); } catch (e) { console.error('aprovacao', e); } }
-  return json({ conta: salvo });
+  return json({ conta: comEstoqueLido(salvo) });
 }
 async function adminExcluirConta(env, id) {
   const ids = (await env.DB.prepare('SELECT id FROM midias WHERE dono = ?').bind(id).all()).results.map((x) => x.id);
@@ -911,6 +1329,9 @@ async function salvarConfig(req, env, chave) {
   if (!CONFIG_OK.includes(chave)) throw new Falha('Configuração desconhecida.', 404);
   if (chave === 'catalogo') return salvarCatalogo(req, env);
   if (chave === 'repasses') return salvarRegraRepasse(req, env);
+  if (chave === 'frete') return salvarFreteLoja(req, env);
+  if (chave === 'google') return salvarGoogle(req, env);
+  if (chave === 'pagamento') return salvarPagamento(req, env);
   const b = await corpo(req), bruto = Array.isArray(b.dados) ? b.dados : [];
   // Banners são objetos (imagem + textos). "ocultos" é uma lista de textos curtos.
   const dados = chave.startsWith('banners_') ? limparBanners(bruto) : bruto.filter((x) => typeof x === 'string' && x.length < 200).slice(0, 500);
@@ -1329,7 +1750,8 @@ async function correiosAuth(env, forcar) {
     throw new Falha('Os Correios recusaram o acesso (' + res.status + '): ' + correiosMsg(d, 'confira usuário, senha da API e cartão de postagem.'), 502);
   }
   const exp = Date.parse(d.expiraEm || '') || (Date.now() + 60 * 60 * 1000);
-  correiosToken = { token: d.token, expira: exp };
+  const cartao = d.cartaoPostagem || {};
+  correiosToken = { token: d.token, expira: exp, contrato: cartao.contrato || '', dr: cartao.dr || '' };
   return d.token;
 }
 function correiosMsg(d, padrao) {
@@ -1366,7 +1788,7 @@ async function correiosPacotes(env, itens, qtdAvulsa) {
   if (!fis.length) fis.push({ qty: Math.min(50, Math.max(1, parseInt(qtdAvulsa, 10) || 1)) });
   const contas = {}, grupos = {};
   for (const i of fis) {
-    const qtd = Math.max(1, Math.min(50, parseInt(i.qty, 10) || 1));
+    const qtd = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
     let l = null, ent = {};
     if (i.autorId && i.livroId && env.DB) {
       if (!(i.autorId in contas)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(String(i.autorId)).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : null; }
@@ -1404,16 +1826,19 @@ async function correiosCotarPacote(env, s, pac, cep, extra) {
   const prazo = pz.ok && pz.d && pz.d.prazoEntrega != null ? Number(pz.d.prazoEntrega) : null;
   return { ok: true, valor, prazo, dataMaxima: pz.ok && pz.d ? pz.d.dataMaxima || null : null };
 }
-async function correiosFrete(req, env) {
-  if (!correiosLigado(env)) return json({ ok: false, ligado: false, opcoes: [] });
-  const b = await corpo(req);
-  const cep = soNum(b.cep);
-  if (cep.length !== 8) throw new Falha('CEP com 8 números.');
-  const pacotes = await correiosPacotes(env, b.itens, b.quantidade);
-  if (pacotes.some((x) => x.origem.length !== 8)) return json({ ok: false, ligado: true, cep, opcoes: [], erro: 'CEP de origem não configurado.' });
-  if (pacotes.some((x) => x.peso > 30000)) return json({ ok: false, ligado: true, cep, opcoes: [], erro: 'O pedido passa de 30 kg por pacote. Divida em dois pedidos.' });
-  const extra = (env.CORREIOS_CONTRATO ? '&nuContrato=' + soNum(env.CORREIOS_CONTRATO) + (env.CORREIOS_DR ? '&nuDR=' + soNum(env.CORREIOS_DR) : '') : '');
-  const opcoes = await Promise.all(correiosServicos(env).map(async (s) => {
+function pacoteAvulso(a) {
+  const peso = nPos(a.peso), comp = nPos(a.comp), larg = nPos(a.larg), alt = nPos(a.alt);
+  if (soNum(a.cep).length !== 8) throw new Falha('Informe o CEP de onde você envia (8 números).');
+  if (!peso || !comp || !larg || !alt) throw new Falha('Informe peso, comprimento, largura e altura.');
+  const lados = [comp, larg].sort((x, y) => y - x);
+  return { origem: soNum(a.cep), livros: 1, peso: Math.max(50, Math.round(peso)), comprimento: Math.min(100, Math.max(16, Math.ceil(lados[0]))), largura: Math.min(100, Math.max(11, Math.ceil(lados[1]))), altura: Math.min(100, Math.max(2, Math.ceil(alt))) };
+}
+async function cotarCorreios(env, cep, pacotes) {
+  // Os Correios só aceitam o contrato junto com a DR (regional). Sem CORREIOS_DR, usa a que vier no token; sem nenhuma, não manda o contrato.
+  await correiosAuth(env);
+  const contrato = soNum(env.CORREIOS_CONTRATO || (correiosToken && correiosToken.contrato)), dr = soNum(env.CORREIOS_DR || (correiosToken && correiosToken.dr));
+  const extra = contrato && dr ? '&nuContrato=' + contrato + '&nuDR=' + dr : '';
+  return Promise.all(correiosServicos(env).map(async (s) => {
     try {
       const partes = await Promise.all(pacotes.map((pac) => correiosCotarPacote(env, s, pac, cep, extra)));
       const ruim = partes.find((x) => !x.ok);
@@ -1426,6 +1851,18 @@ async function correiosFrete(req, env) {
       return { codigo: s.codigo, nome: s.nome, ok: false, erro: 'Não foi possível consultar agora.' };
     }
   }));
+}
+async function correiosFrete(req, env) {
+  if (!correiosLigado(env)) return json({ ok: false, ligado: false, opcoes: [] });
+  const b = await corpo(req);
+  const cep = soNum(b.cep);
+  if (cep.length !== 8) throw new Falha('CEP com 8 números.');
+  // "avulso": teste de frete da aba Entregas do painel do autor (CEP e medidas da tela, mesmo sem salvar).
+  // É só simulação: as compras sempre mandam "itens" e usam os dados salvos.
+  const pacotes = b.avulso ? [pacoteAvulso(b.avulso)] : await correiosPacotes(env, b.itens, b.quantidade);
+  if (pacotes.some((x) => x.origem.length !== 8)) return json({ ok: false, ligado: true, cep, opcoes: [], erro: 'CEP de origem não configurado.' });
+  if (pacotes.some((x) => x.peso > 30000)) return json({ ok: false, ligado: true, cep, opcoes: [], erro: 'O pedido passa de 30 kg por pacote. Divida em dois pedidos.' });
+  const opcoes = await cotarCorreios(env, cep, pacotes);
   return json({ ok: true, ligado: true, cep, opcoes, pacotes: pacotes.map((x) => ({ origem: x.origem, livros: x.livros, peso: x.peso, medidas: x.comprimento + 'x' + x.largura + 'x' + x.altura })) });
 }
 async function correiosCep(env, cep) {
@@ -1441,7 +1878,7 @@ async function correiosRastro(env, codigo) {
   const obj = r.ok && r.d && Array.isArray(r.d.objetos) ? r.d.objetos[0] : null;
   if (!obj || obj.mensagem && !obj.eventos) return { ok: false, ligado: true, erro: (obj && obj.mensagem) || correiosMsg(r.d, 'Objeto não encontrado.') };
   const eventos = (obj.eventos || []).map((e) => ({
-    data: e.dtHrCriado || '', descricao: e.descricao || '', detalhe: e.detalhe || '',
+    data: e.dtHrCriado || '', descricao: e.descricao || '', detalhe: e.detalhe || '', codigo: e.codigo || '', tipo: e.tipo || '',
     local: e.unidade && e.unidade.endereco ? [e.unidade.endereco.cidade, e.unidade.endereco.uf].filter(Boolean).join('/') : (e.unidade && e.unidade.nome) || ''
   }));
   return { ok: true, ligado: true, codigo, servico: obj.tipoPostal && obj.tipoPostal.descricao || '', eventos };
@@ -1453,6 +1890,467 @@ async function correiosTeste(env) {
     await correiosAuth(env, true);
     return json({ ok: true, ambiente: correiosBase(env), expira: new Date(correiosToken.expira).toISOString(), servicos: correiosServicos(env) });
   } catch (e) { return json({ ok: false, erro: e.message, ambiente: correiosBase(env) }); }
+}
+
+
+// ---------------------------------------------------------------- formas de entrega (loja > autor > livro)
+// Cada livro usa a forma de entrega escolhida nele; se não houver, a do autor; se não houver, a da loja.
+// Formas: Correios, Melhor Envio, taxa fixa (valor por Brasil, estado ou cidade), frete grátis
+// (Brasil, estados ou cidades) e retirada no local. O destino é sempre reconhecido pelo CEP, no servidor.
+const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+const FAIXAS_CEP = [[1000, 19999, 'SP'], [20000, 28999, 'RJ'], [29000, 29999, 'ES'], [30000, 39999, 'MG'], [40000, 48999, 'BA'], [49000, 49999, 'SE'], [50000, 56999, 'PE'], [57000, 57999, 'AL'], [58000, 58999, 'PB'], [59000, 59999, 'RN'], [60000, 63999, 'CE'], [64000, 64999, 'PI'], [65000, 65999, 'MA'], [66000, 68899, 'PA'], [68900, 68999, 'AP'], [69000, 69299, 'AM'], [69300, 69399, 'RR'], [69400, 69899, 'AM'], [69900, 69999, 'AC'], [70000, 72799, 'DF'], [72800, 72999, 'GO'], [73000, 73699, 'DF'], [73700, 76799, 'GO'], [76800, 76999, 'RO'], [77000, 77999, 'TO'], [78000, 78899, 'MT'], [78900, 78999, 'RO'], [79000, 79999, 'MS'], [80000, 87999, 'PR'], [88000, 89999, 'SC'], [90000, 99999, 'RS']];
+function ufDoCep(cep) { const n = parseInt(String(cep).slice(0, 5), 10), f = FAIXAS_CEP.find((x) => n >= x[0] && n <= x[1]); return f ? f[2] : ''; }
+function ehFisico(i) { return !!i && i.tipo !== 'vale' && i.formato !== 'ebook' && i.formato !== 'audio'; }
+
+// Limpa a configuração (ela pode vir da tela do autor) e garante os limites.
+function normFrete(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const f = x.fixo || {}, g = x.gratis || {}, r = x.retirada || {};
+  const regiao = (q) => { const uf = UFS.includes(String(q && q.uf || '').toUpperCase()) ? String(q.uf).toUpperCase() : ''; return { uf, cidade: uf ? texto(q.cidade, 80).trim() : '' }; };
+  const lista = (l) => (Array.isArray(l) ? l : []).filter((q) => q && typeof q === 'object').slice(0, 200);
+  const cfg = {
+    correios: !!x.correios, melhorenvio: !!x.melhorenvio,
+    fixo: { on: !!f.on, prazo: texto(f.prazo, 60).trim(), regras: lista(f.regras).map((q) => Object.assign(regiao(q), { valor: Math.min(1000, centavos(nPos(q.valor))) })).filter((q) => q.valor > 0) },
+    gratis: { on: !!g.on, min: Math.min(100000, centavos(nPos(g.min))), regras: lista(g.regras).map(regiao).filter((q) => q.uf) },
+    retirada: { on: !!r.on, local: texto(r.local, 200).trim() }
+  };
+  if (!cfg.fixo.regras.length) cfg.fixo.on = false;
+  return cfg;
+}
+function temForma(c) { return !!c && (c.correios || c.melhorenvio || c.fixo.on || c.gratis.on || c.retirada.on); }
+async function freteDaLoja(env) {
+  const row = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'frete'").first();
+  if (row) { try { const c = normFrete(JSON.parse(row.dados)); if (c) return c; } catch (e) {} }
+  // Antes desta versão as opções ficavam na lista "ocultos": continuam valendo até o ADM salvar a tela nova.
+  const l = await ocultos(env), g = cfgDe(l, 'gratis'), f = cfgDe(l, 'fixo'), r = cfgDe(l, 'retirada');
+  return normFrete({ correios: cfgDe(l, 'correios') !== '0', melhorenvio: false, fixo: { on: f !== null, regras: [{ uf: '', valor: f }] }, gratis: { on: g !== null, min: g, regras: [] }, retirada: { on: r !== null, local: r || '' } });
+}
+async function salvarFreteLoja(req, env) {
+  const cfg = normFrete((await corpo(req)).dados);
+  if (!temForma(cfg)) throw new Falha('Escolha pelo menos uma forma de entrega.');
+  await gravarConfigObj(env, 'frete', cfg);
+  return json({ dados: cfg });
+}
+async function gravarConfigObj(env, chave, d) {
+  await env.DB.prepare('INSERT INTO config (chave, dados, atualizado) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET dados = excluded.dados, atualizado = excluded.atualizado').bind(chave, JSON.stringify(d), agora()).run();
+}
+// A regra mais específica vence: cidade, depois estado, depois Brasil.
+function regraDaRegiao(regras, d) {
+  return regras.find((q) => q.uf && q.cidade && q.uf === d.uf && d.cidade && norm(q.cidade) === norm(d.cidade)) ||
+    regras.find((q) => q.uf && !q.cidade && q.uf === d.uf) || regras.find((q) => !q.uf) || null;
+}
+// Junta os livros que têm a mesma forma de entrega: cada grupo tem o seu frete.
+async function gruposFrete(env, itens) {
+  const loja = await freteDaLoja(env), contas = {}, grupos = {};
+  for (const i of itens.filter(ehFisico).slice(0, 50)) {
+    if (i.autorId && !(i.autorId in contas)) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(String(i.autorId)).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : null; }
+    const u = contas[i.autorId] || {}, l = (u.livros || []).find((x) => x.id === i.livroId) || {};
+    const doLivro = normFrete(l.frete), doAutor = normFrete(u.entrega && u.entrega.frete);
+    const nivel = temForma(doLivro) ? 'livro' : temForma(doAutor) ? 'autor' : 'loja';
+    const cfg = nivel === 'livro' ? doLivro : nivel === 'autor' ? doAutor : loja;
+    const k = nivel === 'loja' ? 'loja' : 'g' + (await sha(i.autorId + '|' + JSON.stringify(cfg))).slice(0, 14);
+    const g = grupos[k] = grupos[k] || { k, nivel, cfg, itens: [], fisico: 0, porAutor: {} };
+    const qtd = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
+    const pr = l.formatos && l.formatos.fisico && Number(l.formatos.fisico.preco) > 0 ? Number(l.formatos.fisico.preco) : Number(l.preco != null ? l.preco : i.preco) || 0;
+    g.fisico = centavos(g.fisico + pr * qtd);
+    const a = g.porAutor[i.autorId || ''] = g.porAutor[i.autorId || ''] || { nome: u.nome || texto(i.autor, 120), valor: 0, livros: [], titulos: [] };
+    a.valor = centavos(a.valor + pr * qtd); a.livros.push(i.livroId || ''); a.titulos.push(texto(l.titulo || i.titulo, 120));
+    g.itens.push({ autorId: i.autorId, livroId: i.livroId, qty: qtd, formato: 'fisico' });
+  }
+  return Object.values(grupos);
+}
+const cepCache = new Map();
+async function enderecoDoCep(env, cep) {
+  if (cepCache.has(cep)) return cepCache.get(cep);
+  let r = null;
+  if (correiosLigado(env)) { try { const c = await correiosCep(env, cep); if (c.ok && c.endereco.cidade) r = c.endereco; } catch (e) {} }
+  if (!r) {   // Sem os Correios: consulta pública do ViaCEP (só o número do CEP é enviado).
+    try {
+      const v = await (await fetch('https://viacep.com.br/ws/' + cep + '/json/', { signal: AbortSignal.timeout(4000) })).json();
+      if (v && !v.erro && v.localidade) r = { cep, uf: v.uf || '', cidade: v.localidade, bairro: v.bairro || '', rua: v.logradouro || '' };
+    } catch (e) {}
+  }
+  if (r) { if (cepCache.size > 500) cepCache.clear(); cepCache.set(cep, r); }
+  return r;
+}
+async function destinoDoCep(env, cep, grupos) {
+  const d = { cep, uf: ufDoCep(cep), cidade: '' };
+  // A cidade só é consultada quando alguma regra depende dela.
+  if (grupos.some((g) => (g.cfg.fixo.on && g.cfg.fixo.regras.some((q) => q.cidade)) || (g.cfg.gratis.on && g.cfg.gratis.regras.some((q) => q.cidade)))) {
+    const e = await enderecoDoCep(env, cep);
+    if (e) { d.cidade = e.cidade; if (UFS.includes(e.uf)) d.uf = e.uf; } else d.semCidade = true;
+  }
+  return d;
+}
+async function cotarMelhorEnvio(env, cep, pacotes) {
+  const lista = await Promise.all(pacotes.map(async (pac) => {
+    const res = await fetch(meBase(env) + '/api/v2/me/shipment/calculate', {
+      method: 'POST', signal: AbortSignal.timeout(12000),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.MELHOR_ENVIO_TOKEN, 'User-Agent': 'Solucoes Omega Livros (' + (env.EMAIL_REMETENTE || 'contato') + ')' },
+      body: JSON.stringify({ from: { postal_code: pac.origem }, to: { postal_code: cep }, volumes: [{ width: pac.largura, height: pac.altura, length: pac.comprimento, weight: pac.peso / 1000, insurance: 0 }], options: { receipt: false, own_hand: false } })
+    });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !Array.isArray(d)) throw new Error('Melhor Envio ' + res.status + (d && d.message ? ': ' + d.message : ''));
+    return d.filter((x) => x && !x.error && nPos(x.custom_price || x.price));
+  }));
+  // Mais de um pacote: só serve o serviço que atende todos.
+  return (lista[0] || []).filter((s) => lista.every((l) => l.some((x) => x.id === s.id))).map((s) => {
+    const partes = lista.map((l) => l.find((x) => x.id === s.id));
+    const prazos = partes.map((x) => Number(x.custom_delivery_time || x.delivery_time) || 0);
+    return { codigo: String(s.id), nome: texto(((s.company && s.company.name) || '') + ' ' + (s.name || ''), 60).trim(), valor: centavos(partes.reduce((a, x) => a + nPos(x.custom_price || x.price), 0)), prazo: Math.max(...prazos) || null };
+  }).sort((a, b) => a.valor - b.valor).slice(0, 8);
+}
+// Opções de um grupo para um destino. "so" limita às consultas necessárias (na hora de gravar o pedido).
+async function opcoesDoGrupo(env, g, d, so) {
+  const c = g.cfg, ops = [], avisos = []; let faltaCep = false;
+  const quer = (m) => !so || so === m;
+  if (c.gratis.on && quer('gratis')) {
+    const base = { k: 'gratis', modo: 'gratis', nome: 'Frete grátis', valor: 0 };
+    if (c.gratis.regras.length && !d) faltaCep = true;
+    else if (!c.gratis.regras.length || regraDaRegiao(c.gratis.regras, d)) {
+      if (g.fisico >= c.gratis.min) ops.push(Object.assign(base, { ok: true, desc: c.gratis.min ? 'Compras a partir de R$ ' + c.gratis.min.toFixed(2).replace('.', ',') : 'Sem custo de envio' }));
+      else ops.push(Object.assign(base, { ok: false, desc: 'A partir de R$ ' + c.gratis.min.toFixed(2).replace('.', ',') + ' (faltam R$ ' + (c.gratis.min - g.fisico).toFixed(2).replace('.', ',') + ')' }));
+    }
+  }
+  if (c.fixo.on && quer('fixo')) {
+    if (!d && c.fixo.regras.some((q) => q.uf)) faltaCep = true;
+    else { const q = regraDaRegiao(c.fixo.regras, d || {}); if (q) ops.push({ k: 'fixo', modo: 'fixo', nome: 'Entrega com taxa fixa', valor: q.valor, ok: true, prazoTexto: c.fixo.prazo, desc: (c.fixo.prazo ? 'Prazo: ' + c.fixo.prazo + '. ' : '') + 'Enviado com código de rastreio', regiao: q.cidade ? q.cidade + '/' + q.uf : q.uf || 'Brasil' }); }
+  }
+  if (c.retirada.on && quer('retirada')) ops.push({ k: 'retirada', modo: 'retirada', nome: 'Retirar no local', valor: 0, ok: true, desc: c.retirada.local || 'Sem custo', local: c.retirada.local });
+  const usaCor = c.correios && correiosLigado(env) && quer('correios'), usaMe = c.melhorenvio && env.MELHOR_ENVIO_TOKEN && quer('melhorenvio');
+  if ((usaCor || usaMe) && !d) faltaCep = true;
+  else if (usaCor || usaMe) {
+    const pacotes = await correiosPacotes(env, g.itens);
+    const problema = pacotes.some((x) => x.origem.length !== 8) ? 'CEP de origem não configurado.' : pacotes.some((x) => x.peso > 30000) ? 'O pedido passa de 30 kg por pacote. Divida em dois pedidos.' : '';
+    if (problema) avisos.push(problema);
+    else await Promise.all([
+      usaCor && cotarCorreios(env, d.cep, pacotes).then((l) => {
+        l.filter((x) => x.ok).forEach((x) => ops.push({ k: 'correios-' + x.codigo, modo: 'correios', codigo: x.codigo, nome: 'Correios ' + x.nome, valor: x.valor, prazo: x.prazo, ok: true, desc: x.prazo ? 'Até ' + x.prazo + (x.prazo === 1 ? ' dia útil' : ' dias úteis') + ' após a postagem' : 'Prazo informado na postagem' }));
+        if (!l.some((x) => x.ok)) avisos.push('Os Correios não calcularam este CEP' + (l[0] && l[0].erro ? ': ' + l[0].erro : '.'));
+      }).catch(() => avisos.push('Não foi possível consultar os Correios agora.')),
+      usaMe && cotarMelhorEnvio(env, d.cep, pacotes).then((l) => {
+        l.forEach((x) => ops.push({ k: 'melhorenvio-' + x.codigo, modo: 'melhorenvio', codigo: x.codigo, nome: x.nome || 'Melhor Envio', valor: x.valor, prazo: x.prazo, ok: true, desc: 'Pelo Melhor Envio' + (x.prazo ? ' · até ' + x.prazo + (x.prazo === 1 ? ' dia útil' : ' dias úteis') : '') }));
+        if (!l.length) avisos.push('O Melhor Envio não tem opção para este CEP.');
+      }).catch((e) => { console.error('melhor envio', e && e.message); avisos.push('Não foi possível consultar o Melhor Envio agora.'); })
+    ].filter(Boolean));
+  }
+  if (d && d.semCidade && ((c.fixo.on && c.fixo.regras.some((q) => q.cidade)) || (c.gratis.on && c.gratis.regras.some((q) => q.cidade)))) avisos.push('Não conseguimos confirmar a cidade deste CEP agora.');
+  const ordem = { gratis: 0, fixo: 1, correios: 2, melhorenvio: 3, retirada: 4 };
+  ops.sort((a, b) => ordem[a.modo] - ordem[b.modo] || a.valor - b.valor);
+  return { opcoes: ops, avisos, faltaCep };
+}
+async function freteOpcoes(req, env) {
+  const b = await corpo(req), cep = soNum(b.cep);
+  const grupos = await gruposFrete(env, Array.isArray(b.itens) ? b.itens : []);
+  const d = cep.length === 8 ? await destinoDoCep(env, cep, grupos) : null;
+  const saida = await Promise.all(grupos.map(async (g) => Object.assign({ k: g.k, titulos: Object.values(g.porAutor).flatMap((a) => a.titulos), autores: Object.values(g.porAutor).map((a) => a.nome).filter(Boolean) }, await opcoesDoGrupo(env, g, d))));
+  return json({ ok: true, cep: d ? cep : '', uf: d ? d.uf : '', cidade: d ? d.cidade : '', grupos: saida });
+}
+// Pedido novo: refaz a conta com as escolhas do comprador e monta os envios (um por autor em cada grupo).
+async function fecharFrete(env, p) {
+  delete p.envios;
+  if (!p.itens.some(ehFisico)) { p.frete = null; p.entrega = null; return; }
+  const esc = p.frete && p.frete.modo === 'grupos' && p.frete.escolhas && typeof p.frete.escolhas === 'object' ? p.frete.escolhas : null;
+  if (!esc) throw new Falha('A página está desatualizada. Recarregue o site e escolha a forma de entrega de novo.', 409);
+  const grupos = await gruposFrete(env, p.itens), cep = soNum(p.entrega && p.entrega.cep);
+  const d = cep.length === 8 ? await destinoDoCep(env, cep, grupos) : null;
+  const prontos = await Promise.all(grupos.map(async (g) => {
+    const k = String(esc[g.k] || ''), r = await opcoesDoGrupo(env, g, d, k.split('-')[0] || 'nenhum');
+    const o = r.opcoes.find((x) => x.ok && x.k === k);
+    if (!o) throw new Falha('A forma de entrega escolhida não está mais disponível' + (r.avisos[0] ? ' (' + r.avisos[0] + ')' : '') + '. Volte e escolha de novo.', 409);
+    return { k: g.k, nivel: g.nivel, modo: o.modo, codigo: o.codigo || '', nome: o.nome, valor: o.valor, prazo: o.prazo || null, prazoTexto: o.prazoTexto || '', local: o.local || '', regiao: o.regiao || '', porAutor: g.porAutor };
+  }));
+  const soRetirada = prontos.every((g) => g.modo === 'retirada');
+  if (soRetirada) p.entrega = null;
+  else if (!d || !p.entrega.rua || !p.entrega.num || !p.entrega.cidade) throw new Falha('Informe o endereço de entrega completo.');
+  const valor = centavos(prontos.reduce((a, g) => a + g.valor, 0));
+  if (p.frete.valor != null && Math.abs(valor - Number(p.frete.valor)) > 0.009) throw new Falha('O valor do frete mudou para R$ ' + valor.toFixed(2).replace('.', ',') + '. Volte à entrega e confira.', 409);
+  const prazos = prontos.map((g) => g.prazo).filter(Boolean);
+  p.frete = { modo: 'grupos', nome: [...new Set(prontos.map((g) => g.nome))].join(' + '), valor, valorConferido: valor, prazo: prazos.length ? Math.max(...prazos) : null, local: prontos.map((g) => g.local).filter(Boolean).join(' | '), grupos: prontos };
+  p.envios = prontos.flatMap((g) => Object.keys(g.porAutor).map((aid) => ({ k: g.k + '~' + aid, autorId: aid, autor: g.porAutor[aid].nome, livros: g.porAutor[aid].livros, titulos: g.porAutor[aid].titulos, modo: g.modo, nome: g.nome, prazo: g.prazo, prazoTexto: g.prazoTexto, local: g.local, rastreio: '', status: 'pendente' })));
+}
+function envioDoLivro(p, autorId, livroId) { return (p.envios || []).find((e) => e.autorId === String(autorId) && e.livros.includes(livroId)) || null; }
+function resumoEnvio(e) { return e ? { k: e.k, modo: e.modo, nome: e.nome, prazo: e.prazo, prazoTexto: e.prazoTexto, local: e.local } : null; }
+// Situação do pedido a partir dos envios: "enviado" quando todos saíram, "entregue" quando todos chegaram.
+function statusDosEnvios(p) {
+  const l = p.envios || []; if (!l.length) return '';
+  if (l.every((e) => e.status === 'entregue')) return 'entregue';
+  const saem = l.filter((e) => e.modo !== 'retirada');
+  return saem.length && saem.every((e) => e.status !== 'pendente') ? 'enviado' : '';
+}
+// Copia o rastreio (e a entrega confirmada) para as linhas do pedido na conta de cada autor.
+async function espelharEnvios(env, p) {
+  for (const id of [...new Set((p.envios || []).map((e) => e.autorId).filter(Boolean))]) {
+    const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(id).first(); if (!row) continue;
+    const u = JSON.parse(row.dados); let mudou = false;
+    (u.pedidos || []).forEach((x) => {
+      if (x.pedidoId !== p.id) return;
+      const e = envioDoLivro(p, id, String(x.id).slice(p.id.length + 1)); if (!e) return;
+      if ((x.rastreio || '') !== e.rastreio) { x.rastreio = e.rastreio; mudou = true; }
+      if (e.status === 'entregue' && !['concluido', 'cancelado'].includes(x.status)) { x.status = 'concluido'; mudou = true; }
+      if (e.status === 'enviado' && x.status === 'novo') { x.status = 'em_andamento'; mudou = true; }
+    });
+    if (mudou) await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), id).run();
+  }
+}
+// Código de rastreio digitado pelo vendedor (autorId) ou pela equipe (autorId = null).
+async function informarRastreio(req, env, pedidoId, autorId) {
+  const b = await corpo(req), cod = String(b.codigo || '').toUpperCase().replace(/\s+/g, '');
+  if (!/^[A-Z0-9-]{6,40}$/.test(cod)) throw new Falha('Código de rastreio inválido. Use só letras e números, como está no comprovante.');
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(pedidoId).first();
+  const p = row ? JSON.parse(row.dados) : null;
+  const e = p && (p.envios || []).find((x) => x.k === b.envio && (autorId === null || x.autorId === String(autorId)));
+  if (!e) throw new Falha('Pedido não encontrado.', 404);
+  if (e.modo === 'retirada') throw new Falha('Este pedido é para retirada no local: não tem rastreio.');
+  if (!['pago', 'enviado', 'entregue'].includes(p.status)) throw new Falha(p.status === 'cancelado' ? 'Este pedido foi cancelado.' : 'O pagamento deste pedido ainda não foi confirmado.', 409);
+  if (e.status === 'entregue') throw new Falha('Este envio já foi entregue.', 409);
+  if (e.rastreio !== cod) {
+    ['rastreioEventos', 'rastreioUltimo', 'rastreioAlerta', 'rastreioErro', 'melhorEnvio'].forEach((k) => delete e[k]);
+    e.rastreio = cod; e.status = 'enviado'; e.informadoEm = agora(); e.informadoPor = autorId === null ? 'equipe' : 'vendedor';
+    await mudarStatusAuto(env, p, statusDosEnvios(p), 'Código de rastreio informado');
+    await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run();
+    await espelharEnvios(env, p);
+    try { await emailRastreio(env, p, e); } catch (x) { console.error('email rastreio', x); }
+  }
+  return json({ ok: true, pedido: autorId === null ? p : undefined, status: p.status, rastreio: cod });
+}
+async function emailRastreio(env, p, e) {
+  const para = (p.cliente && p.cliente.email) || p.leitorEmail; if (!para) return false;
+  const nome = String((p.cliente && p.cliente.nome) || '').split(' ')[0];
+  const link = ehCodigoCorreios(e.rastreio) ? 'https://rastreamento.correios.com.br/app/index.php' : 'https://app.melhorrastreio.com.br/app/melhorenvio/' + encodeURIComponent(e.rastreio);
+  return enviarEmail(env, para, 'Seu pedido ' + p.id + ' foi enviado', emailPadrao(env, 'Seu livro está a caminho',
+    '<p>Olá' + (nome ? ', ' + escHtml(nome) : '') + '! O envio de <strong>' + escHtml(e.titulos.join(', ')) + '</strong> (pedido ' + escHtml(p.id) + ') foi postado.</p><p>Código de rastreio: <strong>' + escHtml(e.rastreio) + '</strong></p>', { texto: 'Acompanhar entrega', link }));
+}
+// As linhas de pedido da conta são do servidor: a tela só pode mudar o status de cada uma.
+function mesclarPedidos(atual, daTela, doAutor) {
+  const novo = {}; (Array.isArray(daTela) ? daTela : []).forEach((x) => { if (x && x.id) novo[x.id] = x.status; });
+  return (atual || []).map((x) => {
+    const s = novo[x.id]; if (!s || s === x.status || !['novo', 'em_andamento', 'concluido', 'cancelado'].includes(s)) return x;
+    if (doAutor && s === 'concluido' && x.envio && x.envio.modo === 'fixo' && !x.rastreio) throw new Falha('Informe o código de rastreio antes de concluir o pedido ' + x.pedidoId + '.', 409);
+    return Object.assign({}, x, { status: s });
+  });
+}
+
+// ---------------------------------------------------------------- avaliações dos compradores + Google
+// O comprador avalia por um link próprio do pedido. A avaliação fica no site e, em seguida, a tela oferece
+// o botão do Google Meu Negócio. O Google não aceita avaliação enviada por site: quem publica é o cliente.
+// O botão aparece para todos, com qualquer nota (o Google proíbe pedir só a quem gostou).
+function linkGoogle(v) {
+  let u; try { u = new URL(String(v || '').trim()); } catch (e) { return ''; }
+  return u.protocol === 'https:' && !u.username && (/^(g\.page|g\.co|maps\.app\.goo\.gl|share\.google)$/.test(u.hostname) || /^([a-z]+\.)?google\.com(\.br)?$/.test(u.hostname)) ? u.href.slice(0, 500) : '';
+}
+async function googleSalvo(env) { const r = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'google'").first(); try { return linkGoogle(JSON.parse(r.dados).link); } catch (e) { return ''; } }
+async function salvarGoogle(req, env) {
+  const v = texto(((await corpo(req)).dados || {}).link, 500).trim(), link = linkGoogle(v);
+  if (v && !link) throw new Falha('Este não parece um link do Google. Copie em Perfil da Empresa > Pedir avaliações.');
+  await gravarConfigObj(env, 'google', { link }); return json({ dados: { link } });
+}
+async function pedidoParaAvaliar(env, id, token) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), p = row ? JSON.parse(row.dados) : null;
+  if (!p || !p.avaliarToken || !igual(p.avaliarToken, token)) throw new Falha('Link de avaliação inválido.', 404);
+  return p;
+}
+function podeAvaliar(p) { return p.status === 'entregue' || p.status === 'enviado' || (p.status === 'pago' && !(p.itens || []).some(ehFisico)); }
+async function telaAvaliar(env, id, token) {
+  const p = await pedidoParaAvaliar(env, id, token), vistos = {};
+  const itens = (p.itens || []).filter((i) => i && i.autorId && i.livroId && i.tipo !== 'vale' && !vistos[i.livroId] && (vistos[i.livroId] = 1)).map((i) => ({ autorId: i.autorId, livroId: i.livroId, titulo: i.titulo, autor: i.autor }));
+  return json({ ok: true, pedido: p.id, pode: podeAvaliar(p), feita: !!p.avaliadoEm, itens, google: await googleSalvo(env) });
+}
+async function gravarAvaliacao(req, env, id, token) {
+  const p = await pedidoParaAvaliar(env, id, token);
+  if (!podeAvaliar(p)) throw new Falha('Você poderá avaliar assim que o pedido for enviado.', 409);
+  if (p.avaliadoEm) throw new Falha('Este pedido já foi avaliado. Obrigado!', 409);
+  const b = await corpo(req), porAutor = {}, partes = String((p.cliente && p.cliente.nome) || 'Cliente').trim().split(/\s+/);
+  const cliente = texto(partes[0] + (partes.length > 1 ? ' ' + partes[partes.length - 1][0] + '.' : ''), 60);
+  for (const a of (Array.isArray(b.itens) ? b.itens : []).slice(0, 50)) {
+    const i = (p.itens || []).find((x) => x && x.autorId && x.autorId === a.autorId && x.livroId === a.livroId), nota = Math.round(Number(a.nota));
+    if (!i || !(nota >= 1 && nota <= 5) || (porAutor[i.autorId] || []).some((x) => x.livroId === i.livroId)) continue;
+    (porAutor[i.autorId] = porAutor[i.autorId] || []).push({ id: 'av_' + rand(6), pedidoId: p.id, livroId: i.livroId, livro: texto(i.titulo, 120), cliente, nota, texto: texto(a.texto, 1000).trim(), data: agora() });
+  }
+  if (!Object.keys(porAutor).length) throw new Falha('Escolha de 1 a 5 estrelas.');
+  for (const aid of Object.keys(porAutor)) {
+    const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(aid).first(); if (!row) continue;
+    const u = JSON.parse(row.dados); u.avaliacoes = porAutor[aid].concat(u.avaliacoes || []).slice(0, 2000);
+    await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), aid).run();
+  }
+  p.avaliadoEm = agora();
+  await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run();
+  return json({ ok: true, google: await googleSalvo(env) }, 201);
+}
+function linkAvaliar(env, p) { return siteLivros(env) + '/livros.html?avaliar=' + p.id + '.' + p.avaliarToken; }
+// E-mail "como foi sua compra?": uma vez por pedido, quando ele fica entregue. Quem chama grava o pedido.
+async function pedirAvaliacao(env, p) {
+  if (p.status !== 'entregue' || p.avaliacaoPedidaEm || p.avaliadoEm || !(p.itens || []).some((i) => i && i.autorId && i.tipo !== 'vale')) return;
+  const para = (p.cliente && p.cliente.email) || p.leitorEmail; if (!para) return;
+  if (!p.avaliarToken) p.avaliarToken = rand(12);
+  const nome = String((p.cliente && p.cliente.nome) || '').split(' ')[0];
+  try {
+    if (await enviarEmail(env, para, 'Como foi sua compra na Soluções Omega?', emailPadrao(env, 'Conte como foi sua compra', '<p>Olá' + (nome ? ', ' + escHtml(nome) : '') + '! Seu pedido <strong>' + escHtml(p.id) + '</strong> foi entregue. Sua opinião ajuda outros leitores e os autores.</p>', { texto: 'Avaliar minha compra', link: linkAvaliar(env, p) }))) p.avaliacaoPedidaEm = agora();
+  } catch (e) { console.error('pedir avaliacao', e); }
+}
+async function adminLinkAvaliar(env, id) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(); if (!row) throw new Falha('Pedido não encontrado.', 404);
+  const p = JSON.parse(row.dados);
+  if (!p.avaliarToken) { p.avaliarToken = rand(12); await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); }
+  return json({ ok: true, link: linkAvaliar(env, p), pode: podeAvaliar(p), feita: !!p.avaliadoEm });
+}
+async function adminAvaliacao(req, env, contaId, avId) {
+  const b = await corpo(req), row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(contaId).first();
+  const u = row ? JSON.parse(row.dados) : null, a = u && (u.avaliacoes || []).find((x) => x.id === avId);
+  if (!a) throw new Falha('Avaliação não encontrada.', 404);
+  a.oculta = !!b.oculta;
+  await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), contaId).run();
+  return json({ ok: true, avaliacoes: u.avaliacoes });
+}
+
+// ---------------------------------------------------------------- rastreio automático (Correios + Melhor Envio)
+// A cada 2 horas (Cron Trigger do wrangler.toml) o Worker consulta o rastreio dos pedidos
+// enviados e muda o status sozinho: postado = "enviado", entregue = "entregue".
+// O status do pedido na tela do autor acompanha (pago/enviado = Em andamento, entregue = Concluído).
+// Correios: usa as variáveis CORREIOS_* que já existem.
+// Melhor Envio (opcional): MELHOR_ENVIO_TOKEN (token gerado no painel do Melhor Envio, com leitura de etiquetas)
+//   e, para o webhook, MELHOR_ENVIO_SECRET (o "secret" do aplicativo na Área Dev).
+//   Webhook: https://livros.solucoesomega.com.br/api/melhorenvio/webhook
+const PARA_AUTOR_ST = { aguardando_pagamento: 'novo', pago: 'em_andamento', enviado: 'em_andamento', entregue: 'concluido', cancelado: 'cancelado' };
+const ORDEM_ST = { aguardando_pagamento: 0, pago: 1, enviado: 2, entregue: 3 };
+function ehCodigoCorreios(c) { return /^[A-Z]{2}\d{9}[A-Z]{2}$/.test(String(c || '')); }
+function meBase(env) { return /sandbox/i.test(String(env.MELHOR_ENVIO_AMBIENTE || '')) ? 'https://sandbox.melhorenvio.com.br' : 'https://melhorenvio.com.br'; }
+
+// Muda o status (só para a frente; nunca mexe em cancelado) e atualiza a cópia do pedido na conta de cada autor.
+async function mudarStatusAuto(env, p, novo, motivo) {
+  if (!novo || p.status === novo || !['pago', 'enviado'].includes(p.status)) return false;
+  if ((ORDEM_ST[novo] || 0) <= (ORDEM_ST[p.status] || 0)) return false;
+  p.status = novo; p.statusAuto = { status: novo, motivo: String(motivo || '').slice(0, 200), em: agora() };
+  if (novo === 'entregue') await pedirAvaliacao(env, p);
+  const autores = [...new Set((p.itens || []).filter((i) => i && i.autorId && i.tipo !== 'vale').map((i) => String(i.autorId)))];
+  for (const id of autores) {
+    try {
+      const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(id).first();
+      if (!row) continue;
+      const u = JSON.parse(row.dados); let mudou = false;
+      (u.pedidos || []).forEach((x) => { if (x.pedidoId === p.id && PARA_AUTOR_ST[novo] && x.status !== PARA_AUTOR_ST[novo] && !['concluido', 'cancelado'].includes(x.status)) { x.status = PARA_AUTOR_ST[novo]; x.rastreio = p.rastreio || x.rastreio; mudou = true; } });
+      if (mudou) await env.DB.prepare('UPDATE contas SET dados = ?, atualizado = ? WHERE id = ?').bind(JSON.stringify(u), agora(), id).run();
+    } catch (e) { console.error('status autor', id, e); }
+  }
+  return true;
+}
+
+// Correios: lê os eventos e decide o status.
+async function rastrearCorreiosPedido(env, p) {
+  const r = await correiosRastro(env, p.rastreio);
+  if (!r.ok) return { erro: r.ligado === false ? 'Correios não configurado.' : (r.erro || 'Sem resposta.') };
+  const ev = r.eventos || [];
+  p.rastreioEventos = ev.slice(0, 8); p.rastreioUltimo = ev[0] || null;
+  const entregue = ev.find((e) => /entregue ao destinat/i.test(e.descricao || ''));
+  const devolvido = ev.find((e) => /entregue ao remetente|devolvid/i.test(e.descricao || ''));
+  if (devolvido && !entregue) p.rastreioAlerta = devolvido.descricao;
+  if (entregue) return { novo: 'entregue', motivo: 'Correios: ' + entregue.descricao };
+  if (ev.length) return { novo: 'enviado', motivo: 'Correios: ' + (ev[0].descricao || 'objeto postado') };
+  return {};
+}
+
+// Melhor Envio: procura a etiqueta pelo código (protocolo, rastreio ou id) e lê o status.
+const ME_ST = { posted: 'enviado', delivered: 'entregue' };
+const ME_TXT = { pending: 'Etiqueta pendente', released: 'Etiqueta paga', generated: 'Etiqueta gerada', received: 'Recebido pela transportadora', posted: 'Postado', delivered: 'Entregue', canceled: 'Etiqueta cancelada', cancelled: 'Etiqueta cancelada', undelivered: 'Não entregue', paused: 'Pausado', suspended: 'Suspenso' };
+function aplicarMelhorEnvio(p, o, origem) {
+  const st = String(o.status || '').toLowerCase();
+  p.melhorEnvio = { id: o.id || (p.melhorEnvio && p.melhorEnvio.id) || '', protocol: o.protocol || '', tracking: o.tracking || '', self_tracking: o.self_tracking || '', status: st, tracking_url: o.tracking_url || '', em: agora() };
+  const data = o.delivered_at || o.posted_at || o.updated_at || agora();
+  p.rastreioUltimo = { data, descricao: 'Melhor Envio: ' + (ME_TXT[st] || st || 'atualizado'), local: '' };
+  if (st === 'undelivered') p.rastreioAlerta = 'Melhor Envio: não entregue';
+  return ME_ST[st] ? { novo: ME_ST[st], motivo: origem + ': ' + (ME_TXT[st] || st) } : {};
+}
+async function rastrearMelhorEnvioPedido(env, p) {
+  if (!env.MELHOR_ENVIO_TOKEN) return { erro: 'MELHOR_ENVIO_TOKEN não configurado.' };
+  const q = (p.melhorEnvio && p.melhorEnvio.id) || p.rastreio;
+  const res = await fetch(meBase(env) + '/api/v2/me/orders/search?q=' + encodeURIComponent(q), {
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + env.MELHOR_ENVIO_TOKEN, 'User-Agent': 'Solucoes Omega Livros (' + (env.EMAIL_REMETENTE || 'contato') + ')' }
+  });
+  let d = null; try { d = await res.json(); } catch (e) {}
+  if (!res.ok) return { erro: 'Melhor Envio respondeu ' + res.status + (d && d.message ? ': ' + d.message : '') };
+  const lista = Array.isArray(d) ? d : (d && Array.isArray(d.data) ? d.data : (d && d.id ? [d] : []));
+  const cod = String(p.rastreio || '').toUpperCase();
+  const o = lista.find((x) => [x.id, x.protocol, x.tracking, x.self_tracking, x.authorization_code].some((v) => v && String(v).toUpperCase() === cod)) || lista.find((x) => p.melhorEnvio && p.melhorEnvio.id && x.id === p.melhorEnvio.id);
+  if (!o) return { erro: 'Etiqueta não encontrada no Melhor Envio.' };
+  return aplicarMelhorEnvio(p, o, 'Melhor Envio');
+}
+
+// Passa pelos pedidos com código de rastreio que ainda não foram entregues.
+// Pedidos novos têm um rastreio por envio; os antigos, um só no próprio pedido.
+function alvosRastreio(p) { return Array.isArray(p.envios) ? p.envios.filter((e) => e.rastreio && e.status !== 'entregue') : (p.rastreio ? [p] : []); }
+async function consultarRastreio(env, alvo) {
+  try {
+    if (ehCodigoCorreios(alvo.rastreio) && correiosLigado(env)) return await rastrearCorreiosPedido(env, alvo);
+    if (env.MELHOR_ENVIO_TOKEN) return await rastrearMelhorEnvioPedido(env, alvo);
+    return { erro: ehCodigoCorreios(alvo.rastreio) ? 'Correios não configurado.' : 'Código do Melhor Envio: configure MELHOR_ENVIO_TOKEN.' };
+  } catch (e) { return { erro: String(e && e.message || e) }; }
+}
+async function atualizarRastreios(env, limite) {
+  const rows = (await env.DB.prepare('SELECT id, dados FROM pedidos').all()).results || [];
+  const res = { verificados: 0, mudaram: [], erros: [] };
+  const fila = rows.map((r) => { try { return JSON.parse(r.dados); } catch (e) { return null; } })
+    .filter((p) => p && ['pago', 'enviado'].includes(p.status) && alvosRastreio(p).length)
+    .sort((a, b) => String(a.rastreioConsultado || '').localeCompare(String(b.rastreioConsultado || '')))
+    .slice(0, limite || 10);
+  for (const lido of fila) {
+    const consultas = [];
+    for (const alvo of alvosRastreio(lido).slice(0, 5)) consultas.push({ alvo, r: await consultarRastreio(env, alvo) });
+    // Relê o pedido antes de gravar: a consulta demora e o ADM pode ter mexido nele nesse meio tempo.
+    const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(lido.id).first();
+    if (!row) continue;
+    const p = JSON.parse(row.dados), antes = p.status;
+    res.verificados++; p.rastreioConsultado = agora();
+    for (const { alvo, r } of consultas) {
+      const e = Array.isArray(p.envios) ? p.envios.find((x) => x.k === alvo.k) : p;
+      if (!e || String(e.rastreio || '') !== String(alvo.rastreio)) continue;
+      ['rastreioEventos', 'rastreioUltimo', 'rastreioAlerta', 'melhorEnvio'].forEach((k) => { if (alvo[k] !== undefined) e[k] = alvo[k]; });
+      if (r.erro) { e.rastreioErro = r.erro; res.erros.push(p.id + ': ' + r.erro); } else delete e.rastreioErro;
+      await aplicarStatusRastreio(env, p, e, r);
+    }
+    if (antes !== p.status) res.mudaram.push(p.id + ': ' + antes + ' → ' + p.status);
+    await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run();
+    await espelharEnvios(env, p);
+  }
+  return res;
+}
+
+async function aplicarStatusRastreio(env, p, e, r) {
+  if (!r.novo) return;
+  if (e === p) { await mudarStatusAuto(env, p, r.novo, r.motivo); return; }
+  if (e.status !== 'entregue') e.status = r.novo;
+  await mudarStatusAuto(env, p, statusDosEnvios(p), r.motivo);
+}
+
+// Webhook do Melhor Envio (order.posted, order.delivered...). Confere a assinatura X-ME-Signature
+// (HMAC-SHA256 do corpo com o secret do aplicativo). Sem MELHOR_ENVIO_SECRET o aviso é ignorado.
+async function webhookMelhorEnvio(req, env) {
+  const bruto = await req.text();
+  if (!env.MELHOR_ENVIO_SECRET) return json({ ok: true, ignorado: 'MELHOR_ENVIO_SECRET não configurado' });
+  {
+    const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.MELHOR_ENVIO_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', chave, new TextEncoder().encode(bruto)));
+    const b64 = btoa(String.fromCharCode(...sig)), hex = [...sig].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const veio = String(req.headers.get('X-ME-Signature') || '').trim();
+    if (veio !== b64 && veio.toLowerCase() !== hex) return json({ ok: false, erro: 'assinatura' }, 401);
+  }
+  let b = {}; try { b = JSON.parse(bruto); } catch (e) { return json({ ok: true, ignorado: 'json' }); }
+  const o = b.data || {}, ev = String(b.event || '');
+  if (!o.status && ev.startsWith('order.')) o.status = ev.slice(6);
+  const chaves = [o.id, o.protocol, o.tracking, o.self_tracking].filter(Boolean).map((v) => String(v).toUpperCase());
+  if (!chaves.length) return json({ ok: true, ignorado: 'sem codigo' });
+  const rows = (await env.DB.prepare('SELECT id, dados FROM pedidos').all()).results || [];
+  for (const row of rows) {
+    let p; try { p = JSON.parse(row.dados); } catch (e) { continue; }
+    const e = (Array.isArray(p.envios) ? p.envios : [p]).find((x) => { const me = x.melhorEnvio || {}; return [x.rastreio, me.id, me.protocol, me.tracking, me.self_tracking].filter(Boolean).some((v) => chaves.includes(String(v).toUpperCase())); });
+    if (!e) continue;
+    const r = aplicarMelhorEnvio(e, o, 'Melhor Envio (aviso)');
+    p.rastreioConsultado = agora();
+    await aplicarStatusRastreio(env, p, e, r);
+    await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run();
+    await espelharEnvios(env, p);
+    return json({ ok: true, pedido: p.id, status: p.status });
+  }
+  return json({ ok: true, ignorado: 'pedido não encontrado' });
 }
 
 
@@ -1536,15 +2434,15 @@ async function totalDoServidor(env, p) {
   let soma = 0, fisico = 0;
   const contas = {};
   for (const i of p.itens) {
-    const qtd = Math.max(1, Math.min(50, parseInt(i.qty, 10) || 1));
+    const qtd = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
     if (i.tipo === 'vale') { const v = Math.round((Number(i.preco) || 0) * 100) / 100; if (!(v >= 10 && v <= 200)) return { ok: false, aviso: 'Vale presente fora do limite.' }; soma += v * qtd; continue; }
     if (!i.autorId || !i.livroId) return { ok: false, aviso: 'Livro de exemplo não pode ser pago online.' };
     if (!contas[i.autorId]) { const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(i.autorId).first(); contas[i.autorId] = row ? JSON.parse(row.dados) : {}; }
     const l = (contas[i.autorId].livros || []).find((x) => x.id === i.livroId);
     if (!l) return { ok: false, aviso: 'Livro não encontrado: ' + (i.titulo || i.livroId) };
     const fmt = i.formato || l.formato || 'fisico';
-    // Estoque zero é esgotado: o servidor não aceita venda de livro físico sem estoque suficiente.
-    if (fmt === 'fisico' && typeof l.estoque === 'number' && (l.estoque <= 0 || qtd > l.estoque)) return { ok: false, aviso: 'Sem estoque suficiente: ' + (l.titulo || i.titulo) + (l.estoque > 0 ? ' (restam ' + l.estoque + ')' : ' (esgotado)') };
+    // O estoque não entra aqui: ele é conferido antes de gravar o pedido (conferirEstoque) e já saiu baixado.
+    // Conferir de novo recusaria o pagamento de quem comprou a última unidade.
     const pr = l.formatos && l.formatos[fmt] && Number(l.formatos[fmt].preco) > 0 ? Number(l.formatos[fmt].preco) : Number(l.preco) || 0;
     soma += pr * qtd;
     if (fmt !== 'ebook' && fmt !== 'audio') fisico += pr * qtd;
@@ -1554,14 +2452,16 @@ async function totalDoServidor(env, p) {
     const cfg = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'ocultos'").first();
     const lista = cfg ? JSON.parse(cfg.dados) : [];
     const modo = p.frete.modo;
-    if (modo === 'combinar') return { ok: false, aviso: 'Frete a combinar: pagamento pelo WhatsApp.' };
+    if (modo === 'grupos') { if (p.frete.valorConferido == null) return { ok: false, aviso: 'Frete sem conferência.' }; frete = Number(p.frete.valorConferido) || 0; }
+    else if (modo === 'combinar') return { ok: false, aviso: 'Frete a combinar: pagamento pelo WhatsApp.' };
     if (modo === 'correios') { if (p.frete.valorConferido == null) return { ok: false, aviso: 'Frete dos Correios sem conferência.' }; frete = Number(p.frete.valorConferido); }
     else if (modo === 'fixo') frete = parseFloat(cfgDe(lista, 'fixo')) || 0;
     else if (modo === 'gratis') { const min = parseFloat(cfgDe(lista, 'gratis')) || 0; if (cfgDe(lista, 'gratis') === null || fisico < min) return { ok: false, aviso: 'Frete grátis não se aplica.' }; }
     else if (modo === 'retirada') { if (cfgDe(lista, 'retirada') === null) return { ok: false, aviso: 'Retirada desativada.' }; }
   }
   const vale = p.vale && p.vale.valor ? Number(p.vale.valor) : 0;   // já conferido e abatido pelo servidor
-  const total = Math.max(0, Math.round((soma + frete - vale) * 100) / 100);
+  const cupom = p.cupom && p.cupom.desconto ? Number(p.cupom.desconto) : 0;   // calculado pelo servidor em cupomDoPedido
+  const total = Math.max(0, Math.round((soma + frete - cupom - vale) * 100) / 100);
   return { ok: true, total, aviso: Math.abs(total - Number(p.total || 0)) > 0.009 ? 'Total da tela (' + p.total + ') diferente do conferido (' + total + ').' : '' };
 }
 function ipHandle(env) { return String(env.INFINITEPAY_HANDLE || '').replace(/^\$/, '').replace(/\s+/g, '').trim(); }
@@ -1615,24 +2515,50 @@ async function webhookInfinitePay(req, env) {
   if (env.__ctx && env.__ctx.waitUntil) { env.__ctx.waitUntil(tarefa); return json({ ok: true }); }
   await tarefa; return json({ ok: true });
 }
+function resumoPagamento(p) { return { ok: true, pago: /pago|enviado|entregue/.test(p.status), status: p.status, livros: (p.leituras || []).map((x) => ({ codigo: x.codigo, titulo: x.titulo, formato: x.formato })), email: !!p.emailEnviado }; }
+async function gravarPedido(env, p) { await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run(); }
 async function confirmarPagamento(env, id, slug, transacao, aviso) {
   const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
   if (!row) return { ok: false, erro: 'Pedido não encontrado.' };
   const p = JSON.parse(row.dados);
-  const resumo = () => ({ ok: true, pago: /pago|enviado|entregue/.test(p.status), status: p.status, livros: (p.leituras || []).map((x) => ({ codigo: x.codigo, titulo: x.titulo, formato: x.formato })), email: !!p.emailEnviado });
-  if (/pago|enviado|entregue/.test(p.status)) return resumo();
-  if (!temInfinitePay(env) || !slug || !transacao) return resumo();
+  if (!temInfinitePay(env) || !slug || !transacao || jaRegistrado(p, transacao)) return resumoPagamento(p);
   const res = await fetch('https://api.checkout.infinitepay.io/payment_check', {
     method: 'POST', headers: ipHeaders(env),
     body: JSON.stringify({ handle: ipChave(env) ? undefined : (ipHandle(env) || undefined), order_nsu: id, transaction_nsu: String(transacao), slug: String(slug) })
   });
   const d = await res.json().catch(() => ({}));
-  if (!(d && d.success && d.paid)) return resumo();
-  const esperado = Math.round(Number(p.totalServidor || 0) * 100);
-  if (esperado && Number(d.amount) < esperado) { p.pagamentoErro = 'Valor pago menor que o pedido (' + d.amount + ' < ' + esperado + ').'; await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); return resumo(); }
-  p.status = 'pago'; p.pagoEm = agora();
-  p.pagamentoOnline = Object.assign({}, p.pagamentoOnline || {}, { pago: true, valor: (Number(d.paid_amount || d.amount) || 0) / 100, metodo: d.capture_method || '', parcelas: d.installments || 1, transacao: String(transacao), slug: String(slug), recibo: (aviso && aviso.receipt_url) || '' });
-  if (Array.isArray(p.valesGerados)) for (const cod of p.valesGerados) { const vv = await lerVale(env, cod); if (vv && vv.status === 'pendente') { vv.status = 'ativo'; await gravarVale(env, vv); } }
+  if (!(d && d.success && d.paid)) return resumoPagamento(p);
+  return liquidarPedido(env, id, { gateway: 'infinitepay', centavos: Number(d.amount) || 0, valor: (Number(d.paid_amount || d.amount) || 0) / 100, metodo: d.capture_method || '', parcelas: d.installments || 1, transacao: String(transacao), slug: String(slug), recibo: (aviso && aviso.receipt_url) || '' });
+}
+function jaRegistrado(p, transacao) { const o = p.pagamentoOnline || {}; return !!o.pago && (!o.transacao || o.transacao === String(transacao)); }
+// Registra um pagamento já conferido no gateway e libera o pedido uma única vez, mesmo que o aviso
+// e a volta do comprador cheguem ao mesmo tempo (só grava se ninguém mexeu no pedido no meio).
+async function liquidarPedido(env, id, pg) {
+  let p = null;
+  for (let t = 0; ; t++) {
+    const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
+    if (!row) return { ok: false, erro: 'Pedido não encontrado.' };
+    p = JSON.parse(row.dados);
+    if (/pago|enviado|entregue/.test(p.status)) {
+      // Pago de novo por outro link: a equipe precisa devolver um dos dois.
+      const o = p.pagamentoOnline || {}, dup = p.pagamentosDuplicados || [];
+      if (o.pago && o.transacao && o.transacao !== pg.transacao && !dup.some((x) => x.transacao === pg.transacao)) { p.pagamentosDuplicados = dup.concat({ gateway: pg.gateway, transacao: pg.transacao, valor: pg.valor, em: agora() }); await gravarPedido(env, p); }
+      return resumoPagamento(p);
+    }
+    const esperado = Math.round(Number(p.totalServidor || 0) * 100);
+    if (esperado && pg.centavos < esperado) { p.pagamentoErro = 'Valor pago menor que o pedido (' + pg.centavos + ' < ' + esperado + ').'; await gravarPedido(env, p); return resumoPagamento(p); }
+    var voltou = p.status === 'cancelado', jaDev = !!p.estoqueDevolvido;
+    if (voltou) { p.pagoDepoisDeCancelado = agora(); p.estoqueDevolvido = false; ['canceladoEm', 'canceladoPor', 'canceladoMotivo'].forEach((k) => delete p[k]); }
+    p.status = 'pago'; p.pagoEm = agora(); delete p.pagamentoErro;
+    const { centavos: _c, ...dados } = pg;
+    p.pagamentoOnline = Object.assign({}, p.pagamentoOnline || {}, dados, { pago: true });
+    const g = await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ? AND dados = ?').bind(JSON.stringify(p), id, row.dados).run();
+    if (g.meta && g.meta.changes === 0) { if (t < 4) continue; throw new Error('Pedido ' + id + ' ocupado; o aviso será repetido.'); }
+    break;
+  }
+  // Pagou pelo link antigo depois de cancelar: o pedido volta a valer, o livro sai de novo do estoque e o ADM é avisado.
+  if (voltou) { const faltou = await estoqueDoPedido(env, p, false, jaDev), okVale = await valesDaReativacao(env, p); if (faltou.length) p.avisoTotal = 'Sem estoque para: ' + faltou.join(', ') + '.'; if (!okVale) p.avisoTotal = ((p.avisoTotal || '') + ' O vale presente deste pedido já não tinha saldo.').trim(); }
+  await ativarVales(env, p);
   const novas = await criarLeiturasDoPedido(env, p);
   if (novas.length) p.leituras = (p.leituras || []).concat(novas);
   if (!p.repasse) { try { p.repasse = await calcularRepasse(env, p); } catch (e) { console.error('repasse', e); } }
@@ -1650,7 +2576,106 @@ async function confirmarPagamento(env, id, slug, transacao, aviso) {
     const ok = await emailLivrosLiberados(env, p, p.leituras || []);
     if (ok) { p.emailEnviado = agora(); await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), id).run(); }
   }
-  return resumo();
+  return resumoPagamento(p);
+}
+
+// ---------------------------------------------------------------- Mercado Pago (Checkout Pro)
+// Docs: mercadopago.com.br/developers > Checkout Pro. O aviso traz só o número do pagamento: o valor, a situação
+// e o pedido são sempre lidos na API com o Access Token, então um aviso falso não libera nada.
+function mpToken(env) { return String(env.MERCADOPAGO_ACCESS_TOKEN || '').trim(); }
+function temMercadoPago(env) { return !!mpToken(env); }
+async function mpApi(env, metodo, caminho, corpoReq) {
+  const res = await fetch('https://api.mercadopago.com' + caminho, { method: metodo, signal: AbortSignal.timeout(15000), headers: { 'Authorization': 'Bearer ' + mpToken(env), 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: corpoReq ? JSON.stringify(corpoReq) : undefined });
+  const d = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, d };
+}
+async function criarLinkMercadoPago(env, p, total) {
+  const c = p.cliente || {}, nomes = String(c.nome || '').trim().split(/\s+/), volta = siteLivros(env) + '/livros.html?pedido=' + encodeURIComponent(p.id);
+  const r = await mpApi(env, 'POST', '/checkout/preferences', {
+    items: [{ id: p.id, title: 'Pedido ' + p.id + ' - Soluções Omega Livros', quantity: 1, unit_price: centavos(total), currency_id: 'BRL' }],
+    payer: c.email ? { name: texto(nomes[0], 60), surname: texto(nomes.slice(1).join(' '), 100), email: texto(c.email, 160) } : undefined,
+    external_reference: p.id, back_urls: { success: volta, pending: volta, failure: volta }, auto_return: 'approved',
+    notification_url: siteLivros(env) + '/api/mercadopago/webhook', statement_descriptor: 'SOLUCOESOMEGA'
+  });
+  const link = r.d && r.d.init_point;
+  if (!r.ok || !/^https:/.test(link || '')) {
+    const bruto = JSON.stringify(r.d || {}).slice(0, 300); console.error('Mercado Pago', r.status, bruto);
+    if (r.status === 401 || r.status === 403) throw new Error('O Mercado Pago recusou o Access Token (' + r.status + '). Confira se MERCADOPAGO_ACCESS_TOKEN é o de produção e se as credenciais estão ativas. Resposta: ' + bruto);
+    throw new Error('O Mercado Pago recusou a cobrança (' + r.status + '): ' + bruto);
+  }
+  return link;
+}
+// Lê um pagamento na API e, se estiver aprovado, libera o pedido dele.
+async function conferirMercadoPago(env, pagamentoId, pedidoId) {
+  if (!temMercadoPago(env) || !/^\d{3,25}$/.test(String(pagamentoId || ''))) return null;
+  const r = await mpApi(env, 'GET', '/v1/payments/' + pagamentoId);
+  if (r.status === 404) return null;
+  if (!r.ok || !r.d) throw new Error('Mercado Pago respondeu ' + r.status);
+  return aplicarMercadoPago(env, r.d, pedidoId);
+}
+async function aplicarMercadoPago(env, x, pedidoId) {
+  const id = String(x.external_reference || '');
+  if (!/^OM[\w]{5,20}$/.test(id) || (pedidoId && id !== pedidoId) || (x.currency_id && x.currency_id !== 'BRL')) return null;
+  if (x.status === 'refunded' || x.status === 'charged_back') {
+    const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), p = row && JSON.parse(row.dados);
+    if (p && p.pagamentoOnline && p.pagamentoOnline.transacao === String(x.id) && p.pagamentoOnline.devolvido !== x.status) { p.pagamentoOnline.devolvido = x.status; await gravarPedido(env, p); }
+    // Valor devolvido por inteiro e livro ainda não enviado: a compra foi desfeita, então o livro volta ao estoque.
+    if (x.status === 'refunded' && p && p.status === 'pago' && p.pagamentoOnline && p.pagamentoOnline.transacao === String(x.id) && !p.pagamentosDuplicados) await cancelarPedido(env, id, 'reembolso', 'Valor devolvido no Mercado Pago', ['pago']);
+    return null;
+  }
+  if (x.status !== 'approved') return null;
+  const valor = Number(x.transaction_amount) || 0;
+  // Taxa cobrada de verdade neste pagamento: entra no repasse no lugar da porcentagem digitada no ADM.
+  const taxa = (Array.isArray(x.fee_details) ? x.fee_details : []).filter((f) => f && f.fee_payer === 'collector').reduce((a, f) => a + (Number(f.amount) || 0), 0);
+  return liquidarPedido(env, id, { gateway: 'mercadopago', centavos: Math.round(valor * 100), valor, metodo: x.payment_method_id === 'pix' ? 'pix' : String(x.payment_type_id || x.payment_method_id || ''), parcelas: x.installments || 1, transacao: String(x.id), taxaReal: taxa > 0 ? centavos(taxa) : null });
+}
+async function webhookMercadoPago(req, env, url) {
+  let b = {}; try { b = JSON.parse(await req.text() || '{}'); } catch (e) {}
+  const tipo = String(b.type || url.searchParams.get('type') || url.searchParams.get('topic') || '');
+  const id = String((b.data && b.data.id) || url.searchParams.get('data.id') || url.searchParams.get('id') || '');
+  if (tipo !== 'payment' || !id) return json({ ok: true, ignorado: true });
+  // Em caso de falha responde erro: o Mercado Pago repete o aviso mais tarde.
+  try { await conferirMercadoPago(env, id); } catch (e) { console.error('webhook mercado pago', e && e.message || e); return json({ ok: false }, 500); }
+  return json({ ok: true });
+}
+// Comprador voltou da página de pagamento.
+async function confirmarRetorno(env, id, b) {
+  const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
+  if (!row) return { ok: false, erro: 'Pedido não encontrado.' };
+  const p = JSON.parse(row.dados);
+  if (b.slug && b.transaction_nsu) return confirmarPagamento(env, id, b.slug, b.transaction_nsu);
+  if (p.status === 'aguardando_pagamento' && temMercadoPago(env) && (b.payment_id || (p.pagamentoOnline && p.pagamentoOnline.links && p.pagamentoOnline.links.mercadopago))) {
+    try {
+      let r = await conferirMercadoPago(env, b.payment_id, id);
+      if (!r) {
+        const q = await mpApi(env, 'GET', '/v1/payments/search?sort=date_created&criteria=desc&external_reference=' + encodeURIComponent(id));
+        const x = q.ok && q.d && (q.d.results || []).find((y) => y.status === 'approved'); if (x) r = await conferirMercadoPago(env, x.id, id);
+      }
+      if (r) return r;
+    } catch (e) { console.error('retorno mercado pago', e && e.message || e); }
+  }
+  return resumoPagamento(p);
+}
+async function mercadoPagoTeste(env) {
+  if (!temMercadoPago(env)) return json({ ok: false, erro: 'MERCADOPAGO_ACCESS_TOKEN não está definido neste Worker. Crie o Secret em Settings > Variables and Secrets e faça um novo deploy.' });
+  try { return json({ ok: true, teste: /^TEST-/.test(mpToken(env)), link: await criarLinkMercadoPago(env, { id: 'TESTE' + String(Date.now()).slice(-6), cliente: {} }, 1) }); }
+  catch (e) { return json({ ok: false, erro: String(e && e.message || e) }); }
+}
+// Gateways que aparecem para o comprador: precisam estar configurados no Cloudflare e ligados no ADM.
+async function pagamentoSalvo(env) {
+  const row = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'pagamento'").first(); let d = {}; try { d = JSON.parse(row.dados) || {}; } catch (e) {}
+  return { mercadopago: d.mercadopago !== false, infinitepay: d.infinitepay !== false };
+}
+async function gatewaysAtivos(env) {
+  const c = await pagamentoSalvo(env), l = [];
+  if (temMercadoPago(env) && c.mercadopago) l.push({ k: 'mercadopago', nome: 'Mercado Pago', desc: 'Pix, cartão ou boleto' });
+  if (temInfinitePay(env) && c.infinitepay) l.push({ k: 'infinitepay', nome: 'InfinitePay', desc: 'Pix ou cartão em até 12x' });
+  return l;
+}
+async function salvarPagamento(req, env) {
+  const x = (await corpo(req)).dados || {}, d = { mercadopago: x.mercadopago !== false, infinitepay: x.infinitepay !== false };
+  if (!d.mercadopago && !d.infinitepay) throw new Falha('Deixe pelo menos uma forma de pagamento ligada.');
+  await gravarConfigObj(env, 'pagamento', d); return json({ dados: d });
 }
 
 // ---------------------------------------------------------------- comissão e repasses aos autores
@@ -1683,11 +2708,13 @@ async function salvarRegraRepasse(req, env) {
   return json({ dados: regra });
 }
 // Divide um pedido pago por autor. Preços vêm do banco (como no total do servidor); vale presente usado
-// como desconto fica por conta do marketplace (o autor recebe pelo preço do livro).
+// como desconto fica por conta do marketplace (o autor recebe pelo preço do livro). O cupom segue o que foi
+// escolhido ao criá-lo: por conta do marketplace ou descontado dos autores, na proporção de cada livro.
 async function calcularRepasse(env, p, regraDada) {
   const regra = regraDada || await regraRepasse(env);
   const metodo = String((p.pagamentoOnline && p.pagamentoOnline.metodo) || '').toLowerCase();
-  const taxaPct = /pix/.test(metodo) ? regra.taxaPix : (/cred|card|cart/.test(metodo) ? regra.taxaCartao : regra.taxaPix);
+  const po = p.pagamentoOnline || {};
+  const taxaPct = po.taxaReal > 0 && po.valor > 0 ? Math.round(po.taxaReal / po.valor * 10000) / 100 : /pix/.test(metodo) ? regra.taxaPix : (/cred|card|cart/.test(metodo) ? regra.taxaCartao : regra.taxaPix);
   const contas = {}, autores = {};
   let fisicoTotal = 0;
   for (const i of (p.itens || [])) {
@@ -1699,17 +2726,28 @@ async function calcularRepasse(env, p, regraDada) {
     const qtd = Math.max(1, Math.min(999, parseInt(i.qty, 10) || 1));
     const pr = l.formatos && l.formatos[fmt] && Number(l.formatos[fmt].preco) > 0 ? Number(l.formatos[fmt].preco) : (Number(l.preco) || Number(i.preco) || 0);
     const a = autores[i.autorId] || (autores[i.autorId] = { nome: u.nome || i.autor || '', bruto: 0, fisico: 0, itens: [] });
-    a.bruto += pr * qtd; if (fmt !== 'ebook' && fmt !== 'audio') { a.fisico += pr * qtd; fisicoTotal += pr * qtd; }
+    a.bruto += pr * qtd * fatorCupomAutor(p, i.autorId, i.livroId); if (fmt !== 'ebook' && fmt !== 'audio') { a.fisico += pr * qtd; fisicoTotal += pr * qtd; }
     a.itens.push({ titulo: texto(i.titulo || l.titulo, 120), formato: fmt, qtd, preco: centavos(pr) });
   }
   const frete = p.frete ? Number(p.frete.valorConferido != null ? p.frete.valorConferido : p.frete.valor) || 0 : 0;
+  // Frete por grupo: a taxa fixa definida pelo próprio autor (ou no livro dele) é do autor, que paga a postagem.
+  // O resto segue a regra "frete fica com" do Painel ADM.
+  const freteDe = (id, a) => {
+    if (!(p.frete && p.frete.modo === 'grupos')) return regra.freteFica === 'autor' && fisicoTotal > 0 ? centavos(frete * a.fisico / fisicoTotal) : 0;
+    return centavos((p.frete.grupos || []).reduce((soma, g) => {
+      const x = g.porAutor && g.porAutor[id]; if (!x || !g.valor) return soma;
+      const doAutor = (g.nivel !== 'loja' && g.modo === 'fixo') || regra.freteFica === 'autor'; if (!doAutor) return soma;
+      const nomes = Object.keys(g.porAutor), tot = nomes.reduce((t, n) => t + g.porAutor[n].valor, 0);
+      return soma + (tot > 0 ? g.valor * x.valor / tot : g.valor / nomes.length);
+    }, 0));
+  };
   const saida = {};
   for (const id of Object.keys(autores)) {
     const a = autores[id], u = contas[id] || {};
     const pct = u.repasse && u.repasse.comissao != null && u.repasse.comissao !== '' ? numFaixa(u.repasse.comissao, 0, 100, regra.comissao) : regra.comissao;
     const bruto = centavos(a.bruto);
     const comissao = centavos(bruto * pct / 100);
-    const freteAutor = regra.freteFica === 'autor' && fisicoTotal > 0 ? centavos(frete * a.fisico / fisicoTotal) : 0;
+    const freteAutor = freteDe(id, a);
     const taxaTotal = (bruto + freteAutor) * taxaPct / 100;
     const taxa = centavos(regra.taxaPaga === 'autor' ? taxaTotal : regra.taxaPaga === 'meio' ? taxaTotal / 2 : 0);
     saida[id] = { nome: texto(a.nome, 120), itens: a.itens, bruto, comissaoPct: pct, comissao, taxa, frete: freteAutor,

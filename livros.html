@@ -314,6 +314,16 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 #livros-grid .az-add{height:42px;min-height:0;white-space:nowrap;overflow:hidden}
 #livros-grid .az-avisar{font-size:12.5px}
 .az-add[disabled]{opacity:.55;cursor:not-allowed}
+#faixa-promo{background:#0b2a4a;color:#fff;font-size:14px;text-align:center;padding:9px 16px;display:flex;gap:6px 14px;align-items:center;justify-content:center;flex-wrap:wrap}
+#faixa-promo[hidden]{display:none}#faixa-promo span{display:inline;padding:0}#faixa-promo button{border:0;border-radius:999px;background:var(--gold);color:#0b1f3a;font:inherit;font-weight:700;font-size:13px;padding:6px 14px;cursor:pointer;width:auto}
+#sec-vale{padding:28px 0;background:#fff}
+.vale-in{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+#sec-vale .vale-in{background:#fff7dc;border-radius:16px;padding-top:22px;padding-bottom:22px}
+.vale-arte{font-size:52px;line-height:1}.vale-txt{flex:1 1 280px;min-width:0}.vale-txt h2{margin:0 0 4px;font-size:22px;color:#0b1f3a}.vale-txt p{margin:0;color:#4b5563;font-size:14.5px;line-height:1.5}
+.vale-valores{display:flex;gap:8px;flex-wrap:wrap}
+.vale-valores button{width:auto;border:1.5px solid #0b2a4a;background:#fff;color:#0b2a4a;border-radius:10px;padding:10px 16px;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;min-height:44px}
+.vale-valores button:hover,.vale-valores button.on{background:#0b2a4a;color:#fff}
+@media(max-width:768px){#sec-vale{padding:16px}.vale-arte{font-size:40px}}
 .sn-fundo{position:fixed;inset:0;background:rgba(11,31,58,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
 .sn-fundo[hidden]{display:none}
 .sn-cx{position:relative;background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:24px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
@@ -456,6 +466,7 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
   body > .faixa { order: 1; }
   body > #sec-livros { order: 3; }
   body > .lb { order: 4; }
+  body > #sec-vale { order: 4; }
   body > #sec-autores { order: 5; }
   body > #sec-porque { order: 10; }
   #sec-mv-lanc { display: contents; }
@@ -504,9 +515,9 @@ header.site.omh{position:sticky;top:0;z-index:200;background:#0b2a4a;box-shadow:
 header.site.omh a{text-decoration:none}
 header.site.omh .wrap{max-width:1280px;margin:0 auto;padding:0 20px;display:flex;align-items:center;flex-wrap:nowrap;justify-content:flex-start}
 .omh-top{background:#0b2a4a}
-header.site.omh .omh-row1{gap:18px;min-height:68px;padding-top:10px;padding-bottom:10px}
+header.site.omh .omh-row1{gap:18px;min-height:84px;padding-top:10px;padding-bottom:10px}
 .omh-brand{flex:0 0 auto;display:flex;align-items:center;background:#fff;border-radius:8px;padding:4px 10px;line-height:0}
-header.site.omh .omh-brand .brand-logo{height:44px;max-width:190px;width:auto;display:block}
+header.site.omh .omh-brand .brand-logo{height:64px;max-width:280px;width:auto;display:block}
 .omh-brand-fallback{display:none;align-items:center;gap:8px;color:var(--primary);line-height:1.1}
 .omh-busca{flex:1 1 auto;min-width:0;max-width:none;margin:0;display:flex;align-items:stretch;height:44px;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 0 0 2px transparent;transition:box-shadow .15s;position:relative}
 .omh-busca:focus-within{box-shadow:0 0 0 3px var(--gold)}
@@ -570,7 +581,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
   header.site.omh .omh-row1{flex-wrap:wrap;gap:8px 6px;min-height:0;padding-top:8px;padding-bottom:10px}
   header.site.omh .omh-burger{display:flex}
   .omh-brand{padding:3px 8px}
-  header.site.omh .omh-brand .brand-logo{height:34px;max-width:140px}
+  header.site.omh .omh-brand .brand-logo{height:48px;max-width:180px}
   .omh-acoes{gap:0}
   .omh-acoes .omh-so-desk{display:none!important}
   header.site.omh .omh-acao{height:42px;padding:0 8px}
@@ -578,6 +589,9 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
   header.site.omh .omh-busca input,header.site.omh .omh-busca button[type=submit],header.site.omh .omh-busca .hdr-mic{height:42px}
   header.site.omh .omh-busca input{font-size:16px}
   .omh-nav{display:none}
+}
+@media(max-width:380px){
+  header.site.omh .omh-brand .brand-logo{height:42px;max-width:150px}
 }
 /* Faixa de benefícios (terceira linha) */
 .faixa.omh-faixa{display:flex;flex-wrap:nowrap;justify-content:center;align-items:center;gap:0;padding:0 16px;min-height:40px;background:var(--gold);color:var(--primary);font-size:13px;font-weight:700;text-align:left}
@@ -637,6 +651,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
         <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
         <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
+        <a href="#sec-vale" data-vale-abrir="50">Vale presente</a>
       </div>
       <div class="omh-extra">
         <a href="#" id="abrir-chave" title="Já comprei um ebook — abrir meu livro">Já comprei um ebook</a>
@@ -653,6 +668,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
   <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
   <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
   <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
+  <a href="#sec-vale" data-vale-abrir="50">🎁 Vale presente</a>
   <a href="/painel-prestador.html">Entrar / Cadastrar</a>
   <a href="/painel-prestador.html">Acessar o painel</a>
   <a href="#" onclick="omhAbaCarrinho('pedidos');return false;">Meus pedidos</a>
@@ -664,6 +680,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
 
 
 
+<div class="faixa" id="faixa-promo" role="region" aria-label="Promoção" hidden></div>
 <!-- BENEFITS -->
 <div class="faixa omh-faixa" role="region" aria-label="Destaques da livraria">
   <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>Livros que inspiram, desenvolvem e transformam</span>
@@ -832,6 +849,15 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
     </div>
   </div>
 </div>
+
+<!-- VALE PRESENTE -->
+<section id="sec-vale" aria-label="Vale presente">
+  <div class="wrap vale-in">
+    <div class="vale-arte" aria-hidden="true">🎁</div>
+    <div class="vale-txt"><h2>Vale presente de livros</h2><p>Dê um livro de presente e deixe a pessoa escolher. O código chega por e-mail assim que o pagamento for aprovado.</p></div>
+    <div class="vale-valores"><button type="button" data-vale-abrir="30">R$ 30</button><button type="button" data-vale-abrir="50">R$ 50</button><button type="button" data-vale-abrir="100">R$ 100</button><button type="button" data-vale-abrir="200">R$ 200</button><button type="button" data-vale-abrir="50" class="vale-outro">Outro valor</button></div>
+  </div>
+</section>
 
 <!-- BANNER OFERTAS ESPECIAIS -->
 <section class="oferta-banner">
@@ -1449,6 +1475,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
 // Livros de EXEMPLO (autores fictícios) para a vitrine. Os livros reais publicados pelos autores
 // aprovados no Painel do Prestador são somados automaticamente (ver carregarLivrosDosAutores).
 function px(id){ return 'https://images.pexels.com/photos/'+id+'/pexels-photo-'+id+'.jpeg?auto=compress&cs=tinysrgb&w=500&h=600&fit=crop'; }
+function estrelasL(n){ n=Math.max(0,Math.min(5,Math.round(Number(n)||0))); return '★★★★★'.slice(0,n)+'☆☆☆☆☆'.slice(0,5-n); }
 var LIVROS_DESTAQUE = [
   {id:1, foto:px(669615), emoji:'🧠', cor:'#dbeafe', cat:'mentalidade', categoria:'Mentalidade e Desenvolvimento', titulo:'A Mente que Vence', autor:'Rafael Monteiro', preco:'R$ 39,90', precoAnterior:'R$ 59,90', avaliacao:'4.9', avaliacoes:342, badge:'Destaque'},
   {id:2, foto:px(3756681), emoji:'💼', cor:'#dcfce7', cat:'negocios', categoria:'Negócios e Carreira', titulo:'Escale seu Negócio', autor:'Carla Menezes', preco:'R$ 45,90', precoAnterior:'R$ 69,90', avaliacao:'4.8', avaliacoes:218, badge:'Best-seller'},
@@ -1482,7 +1509,7 @@ var LIVROS_AUTORES = [];
   OmegaStore.publishedBooks().forEach(function(x, i){
     var l = x.livro;
     LIVROS_AUTORES.push({ id:'a_'+l.id, slug:l.slug||'', autorSlug:x.autorSlug||'', autorId:x.autorId, livroId:l.id, formato:l.formato||'fisico', estoque:(l.estoque==null?1:l.estoque), foto:l.capa, emoji:'📖', cor:'#e8f0fb', cat:l.genero||'', categoria:gl[l.genero]||'Livro', titulo:l.titulo, autor:x.autor,
-      preco:brl(l.preco), precoAnterior:l.precoAnterior?brl(l.precoAnterior):'', avaliacao:'', avaliacoes:0, badge:(l.lancamento?'Lançamento':'Autor parceiro'), lancamento:!!l.lancamento, autorFoto:x.autorFoto||null, autorRedes:x.autorRedes||null, pdf:l.pdf||null, whats:x.whats||'',
+      preco:brl(l.preco), precoAnterior:l.precoAnterior?brl(l.precoAnterior):'', avaliacao:(l.nota?Number(l.nota).toFixed(1):''), avaliacoes:l.avaliacoes||0, badge:(l.lancamento?'Lançamento':'Autor parceiro'), lancamento:!!l.lancamento, autorFoto:x.autorFoto||null, autorRedes:x.autorRedes||null, pdf:l.pdf||null, whats:x.whats||'',
       sinopse: String(l.sinopse || '').trim(),
       formatos: l.formatos || null, temAudio: !!(l.audio && l.audio.length) });
   });
@@ -1553,7 +1580,7 @@ function renderBookCard(livro) {
       +'<div class="book-category">'+escL(livro.categoria)+'</div>'
       +'<div class="book-title">'+escL(livro.titulo)+'</div>'
       +'<div class="book-author">'+escL(livro.autor)+'</div>'
-      +(livro.avaliacao ? '<div class="book-stars"><span class="stars">★★★★★</span> '+livro.avaliacao+' ('+livro.avaliacoes+')</div>' : '<div class="book-stars" style="color:var(--muted)">Ainda sem avaliações</div>')
+      +(livro.avaliacao ? '<div class="book-stars"><span class="stars">'+estrelasL(livro.avaliacao)+'</span> '+String(livro.avaliacao).replace('.',',')+' ('+livro.avaliacoes+')</div>' : '<div class="book-stars" style="color:var(--muted)">Ainda sem avaliações</div>')
       +'<div class="book-price">'
         +'<div>'+(contaFormatos(livro) > 1 ? '<span style="display:block;font-size:11px;color:var(--muted);font-weight:700">A PARTIR DE</span>' : '')+'<span class="price-new">'+escL(menorPreco(livro))+'</span>'+(livro.precoAnterior ? '<br><span class="price-old">'+escL(livro.precoAnterior)+'</span>' : '')+'</div>'
       +'</div>'
@@ -1675,7 +1702,7 @@ function renderCardLoja(l) {
     + '<div class="az-info">'
     + (l.slug ? '<a class="az-tit" href="/livros/' + l.slug + '" title="' + escL(l.titulo) + '">' + escL(l.titulo) + '</a>' : '<div class="az-tit" title="' + escL(l.titulo) + '">' + escL(l.titulo) + '</div>')
     + '<div class="az-aut">' + escL(l.autor) + '</div>'
-    + (l.avaliacao ? '<div class="az-nota">' + escL(String(l.avaliacao).replace('.', ',')) + ' <span class="st">★★★★★</span> <span class="n">' + escL(l.avaliacoes) + '</span></div>' : '<div class="az-nota">&nbsp;</div>')
+    + (l.avaliacao ? '<div class="az-nota">' + escL(String(l.avaliacao).replace('.', ',')) + ' <span class="st">' + estrelasL(l.avaliacao) + '</span> <span class="n">' + escL(l.avaliacoes) + '</span></div>' : '<div class="az-nota">&nbsp;</div>')
     + (esgotado ? '<div class="az-fmt" style="color:#b42318;font-weight:700">Sem estoque no momento</div>' : '<div class="az-fmt">' + escL(rotuloFormato(l)) + '</div>')
     + '<div class="az-preco">' + (contaFormatos(l) > 1 ? '<span class="de">a partir de</span>' : '') + precoPartido(menorPreco(l)) + (l.precoAnterior ? '<s>' + escL(l.precoAnterior) + '</s>' : '') + '</div>'
     + '</div>'
@@ -2089,7 +2116,7 @@ html,body{overflow-x:clip}
     </div>
     <div class="lj-pane" data-p="3">
       <div class="lj-field" style="margin-bottom:8px"><label>Como você prefere pagar?</label></div>
-      <div class="lj-pay">
+      <div class="lj-pay" id="lj-pg-ops">
         <label><input type="radio" name="lj-pg" value="Pix" checked>Pix<small>Aprovação rápida</small></label>
         <label><input type="radio" name="lj-pg" value="Cartão de crédito">Cartão de crédito<small>Link de pagamento</small></label>
         <label><input type="radio" name="lj-pg" value="Boleto">Boleto<small>Vence em 3 dias</small></label>
@@ -2125,64 +2152,61 @@ var Loja = (function () {
   function precisaEntrega(c) { return c.some(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }); }
 
   // ---------- frete ----------
-  // As opções vêm do Painel ADM (Pedidos > Opções de frete) e ficam na lista "ocultos" como "cfg:frete-...=valor".
-  var FRETE_SEL = null;   // modo que o leitor escolheu
-  var COTACAO = null;     // { cep, carregando, falhou, opcoes } — frete dos Correios calculado no servidor
-  function nf(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
-  function cfgFrete(nome) {
-    var lista = []; try { lista = OmegaStore.ocultos() || []; } catch (e) {}
-    var pre = 'cfg:frete-' + nome + '=';
-    for (var i = 0; i < lista.length; i++) { if (String(lista[i]).indexOf(pre) === 0) return String(lista[i]).slice(pre.length); }
-    return null;
+  // As formas de entrega (loja, autor ou livro) e os valores vêm sempre do servidor, pelo CEP.
+  // Livros com formas de entrega diferentes ficam em grupos: o leitor escolhe uma por grupo.
+  var FRETE_SEL = {};    // grupo -> opção que o leitor escolheu ('' = quer receber em casa, ainda sem escolha)
+  var COTACAO = null;    // { chave, cep, carregando, falhou, grupos }
+  function itensFisicos(c) { return c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }); }
+  function cepDigitado() { var v = ($('lj-cep') && $('lj-cep').value || '').replace(/\D/g, ''); return v.length === 8 ? v : ''; }
+  function chaveCotacao(c) { return cepDigitado() + '|' + itensFisicos(c).map(function (i) { return i.livroId + 'x' + i.qty; }).join(','); }
+  function opcaoDoGrupo(g) {
+    var boas = (g.opcoes || []).filter(function (o) { return o.ok; }), sel = FRETE_SEL[g.k];
+    var achada = boas.find(function (o) { return o.k === sel; }); if (achada) return achada;
+    var envio = boas.filter(function (o) { return o.modo !== 'retirada'; }).sort(function (a, b) { return a.valor - b.valor; });
+    // A retirada só entra sozinha quando é a única forma de entrega.
+    return envio[0] || (g.faltaCep || sel === '' ? null : boas[0]) || null;
   }
-  function totalFisico(c) { return c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }).reduce(function (a, i) { return a + i.preco * i.qty; }, 0); }
-  function freteOpcoes(c) {
-    if (!precisaEntrega(c)) return [];
-    var ops = [], g = cfgFrete('gratis'), f = cfgFrete('fixo'), r = cfgFrete('retirada'), cb = cfgFrete('combinar');
-    var fis = totalFisico(c);
-    if (g !== null) {
-      var min = nf(g);
-      if (min <= 0 || fis >= min) ops.push({ modo: 'gratis', nome: 'Frete grátis', desc: min > 0 ? 'Compras a partir de ' + brl(min) : 'Sem custo de envio', valor: 0, ok: true });
-      else ops.push({ modo: 'gratis', nome: 'Frete grátis', desc: 'A partir de ' + brl(min) + ' (faltam ' + brl(min - fis) + ')', valor: 0, ok: false });
-    }
-    if (f !== null && nf(f) > 0) ops.push({ modo: 'fixo', nome: 'Frete fixo', desc: brl(nf(f)) + ' para todo o Brasil', valor: nf(f), ok: true });
-    if (r !== null) ops.push({ modo: 'retirada', nome: 'Retirar no local', desc: r ? r : 'Sem custo.', valor: 0, ok: true, local: r || '' });
-    var pendente = false;
-    if (correiosAtivo()) {
-      var cepAtual = ($('lj-cep') && $('lj-cep').value || '').replace(/\D/g, '');
-      if (COTACAO && COTACAO.cep === cepAtual && COTACAO.opcoes) {
-        COTACAO.opcoes.forEach(function (x) {
-          if (x.ok) ops.push({ modo: 'correios-' + x.codigo, correios: true, codigo: x.codigo, nome: 'Correios ' + x.nome, prazo: x.prazo, desc: x.prazo ? 'Chega em até ' + x.prazo + (x.prazo === 1 ? ' dia' : ' dias') + ' após a postagem' : 'Prazo informado na postagem', valor: x.valor, ok: true });
-        });
-      } else if (COTACAO && COTACAO.cep === cepAtual && COTACAO.carregando) {
-        pendente = true; ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: 'Calculando o frete para o seu CEP...', valor: null, ok: false });
-      } else if (COTACAO && COTACAO.cep === cepAtual && COTACAO.falhou) {
-        ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: COTACAO.erro || 'Não conseguimos calcular o frete para este CEP. Confira o CEP e tente de novo.', valor: null, ok: false, falhou: true });
-      } else {
-        pendente = true; ops.push({ modo: 'correios', correios: true, nome: 'Correios (SEDEX e PAC)', desc: 'Digite o CEP abaixo para ver o valor e o prazo', valor: null, ok: false });
-      }
-    }
-    return ops;
-  }
+  // Soma dos grupos; null enquanto faltar escolher algum.
   function freteEscolhido(c) {
-    var ops = freteOpcoes(c).filter(function (o) { return o.ok; });
-    if (!ops.length) return null;
-    return ops.find(function (o) { return o.modo === FRETE_SEL; }) || ops[0];
+    if (!precisaEntrega(c) || !COTACAO || !COTACAO.grupos || COTACAO.chave !== chaveCotacao(c)) return null;
+    var l = COTACAO.grupos.map(function (g) { return { g: g, o: opcaoDoGrupo(g) }; });
+    if (!l.length || l.some(function (x) { return !x.o; })) return null;
+    var nomes = [], esc_ = {}, prazo = 0, locais = [];
+    l.forEach(function (x) { if (nomes.indexOf(x.o.nome) < 0) nomes.push(x.o.nome); esc_[x.g.k] = x.o.k; prazo = Math.max(prazo, x.o.prazo || 0); if (x.o.local) locais.push(x.o.local); });
+    return { modo: l.every(function (x) { return x.o.modo === 'retirada'; }) ? 'retirada' : 'envio', nome: nomes.join(' + '), escolhas: esc_, prazo: prazo || null, local: locais.join(' | '),
+      valor: Math.round(l.reduce(function (a, x) { return a + x.o.valor; }, 0) * 100) / 100, partes: l };
   }
-  // Correios ligado: o Worker tem as credenciais e o ADM não desligou (cfg:frete-correios=0).
-  var CORREIOS_ON = null;
-  function correiosAtivo() { return CORREIOS_ON === true && cfgFrete('correios') !== '0'; }
-  function checarCorreios(depois) {
-    if (CORREIOS_ON !== null) { if (depois) depois(); return; }
-    fetch('/api/correios/estado').then(function (r) { return r.json(); }).then(function (d) { CORREIOS_ON = !!(d && d.ligado); })
-      .catch(function () { CORREIOS_ON = false; }).then(function () { if (depois) depois(); });
-  }
-  function valorFrete(c) { var o = freteEscolhido(c); return o && typeof o.valor === 'number' ? o.valor : 0; }
+  function valorFrete(c) { var o = freteEscolhido(c); return o ? o.valor : 0; }
 
   // ---------- vale presente ----------
   var VALE = null;   // { codigo, saldo } conferido no servidor
-  function descontoVale(c) { return VALE ? Math.min(Number(VALE.saldo || 0), total(c)) : 0; }
-  function aPagar(c, semFrete) { return Math.max(0, total(c) + (semFrete ? 0 : valorFrete(c)) - descontoVale(c)); }
+  function descontoVale(c) { return VALE ? Math.min(Number(VALE.saldo || 0), Math.max(0, Math.round((total(c) - descontoCupom(c)) * 100) / 100)) : 0; }
+  // ---------- cupom de desconto ----------
+  var CUPOM = null;   // { codigo, tipo, valor, minimo } conferido no servidor, que refaz a conta ao receber o pedido
+  // O cupom pode valer para o site todo, para alguns autores ou para alguns livros.
+  function noAlvo(i) { var a = CUPOM && CUPOM.alvo; return !a || a.ids.indexOf(a.modo === 'livro' ? i.autorId + '|' + i.livroId : String(i.autorId)) >= 0; }
+  function baseCupom(c) { return Math.round(c.reduce(function (a, i) { return a + (i.tipo === 'vale' || !i.autorId || !noAlvo(i) ? 0 : i.preco * i.qty); }, 0) * 100) / 100; }
+  function descontoCupom(c) {
+    if (!CUPOM) return 0;
+    var base = baseCupom(c); if (base < CUPOM.minimo) return 0;
+    var d = CUPOM.tipo === 'pct' ? base * CUPOM.valor / 100 : CUPOM.valor;
+    return Math.max(0, Math.round(Math.min(d, base * 0.9, base - 1) * 100) / 100);
+  }
+  function aplicarCupom(cod) {
+    cod = String(cod || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!cod) { toast('Digite o código do cupom.'); return; }
+    var r; try { r = OmegaStore.call('POST', '/api/cupom/validar', { codigo: cod }); } catch (e) { toast(e.message || 'Não foi possível conferir o cupom agora.'); return; }
+    if (!r || !r.ok) { toast((r && r.erro) || 'Cupom inválido.'); return; }
+    CUPOM = { codigo: r.codigo, tipo: r.tipo, valor: Number(r.valor) || 0, minimo: Number(r.minimo) || 0, alvo: r.alvo || null };
+    toast(!cart().length ? 'Cupom ' + r.codigo + ' guardado. Escolha seus livros.' : CUPOM.alvo && !baseCupom(cart()) ? 'Este cupom vale ' + CUPOM.alvo.texto + '.' : descontoCupom(cart()) > 0 ? 'Cupom ' + r.codigo + ' aplicado.' : CUPOM.minimo ? 'Este cupom vale a partir de ' + brl(CUPOM.minimo) + ' em livros.' : 'Este cupom não se aplica a estes itens.');
+    render();
+  }
+  function linhaCupom(c, remover) {
+    if (!CUPOM) return ''; var d = descontoCupom(c); if (!d && !remover) return '';
+    return '<div class="lj-row"><span>Cupom ' + esc(CUPOM.codigo) + (remover ? ' <button type="button" data-lj="tirar-cupom" style="background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px">remover</button>' : '') + '</span><span>' +
+      (d ? '− ' + brl(d) : CUPOM.alvo && !baseCupom(c) ? 'não vale para estes itens' : baseCupom(c) < CUPOM.minimo ? 'faltam ' + brl(CUPOM.minimo - baseCupom(c)) : 'não se aplica') + '</span></div>';
+  }
+  function aPagar(c, semFrete) { return Math.max(0, total(c) + (semFrete ? 0 : valorFrete(c)) - descontoCupom(c) - descontoVale(c)); }
   function aplicarVale(cod) {
     cod = String(cod || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').trim();
     if (!cod) { toast('Digite o codigo do vale presente.'); return; }
@@ -2195,22 +2219,51 @@ var Loja = (function () {
     render();
   }
   function tirarVale() { VALE = null; render(); }
-  function comprarVale() {
-    var txt = window.prompt('Valor do vale presente em reais (de 10 a 200):', '50');
-    if (txt === null) return;
-    var valor = parseFloat(String(txt).replace(',', '.'));
-    if (!(valor >= 10 && valor <= 200)) { toast('O vale presente vai de R$ 10,00 a R$ 200,00.'); return; }
-    valor = Math.round(valor * 100) / 100;
-    var para = (window.prompt('Para quem e o vale? (opcional)', '') || '').trim();
-    var email = (window.prompt('E-mail de quem vai receber o codigo (opcional):', '') || '').trim();
-    var msg = (window.prompt('Mensagem no vale (opcional):', '') || '').trim();
-    var c = cart();
-    c.push({ id: 'vale_' + Date.now(), tipo: 'vale', titulo: 'Vale presente de ' + brl(valor), autor: 'Solucoes Omega Livros',
-      preco: valor, foto: '', formato: 'ebook', autorId: null, livroId: null, estoque: null, qty: 1,
-      para: para, email: email, mensagem: msg });
-    setCart(c); render();
-    toast('Vale presente de ' + brl(valor) + ' no carrinho.');
+  // Compra do vale presente: escolhe o valor e, se quiser, para quem vai. O código chega por e-mail depois do pagamento.
+  function comprarVale(valorInicial) {
+    var m = $('vale-modal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'vale-modal'; m.className = 'sn-fundo';
+      m.addEventListener('click', function (e) {
+        if (e.target === m || e.target.closest('[data-sn-fechar]')) { m.hidden = true; return; }
+        var v = e.target.closest('[data-vv]'); if (v) { $('vv-valor').value = v.dataset.vv; valeMarca(); }
+      });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') m.hidden = true; });
+      document.body.appendChild(m);
+    }
+    var cp = 'style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #d3dbe7;border-radius:8px;margin-bottom:10px;font:inherit"', lb = function (id, t) { return '<label for="' + id + '" style="display:block;font-size:13px;font-weight:600;margin-bottom:4px">' + t + '</label>'; };
+    m.innerHTML = '<div class="sn-cx" role="dialog" aria-modal="true" aria-label="Comprar vale presente"><button type="button" class="sn-x" data-sn-fechar aria-label="Fechar">×</button>' +
+      '<h3 style="margin:0 0 6px;font-size:20px;color:#0b1f3a">🎁 Vale presente</h3><p style="margin:0 0 14px;color:#4b5563;font-size:14px;line-height:1.5">Vale para qualquer livro da loja. O código chega por e-mail assim que o pagamento for aprovado.</p>' +
+      '<div class="vale-valores" style="margin-bottom:12px">' + [30, 50, 100, 150, 200].map(function (v) { return '<button type="button" data-vv="' + v + '">R$ ' + v + '</button>'; }).join('') + '</div>' +
+      lb('vv-valor', 'Valor em reais (de 10 a 200)') + '<input id="vv-valor" inputmode="decimal" ' + cp + '>' +
+      lb('vv-para', 'Para quem é (opcional)') + '<input id="vv-para" maxlength="80" ' + cp + '>' +
+      lb('vv-email', 'E-mail de quem vai receber (opcional)') + '<input id="vv-email" type="email" maxlength="120" placeholder="Vazio: o código vai só para você" ' + cp + '>' +
+      lb('vv-msg', 'Mensagem (opcional)') + '<textarea id="vv-msg" maxlength="300" rows="2" ' + cp + '></textarea>' +
+      '<div id="vv-erro" role="alert" style="font-size:13px;color:#b42318"></div><div class="sn-bt"><button type="button" data-sn-fechar class="sn-sec">Cancelar</button><button type="button" class="sn-ok" id="vv-add">Colocar no carrinho</button></div></div>';
+    $('vv-valor').value = valorInicial || 50; m.hidden = false; valeMarca(); $('vv-valor').addEventListener('input', valeMarca);
+    $('vv-add').onclick = function () {
+      var valor = Math.round(parseFloat($('vv-valor').value.replace(/[^0-9.,]/g, '').replace(',', '.')) * 100) / 100, email = $('vv-email').value.trim();
+      if (!(valor >= 10 && valor <= 200)) { $('vv-erro').textContent = 'O valor vai de R$ 10,00 a R$ 200,00.'; return; }
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('vv-erro').textContent = 'Confira o e-mail de quem vai receber.'; return; }
+      var c = cart();
+      c.push({ id: 'vale_' + Date.now(), tipo: 'vale', titulo: 'Vale presente de ' + brl(valor), autor: 'Soluções Omega Livros',
+        preco: valor, foto: '', formato: 'ebook', autorId: null, livroId: null, estoque: null, qty: 1,
+        para: $('vv-para').value.trim(), email: email, mensagem: $('vv-msg').value.trim() });
+      setCart(c); m.hidden = true; omhAbaCarrinho('carrinho'); render();
+      toast('Vale presente de ' + brl(valor) + ' no carrinho.');
+    };
   }
+  function valeMarca() { document.querySelectorAll('#vale-modal [data-vv]').forEach(function (b) { b.classList.toggle('on', b.dataset.vv === $('vv-valor').value.trim()); }); }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-vale-abrir]'); if (b) { e.preventDefault(); comprarVale(parseFloat(b.dataset.valeAbrir) || 0); } });
+  // Faixa de promoção no topo: cupom marcado no Painel ADM com "Anunciar no topo da loja".
+  function faixaPromo() {
+    fetch('/api/promocao').then(function (r) { return r.json(); }).then(function (d) {
+      var p = d && d.promocao, f = $('faixa-promo'); if (!p || !f) return;
+      f.innerHTML = '<span>🏷️ <strong>' + (p.tipo === 'pct' ? String(p.valor).replace('.', ',') + '%' : brl(p.valor)) + ' de desconto</strong> com o cupom <strong>' + esc(p.codigo) + '</strong>' + (p.alvo ? ', ' + esc(p.alvo) : '') + (p.minimo ? ', a partir de ' + brl(p.minimo) : '') + (p.validade ? ', até ' + p.validade.split('-').reverse().slice(0, 2).join('/') : '') + '</span> <button type="button">Usar cupom</button>';
+      f.hidden = false; f.querySelector('button').onclick = function () { aplicarCupom(p.codigo); };
+    }).catch(function () {});
+  }
+  if (/^http/.test(location.protocol)) faixaPromo();
   var toastT;
   function toast(t) { $('lj-toast-t').textContent = t; $('lj-toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { $('lj-toast').classList.remove('show'); }, 3200); }
 
@@ -2297,7 +2350,7 @@ var Loja = (function () {
   function fechar() { $('lj-drawer').classList.remove('open'); $('lj-bg').classList.remove('open'); }
   function render() {
     document.querySelectorAll('.lj-tab').forEach(function (t) { t.classList.toggle('on', t.dataset.tab === aba); });
-    if (aba === 'pedidos') return renderPedidos();
+    if (aba === 'pedidos') { renderPedidos(); atualizarPedidos(); return; }
     var c = cart();
     if (!c.length) { $('lj-lista').innerHTML = '<div class="lj-empty"><b>🛒</b>Seu carrinho está vazio.<br>Escolha um livro e clique em Comprar.</div>'; $('lj-rodape').innerHTML = '<button class="lj-btn lj-ghost" type="button" data-lj="fechar">Continuar comprando</button>'; return; }
     $('lj-lista').innerHTML = c.map(function (i) {
@@ -2305,8 +2358,10 @@ var Loja = (function () {
     }).join('');
     var temVale = c.some(function (i) { return i.tipo === 'vale'; });
     $('lj-rodape').innerHTML = '<div class="lj-row"><span>Subtotal</span><span>' + brl(total(c)) + '</span></div>' + (precisaEntrega(c) ? '<div class="lj-row"><span>Frete</span><span>' + 'calculado pelo CEP na finalização' + '</span></div>' : '') +
+      linhaCupom(c, true) +
       (VALE ? '<div class="lj-row"><span>Vale ' + esc(VALE.codigo) + ' <button type="button" data-lj="tirar-vale" style="background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px">remover</button></span><span>− ' + brl(descontoVale(c)) + '</span></div>' : '') +
       '<div class="lj-row total"><span>Total</span><span>' + brl(aPagar(c, true)) + '</span></div>' +
+      (CUPOM || !baseCupom(c) ? '' : '<div style="display:flex;gap:6px;margin:6px 0 10px"><input id="lj-cupom" placeholder="Cupom de desconto" aria-label="Cupom de desconto" maxlength="20" style="flex:1;min-width:0;padding:10px;border:1.5px solid #dfe3ea;border-radius:9px;font-size:14px;text-transform:uppercase"><button class="lj-btn lj-ghost" type="button" data-lj="usar-cupom" style="width:auto;padding:10px 14px">Aplicar</button></div>') +
       (VALE ? '' : '<div style="display:flex;gap:6px;margin:6px 0 10px"><input id="lj-vale" placeholder="Tenho um vale presente" maxlength="16" style="flex:1;min-width:0;padding:10px;border:1.5px solid #dfe3ea;border-radius:9px;font-size:14px;text-transform:uppercase"><button class="lj-btn lj-ghost" type="button" data-lj="usar-vale" style="width:auto;padding:10px 14px">Usar</button></div>') +
       '<button class="lj-btn lj-gold" type="button" data-lj="checkout">Finalizar compra →</button>' +
       (temVale ? '' : '<button class="lj-btn lj-ghost" type="button" data-lj="comprar-vale" style="margin-top:8px">🎁 Comprar vale presente</button>');
@@ -2316,30 +2371,56 @@ var Loja = (function () {
     var lista = todos.filter(function (p) { return meus.indexOf(p.id) >= 0; }).reverse();
     var ST = { novo: 'Recebido', aguardando_pagamento: 'Aguardando pagamento', pago: 'Pago', enviado: 'Enviado', entregue: 'Entregue', cancelado: 'Cancelado' };
     $('lj-lista').innerHTML = !lista.length ? '<div class="lj-empty"><b>📦</b>Você ainda não fez pedidos neste aparelho.</div>' : lista.map(function (p) {
-      return '<div class="lj-item" style="display:block"><div class="lj-row" style="color:var(--text)"><strong>Pedido ' + esc(p.id) + '</strong><span class="lj-price">' + brl(p.total) + '</span></div><small style="color:var(--muted)">' + esc(p.data) + ' · ' + esc(ST[p.status] || p.status) + ' · ' + p.itens.length + ' item(ns)</small><div style="font-size:13px;margin-top:4px">' + p.itens.map(function (i) { return esc(i.qty + '× ' + i.titulo); }).join('<br>') + '</div></div>';
+      return '<div class="lj-item" style="display:block"><div class="lj-row" style="color:var(--text)"><strong>Pedido ' + esc(p.id) + '</strong><span class="lj-price">' + brl(p.total) + '</span></div><small style="color:var(--muted)">' + esc(p.data) + ' · ' + esc(ST[p.status] || p.status) + ' · ' + p.itens.length + ' item(ns)</small><div style="font-size:13px;margin-top:4px">' + p.itens.map(function (i) { return esc(i.qty + '× ' + i.titulo); }).join('<br>') + '</div>' + (p.avaliarToken ? '<a href="/livros.html?avaliar=' + encodeURIComponent(p.id + '.' + p.avaliarToken) + '" style="display:inline-block;margin-top:6px;font-size:13px;color:var(--primary);text-decoration:underline">Avaliar compra</a>' : '') +
+        (p.vales && p.vales.length ? '<div style="margin-top:6px;font-size:13px">🎁 Código do vale: <strong>' + p.vales.map(esc).join(', ') + '</strong></div>' : '') +
+        (p.cancelaPedida && p.status === 'pago' ? '<div style="margin-top:6px;font-size:13px;color:#92400e">Cancelamento pedido. A equipe vai devolver o valor e confirmar.</div>' : /^(novo|aguardando_pagamento|pago)$/.test(p.status) ? '<button type="button" data-lj="cancelar-compra" data-pedido="' + esc(p.id) + '" style="display:inline-block;margin:6px 0 0 ' + (p.avaliarToken ? '14px' : '0') + ';font:inherit;font-size:13px;color:#b42318;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">Cancelar compra</button>' : '') + '</div>';
     }).join('');
     $('lj-rodape').innerHTML = '<button class="lj-btn lj-ghost" type="button" data-lj="fechar">Continuar comprando</button>';
+  }
+
+  // Muda a situação de um pedido guardado neste aparelho.
+  function mudarLocal(id, dados) { var l = rd(KEY_PED, []); l.forEach(function (p) { if (p.id === id) Object.assign(p, dados); }); wr(KEY_PED, l); }
+  function atualizarPedidos() {
+    if (!(window.OmegaStore && OmegaStore.api.on)) return;
+    var meus = rd(KEY_MEUS, []), l = rd(KEY_PED, []).filter(function (p) { return meus.indexOf(p.id) >= 0 && p.avaliarToken && !/^(entregue|cancelado)$/.test(p.status); }).slice(-30);
+    if (!l.length) return;
+    fetch('/api/pedidos/situacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedidos: l.map(function (p) { return { id: p.id, token: p.avaliarToken }; }) }) })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        var mudou = false;
+        l.forEach(function (p) { var s = d.pedidos && d.pedidos[p.id]; if (s && (s.status !== p.status || !!s.solicitado !== !!p.cancelaPedida)) { mudarLocal(p.id, { status: s.status, cancelaPedida: s.solicitado, vales: s.vales || [] }); mudou = true; } });
+        if (mudou && /Pedido /.test($('lj-lista').textContent)) renderPedidos();
+      }).catch(function () {});
+  }
+  function cancelarCompra(b) {
+    var id = b.dataset.pedido, p = rd(KEY_PED, []).find(function (x) { return x.id === id; }); if (!p) return;
+    if (!confirm('Cancelar a compra ' + id + '?')) return;
+    b.disabled = true; b.textContent = 'Cancelando...';
+    fetch('/api/pedidos/' + encodeURIComponent(id) + '/cancelar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: p.avaliarToken || '', email: (p.cliente && p.cliente.email) || '' }) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erro || 'Não consegui cancelar agora.'); return d; }); })
+      .then(function (d) { mudarLocal(id, { status: d.status, cancelaPedida: !!d.solicitado }); renderPedidos(); alert(d.mensagem); })
+      .catch(function (e) { b.disabled = false; b.textContent = 'Cancelar compra'; alert(e.message); atualizarPedidos(); });
   }
 
   // ---------- finalização ----------
   var passo = 1, ultimo = null;
   function abrirCheckout() {
     if (!cart().length) return;
-    fechar(); passo = 1; ultimo = null; FRETE_SEL = null; $('lj-toast').classList.remove('show');
+    fechar(); passo = 1; ultimo = null; FRETE_SEL = {}; $('lj-toast').classList.remove('show');
     var d = rd('omega_comprador', {});
     ['nome', 'email', 'whats', 'cpf', 'cep', 'uf', 'rua', 'num', 'comp', 'bairro', 'cidade'].forEach(function (k) { if (d[k] && $('lj-' + k)) $('lj-' + k).value = d[k]; });
     COTACAO = null; try { aoMudarCep(); } catch (e) {}
-    checarCorreios(function () { COTACAO = null; try { aoMudarCep(); if ($('lj-modal').classList.contains('open')) mostrar(); } catch (e) {} });
     try { desenharConta(); ajustarPagamentoOnline(); } catch (e) {}
     mostrar(); $('lj-modal').classList.add('open'); document.body.style.overflow = 'hidden';
   }
   function fecharModal() { $('lj-modal').classList.remove('open'); document.body.style.overflow = ''; }
   function mostrar() {
     var c = cart(), ent = precisaEntrega(c);
+    if (ent && passo < 4) aoMudarCep();
     document.querySelectorAll('.lj-pane').forEach(function (p) { p.classList.toggle('on', +p.dataset.p === passo); });
     document.querySelectorAll('.lj-st').forEach(function (s) { var n = +s.dataset.s; s.classList.toggle('on', n === passo); s.classList.toggle('ok', n < passo); s.querySelector('i').textContent = n < passo ? '✓' : n; });
     $('lj-steps').style.display = passo === 4 ? 'none' : '';
     $('lj-sem-entrega').style.display = ent ? 'none' : '';
+    document.querySelector('label[for="lj-cpf"]').textContent = ent ? 'CPF (para a nota e o envio) *' : 'CPF (para nota fiscal)';
     if (ent) desenharFrete(c); else { $('lj-entrega').style.display = 'none'; $('lj-frete-box').hidden = true; }
     $('lj-voltar').style.visibility = passo === 1 ? 'hidden' : 'visible';
     $('lj-avancar').textContent = passo === 3 ? 'Confirmar pedido' : 'Continuar';
@@ -2350,29 +2431,37 @@ var Loja = (function () {
   }
   // Mostra as modalidades de entrega e esconde o endereço quando for retirada no local.
   function desenharFrete(c) {
-    var ops = freteOpcoes(c), esc_ = freteEscolhido(c);
-    var box = $('lj-frete-box');
-    box.hidden = false;
-    $('lj-frete-ops').innerHTML = ops.map(function (o) {
-      var preco = !o.ok ? '' : (o.valor > 0 ? brl(o.valor) : 'Grátis');
-      return '<label class="' + (o.ok ? '' : 'off') + '"><input type="radio" name="lj-fr" value="' + o.modo + '"' + (o.ok ? '' : ' disabled') + (esc_ && esc_.modo === o.modo ? ' checked' : '') + '>' +
-        esc(o.nome) + (preco ? ' · ' + esc(preco) : '') + '<small>' + esc(o.desc) + '</small>' + (o.falhou ? '<button type="button" data-lj="recotar" style="margin-top:6px;background:none;border:0;color:var(--primary);text-decoration:underline;cursor:pointer;font:inherit;font-size:12px;padding:0">Calcular de novo</button>' : '') + '</label>';
-    }).join('') || '<div class="lj-note" style="margin:0">A entrega de livros físicos está indisponível no momento. Tente de novo em alguns minutos.</div>';
-    var retirada = esc_ && esc_.modo === 'retirada';
+    var fr = freteEscolhido(c), gs = (COTACAO && COTACAO.grupos) || [], h = '';
+    $('lj-frete-box').hidden = false;
+    var link = function (acao, t) { return '<button type="button" data-lj="' + acao + '" style="background:none;border:0;color:var(--primary);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;padding:4px 0">' + t + '</button>'; };
+    if (!COTACAO || COTACAO.carregando) h = '<div class="lj-note" style="margin:0;grid-column:1/-1">Calculando as formas de entrega...</div>';
+    else if (COTACAO.falhou) h = '<div class="lj-note" style="margin:0;grid-column:1/-1">' + esc(COTACAO.erro || 'Não conseguimos calcular a entrega agora.') + ' ' + link('recotar', 'Calcular de novo') + '</div>';
+    else h = gs.map(function (g, n) {
+      var esc_ = opcaoDoGrupo(g), t = '';
+      if (gs.length > 1) t = '<div style="grid-column:1/-1;font-weight:700;font-size:13.5px;margin-top:' + (n ? 10 : 0) + 'px">' + esc(g.titulos.join(', ')) + (g.autores.length ? ' <span style="font-weight:400;color:var(--muted)">(' + esc(g.autores.join(', ')) + ')</span>' : '') + '</div>';
+      t += g.opcoes.map(function (o) {
+        return '<label class="' + (o.ok ? '' : 'off') + '"><input type="radio" name="lj-fr-' + esc(g.k) + '" data-fr="' + esc(g.k) + '" value="' + esc(o.k) + '"' + (o.ok ? '' : ' disabled') + (esc_ && esc_.k === o.k ? ' checked' : '') + '>' +
+          esc(o.nome) + (o.ok ? ' · ' + (o.valor > 0 ? brl(o.valor) : 'Grátis') : '') + '<small>' + esc(o.desc) + '</small></label>';
+      }).join('');
+      if (g.faltaCep) t += '<div class="lj-note" style="margin:0;grid-column:1/-1">Digite o CEP abaixo para ver ' + (g.opcoes.length ? 'todas as' : 'as') + ' formas de entrega e os valores.</div>';
+      else if (!g.opcoes.some(function (o) { return o.ok; })) t += '<div class="lj-note" style="margin:0;grid-column:1/-1">' + (g.avisos.length ? esc(g.avisos.join(' ')) : 'Não há entrega para este CEP.') + ' ' + link('recotar', 'Calcular de novo') + '</div>';
+      else if (g.avisos.length) t += '<div style="grid-column:1/-1;font-size:12.5px;color:var(--muted)">' + esc(g.avisos.join(' ')) + ' ' + link('recotar', 'Tentar de novo') + '</div>';
+      return t;
+    }).join('');
+    $('lj-frete-ops').innerHTML = h;
+    var retirada = !!fr && fr.modo === 'retirada';
     $('lj-entrega').style.display = retirada ? 'none' : '';
-    var nota = $('lj-retirada-nota');
-    nota.hidden = !retirada;
-    if (retirada) nota.innerHTML = '<strong>Retirada no local.</strong> ' + esc(esc_.local || '') + ' Você não precisa informar endereço.';
+    var nota = $('lj-retirada-nota'); nota.hidden = !retirada;
+    if (retirada) nota.innerHTML = '<strong>Retirada no local.</strong> ' + esc(fr.local || '') + ' Você não precisa informar endereço.' + (gs.some(function (g) { return g.faltaCep || g.opcoes.some(function (o) { return o.modo !== 'retirada'; }); }) ? '<br>' + link('quero-receber', 'Prefiro receber em casa') : '');
   }
-  // Correios: ao completar o CEP, busca o endereço e cota SEDEX/PAC no servidor (a senha da API fica só lá).
-  function qtdFisica(c) { return c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }).reduce(function (a, i) { return a + i.qty; }, 0); }
+  var cepT = 0;
   function aoMudarCep() {
-    var cep = ($('lj-cep').value || '').replace(/\D/g, '');
-    if (cep.length !== 8) { if (COTACAO && COTACAO.cep !== cep) { COTACAO = null; desenharFrete(cart()); } return; }
-    if (COTACAO && COTACAO.cep === cep) return;
-    if (!$('lj-rua').value.trim()) {
+    var c = cart(); if (!precisaEntrega(c)) return;
+    var cep = cepDigitado(), chave = chaveCotacao(c);
+    if (COTACAO && COTACAO.chave === chave) return;
+    if (cep && !$('lj-rua').value.trim()) {
       fetch('/api/correios/cep/' + cep).then(function (r) { return r.json(); }).then(function (d) {
-        if (!d || !d.ok || !d.endereco) return;
+        if (!d || !d.ok || !d.endereco || cepDigitado() !== cep) return;
         var e = d.endereco;
         if (e.rua && !$('lj-rua').value.trim()) $('lj-rua').value = e.rua;
         if (e.bairro && !$('lj-bairro').value.trim()) $('lj-bairro').value = e.bairro;
@@ -2380,44 +2469,45 @@ var Loja = (function () {
         if (e.uf && !$('lj-uf').value) $('lj-uf').value = e.uf;
       }).catch(function () {});
     }
-    if (!correiosAtivo()) return;
-    var c = cart(); if (!precisaEntrega(c)) return;
-    COTACAO = { cep: cep, carregando: true }; desenharFrete(c);
-    var itensFrete = c.filter(function (i) { return i.formato !== 'ebook' && i.formato !== 'audio' && i.tipo !== 'vale'; }).map(function (i) { return { autorId: i.autorId, livroId: i.livroId, qty: i.qty, formato: i.formato }; });
-    fetch('/api/correios/frete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cep: cep, quantidade: qtdFisica(c) || 1, itens: itensFrete }) })
+    COTACAO = { chave: chave, cep: cep, carregando: true }; desenharFrete(c);
+    var itens = itensFisicos(c).map(function (i) { return { autorId: i.autorId, livroId: i.livroId, qty: i.qty, formato: i.formato, preco: i.preco, titulo: i.titulo, autor: i.autor }; });
+    fetch('/api/frete/opcoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cep: cep, itens: itens }) })
       .then(function (r) { return r.json(); })
+      .then(function (d) { return d && d.ok && d.grupos ? { grupos: d.grupos } : { falhou: true, erro: d && d.erro }; }, function () { return { falhou: true }; })
       .then(function (d) {
-        if (!COTACAO || COTACAO.cep !== cep) return;
-        var boas = d && d.opcoes ? d.opcoes.filter(function (x) { return x.ok; }) : [];
-        var primeiroErro = d && (d.erro || (d.opcoes || []).map(function (x) { return x.erro; }).filter(Boolean)[0]);
-        COTACAO = boas.length ? { cep: cep, opcoes: d.opcoes } : { cep: cep, falhou: true, erro: primeiroErro ? 'Os Correios não calcularam este CEP: ' + primeiroErro : '' };
-        if (boas.length && !(FRETE_SEL && FRETE_SEL.indexOf('correios-') === 0)) FRETE_SEL = 'correios-' + boas[0].codigo;
+        if (!COTACAO || COTACAO.chave !== chave) return;   // o CEP mudou enquanto a resposta vinha
+        COTACAO = Object.assign({ chave: chave, cep: cep }, d);
         desenharFrete(cart()); if (passo === 3) resumo();
-      })
-      .catch(function () { if (COTACAO && COTACAO.cep === cep) { COTACAO = { cep: cep, falhou: true }; desenharFrete(cart()); } });
+      });
   }
   document.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest ? e.target.closest('[data-lj="pagar-de-novo"],[data-lj="recotar"]') : null;
+    var b = e.target && e.target.closest ? e.target.closest('[data-lj="pagar-de-novo"],[data-lj="recotar"],[data-lj="quero-receber"]') : null;
     if (!b) return;
     e.preventDefault();
+    if (b.dataset.lj === 'quero-receber') { ((COTACAO && COTACAO.grupos) || []).forEach(function (g) { FRETE_SEL[g.k] = ''; }); desenharFrete(cart()); $('lj-cep').focus(); return; }
     if (b.dataset.lj === 'recotar') { COTACAO = null; aoMudarCep(); return; }
     var msgEl = $('lj-pag-msg'), txt0 = b.textContent;
     b.disabled = true; b.textContent = 'Abrindo o pagamento...';
-    fetch('/api/pedidos/' + encodeURIComponent(b.dataset.pedido) + '/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    fetch('/api/pedidos/' + encodeURIComponent(b.dataset.pedido) + '/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gateway: b.dataset.gw || '' }) })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (d && d.ok && d.checkoutUrl) { location.href = d.checkoutUrl; return; }
         b.disabled = false; b.textContent = txt0;
-        if (msgEl) { msgEl.style.display = ''; msgEl.innerHTML = 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos; seu pedido continua salvo em Meus pedidos.' + (d && d.erro ? ' <span style="opacity:.8">Detalhe: ' + esc(d.erro) + '</span>' : ''); }
+        if (msgEl) { msgEl.style.display = ''; msgEl.innerHTML = 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos; seu pedido continua salvo em Meus pedidos.' + (d && d.erro && d.erro.length < 120 && !/infinite|mercado/i.test(d.erro) ? ' ' + esc(d.erro) : ''); }
       })
       .catch(function () { b.disabled = false; b.textContent = txt0; if (msgEl) { msgEl.style.display = ''; msgEl.textContent = 'Sem conexão. Tente de novo.'; } });
   });
   document.addEventListener('change', function (e) {
-    if (!e.target || e.target.name !== 'lj-fr') return;
-    FRETE_SEL = e.target.value; desenharFrete(cart());
+    if (!e.target || !e.target.dataset || !e.target.dataset.fr) return;
+    FRETE_SEL[e.target.dataset.fr] = e.target.value; desenharFrete(cart());
   });
   function err(k, m) { var e = document.querySelector('[data-e="' + k + '"]'); if (e) e.textContent = m || ''; return !m; }
   function val(k) { return ($('lj-' + k) && $('lj-' + k).value || '').trim(); }
+  function cpfOk(c) {
+    if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
+    for (var n = 9; n < 11; n++) { for (var s = 0, i = 0; i < n; i++) s += +c[i] * (n + 1 - i); if ((s * 10) % 11 % 10 !== +c[n]) return false; }
+    return true;
+  }
   function validar() {
     var ok = true;
     document.querySelectorAll('.lj-field .e').forEach(function (e) { e.textContent = ''; });
@@ -2425,14 +2515,14 @@ var Loja = (function () {
       if (val('nome').split(/\s+/).length < 2) ok = err('nome', 'Informe nome e sobrenome') && ok;
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) ok = err('email', 'E-mail inválido') && ok;
       if (val('whats').replace(/\D/g, '').length < 10) ok = err('whats', 'WhatsApp com DDD') && ok;
-      var cpf = val('cpf').replace(/\D/g, ''); if (cpf && cpf.length !== 11) ok = err('cpf', 'CPF com 11 números') && ok;
+      var cpf = val('cpf').replace(/\D/g, ''); if (cpf ? !cpfOk(cpf) : precisaEntrega(cart())) ok = err('cpf', cpf ? 'CPF inválido. Confira os números.' : 'Informe o CPF. Ele é exigido no envio do livro.') && ok;
       if (ok && !garantirConta()) ok = false;
     }
     var fr = freteEscolhido(cart());
     if (passo === 2 && precisaEntrega(cart()) && !(fr && fr.modo === 'retirada')) {
       if (val('cep').replace(/\D/g, '').length !== 8) ok = err('cep', 'CEP com 8 números') && ok;
-      else if (COTACAO && COTACAO.carregando) ok = err('cep', 'Aguarde o cálculo do frete dos Correios') && ok;
-      else if (!fr) ok = err('cep', correiosAtivo() ? 'Escolha a forma de entrega (confira o CEP para ver SEDEX e PAC)' : 'Entrega indisponível no momento') && ok;
+      else if (COTACAO && COTACAO.carregando) ok = err('cep', 'Aguarde o cálculo da entrega') && ok;
+      else if (!fr) ok = err('cep', 'Escolha a forma de entrega acima') && ok;
       ['uf', 'rua', 'num', 'bairro', 'cidade'].forEach(function (k) { if (!val(k)) ok = err(k, 'Obrigatório') && ok; });
     }
     return ok;
@@ -2441,39 +2531,42 @@ var Loja = (function () {
     var c = cart();
     $('lj-resumo').innerHTML = '<h4>Resumo do pedido</h4>' + c.map(function (i) { return '<div class="lj-row" style="color:var(--text)"><span>' + esc(i.qty + '× ' + i.titulo) + '</span><span>' + brl(i.preco * i.qty) + '</span></div>'; }).join('') +
       (precisaEntrega(c) ? (function () {
-        var fr = freteEscolhido(c) || { modo: '', nome: 'Frete', valor: null };
-        var txt = typeof fr.valor !== 'number' ? '—' : (fr.valor > 0 ? brl(fr.valor) : 'Grátis') + (fr.prazo ? ' · até ' + fr.prazo + (fr.prazo === 1 ? ' dia' : ' dias') + ' úteis' : '');
-        return '<div class="lj-row"><span>' + esc(fr.nome) + '</span><span>' + esc(txt) + '</span></div>' +
+        var fr = freteEscolhido(c); if (!fr) return '<div class="lj-row"><span>Frete</span><span>calculando...</span></div>';
+        return fr.partes.map(function (x) {
+          return '<div class="lj-row"><span>' + esc(x.o.nome) + (fr.partes.length > 1 ? ' <small>(' + esc(x.g.titulos.join(', ')) + ')</small>' : '') + '</span><span style="text-align:right">' + (x.o.valor > 0 ? brl(x.o.valor) : 'Grátis') + (x.o.prazo ? ' · até ' + esc(x.o.prazo) + (x.o.prazo === 1 ? ' dia útil' : ' dias úteis') : x.o.prazoTexto ? ' · ' + esc(x.o.prazoTexto) : '') + '</span></div>';
+        }).join('') +
           (fr.modo === 'retirada'
             ? (fr.local ? '<div class="lj-row" style="margin-top:6px"><span>Retirada em</span><span style="text-align:right">' + esc(fr.local) + '</span></div>' : '')
             : '<div class="lj-row" style="margin-top:6px"><span>Entrega em</span><span style="text-align:right">' + esc(val('rua') + ', ' + val('num') + ' · ' + val('cidade') + '/' + val('uf')) + '</span></div>');
       })() : '<div class="lj-row"><span>Envio</span><span>e-book por e-mail</span></div>') +
+      linhaCupom(c) +
       (VALE ? '<div class="lj-row"><span>Vale presente ' + esc(VALE.codigo) + '</span><span>− ' + brl(descontoVale(c)) + '</span></div>' : '') +
       '<div class="lj-row total" style="margin-top:8px"><span>Total a pagar</span><span>' + brl(aPagar(c)) + '</span></div>';
     var np = $('lj-nota-pg');
-    if (np && PAG_ONLINE) { np.innerHTML = '<strong>Pagamento online.</strong> Ao confirmar, você vai para a página segura da InfinitePay para pagar com Pix ou cartão, já com o frete incluído. Os e-books são liberados assim que o pagamento for aprovado.'; return; }
+    if (np && PAG_ONLINE) { np.innerHTML = '<strong>Pagamento online.</strong> Ao confirmar, você vai para a página segura de pagamento, já com o frete incluído. Os e-books são liberados assim que o pagamento for aprovado.'; return; }
     if (np) np.innerHTML = '<strong>Pagamento aqui no site.</strong> Ao confirmar, seu pedido é registrado e o pagamento abre nesta mesma tela. O pedido fica salvo em <strong>Meus pedidos</strong>, no carrinho.';
   }
   function confirmar() {
     var c = cart(); if (!c.length) return;
     var ent = precisaEntrega(c), pg = (document.querySelector('input[name="lj-pg"]:checked') || {}).value || 'Pix';
     var cliente = { nome: val('nome'), email: val('email'), whats: val('whats'), cpf: val('cpf') };
+    if (ent && !freteEscolhido(c)) { passo = 2; mostrar(); aoMudarCep(); return; }
     var fr = ent ? freteEscolhido(c) : null, retirada = !!(fr && fr.modo === 'retirada');
     var entrega = ent && !retirada ? { cep: val('cep'), uf: val('uf'), rua: val('rua'), num: val('num'), comp: val('comp'), bairro: val('bairro'), cidade: val('cidade') } : null;
-    var freteInfo = fr ? { modo: fr.correios ? 'correios' : fr.modo, nome: fr.nome, valor: typeof fr.valor === 'number' ? fr.valor : null, local: fr.local || '', codigo: fr.codigo || '', prazo: fr.prazo || null } : null;
+    var freteInfo = fr ? { modo: 'grupos', escolhas: fr.escolhas, nome: fr.nome, valor: fr.valor, local: fr.local, prazo: fr.prazo } : null;
     var agora = new Date(), id = 'OM' + String(agora.getTime()).slice(-7);
     var pedido = { id: id, criadoEm: agora.toISOString(), data: agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-      cliente: cliente, entrega: entrega, pagamento: pg, obs: val('obs'), itens: c.map(function (i) { return { id: i.id, titulo: i.titulo, autor: i.autor, qty: i.qty, preco: i.preco, formato: i.formato, autorId: i.autorId, livroId: i.livroId, tipo: i.tipo || null, para: i.para || '', email: i.email || '', mensagem: i.mensagem || '' }; }),
-      frete: freteInfo, total: aPagar(c), subtotal: total(c), vale: VALE ? { codigo: VALE.codigo, valor: descontoVale(c) } : null, status: 'aguardando_pagamento' };
+      cliente: cliente, entrega: entrega, pagamento: pg, gateway: (gatewayEscolhido() || {}).k || '', obs: val('obs'), itens: c.map(function (i) { return { id: i.id, titulo: i.titulo, autor: i.autor, qty: i.qty, preco: i.preco, formato: i.formato, autorId: i.autorId, livroId: i.livroId, tipo: i.tipo || null, para: i.para || '', email: i.email || '', mensagem: i.mensagem || '' }; }),
+      frete: freteInfo, total: aPagar(c), subtotal: total(c), cupom: descontoCupom(c) > 0 ? { codigo: CUPOM.codigo, desconto: descontoCupom(c) } : null, vale: VALE ? { codigo: VALE.codigo, valor: descontoVale(c) } : null, status: 'aguardando_pagamento' };
     // Banco central: o pedido vai para o servidor, que avisa os autores e baixa o estoque
     var checkoutUrl = '';
     if (window.OmegaStore && OmegaStore.api.on) {
       try {
         var lt = Leitor.sessao();
         var resp = OmegaStore.call('POST', '/api/pedidos', { pedido: pedido, leitorToken: lt ? lt.token : '' });
-        pedido = resp.pedido || pedido; id = pedido.id; checkoutUrl = resp.checkoutUrl || ''; if (pedido.pagamentoErro) console.warn('InfinitePay:', pedido.pagamentoErro);
+        pedido = resp.pedido || pedido; id = pedido.id; checkoutUrl = resp.checkoutUrl || ''; if (pedido.pagamentoErro) console.warn('Pagamento:', pedido.pagamentoErro);
       }
-      catch (e) { if (e.status === 401) { Leitor.sair(true); passo = 1; mostrar(); desenharConta(); } alert(e.message); return; }
+      catch (e) { if (e.status === 401) { Leitor.sair(true); passo = 1; mostrar(); desenharConta(); } else if (e.status === 409 && ent) { COTACAO = null; passo = 2; aoMudarCep(); mostrar(); } alert(e.message); return; }
     }
     var pedidos = rd(KEY_PED, []); pedidos.push(pedido); if (!wr(KEY_PED, pedidos)) return;
     // Avisa cada autor parceiro no Painel do Prestador e baixa o estoque dos livros físicos
@@ -2492,30 +2585,32 @@ var Loja = (function () {
     } catch (e) { console.warn('Pedido salvo, mas não foi possível avisar o autor:', e); }
     var meus = rd(KEY_MEUS, []); meus.push(id); wr(KEY_MEUS, meus);
     wr('omega_comprador', Object.assign({}, cliente, entrega || {}));
-    setCart([]); VALE = null; ultimo = pedido; passo = 4;
+    setCart([]); VALE = null; CUPOM = null; ultimo = pedido; passo = 4;
     $('lj-ok').innerHTML = '<div style="font-size:52px">🎉</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
       '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Total: <strong>' + brl(pedido.totalServidor != null ? pedido.totalServidor : pedido.total) + '</strong>' + (freteInfo && typeof freteInfo.valor === 'number' ? ' (frete ' + esc(freteInfo.nome) + ' incluído)' : '') + '. O pedido fica salvo em <strong>Meus pedidos</strong>, no carrinho.</p>' +
-      '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><button class="lj-btn lj-gold" type="button" data-lj="pagar-de-novo" data-pedido="' + esc(id) + '">Pagar agora →</button><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>' +
-      '<p id="lj-pag-msg" style="margin:14px auto 0;max-width:460px;font-size:12px;color:#9a3412;' + (pedido.pagamentoErro ? '' : 'display:none;') + 'background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px">' + (pedido.pagamentoErro ? 'O pagamento online não abriu desta vez. Toque em "Pagar agora" para tentar de novo. <span style="opacity:.8">Detalhe: ' + esc(pedido.pagamentoErro) + '</span>' : '') + '</p>';
+      '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto">' + botoesPagar(id, pedido.gateway) + '<button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>' +
+      '<p id="lj-pag-msg" style="margin:14px auto 0;max-width:460px;font-size:12px;color:#9a3412;' + (pedido.pagamentoErro ? '' : 'display:none;') + 'background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px">' + (pedido.pagamentoErro ? 'O pagamento online não abriu desta vez. ' + (GATEWAYS.length > 1 ? 'Tente de novo ou use a outra forma de pagamento.' : 'Toque em "Pagar agora" para tentar de novo.') : '') + '</p>';
     if (checkoutUrl) {
       $('lj-ok').innerHTML = '<div style="font-size:52px">💳</div><h3 style="margin:6px 0 0;font-size:22px;color:var(--primary)">Pedido registrado!</h3><div class="n">' + id + '</div>' +
-        '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Agora é só pagar na página segura da <strong>InfinitePay</strong> (Pix ou cartão)' + (freteInfo && typeof freteInfo.valor === 'number' ? ', com o frete ' + esc(freteInfo.nome) + ' já incluído' : '') + '. Assim que o pagamento for aprovado, seus e-books são liberados na sua conta e a confirmação vai para <strong>' + esc(cliente.email) + '</strong>.</p>' +
+        '<p style="color:var(--muted);max-width:460px;margin:0 auto 18px">Agora é só pagar na página segura' + (gatewayEscolhido() ? ' do <strong>' + esc(gatewayEscolhido().nome) + '</strong> (' + esc(gatewayEscolhido().desc) + ')' : '') + (freteInfo && typeof freteInfo.valor === 'number' ? ', com o frete ' + esc(freteInfo.nome) + ' já incluído' : '') + '. Assim que o pagamento for aprovado, seus e-books são liberados na sua conta e a confirmação vai para <strong>' + esc(cliente.email) + '</strong>.</p>' +
         '<div style="display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto"><a class="lj-btn lj-gold" href="' + esc(checkoutUrl) + '">Pagar agora →</a><button class="lj-btn lj-ghost" type="button" data-lj="fechar-modal">Continuar comprando</button></div>';
       setTimeout(function () { location.href = checkoutUrl; }, 2500);
     }
     mostrar();
   }
 
-  var PAG_ONLINE = null;
+  var PAG_ONLINE = null, GATEWAYS = [];
   function ajustarPagamentoOnline() {
-    if (PAG_ONLINE === null) { PAG_ONLINE = false; if (contaAtiva()) { try { PAG_ONLINE = !!OmegaStore.call('GET', '/api/pagamento/estado').online; } catch (e) {} } }
-    if (!PAG_ONLINE) return;
-    document.querySelectorAll('input[name="lj-pg"]').forEach(function (r) {
-      var lb = r.parentNode, sm = lb.querySelector('small');
-      if (r.value === 'Boleto') { lb.style.display = 'none'; if (r.checked) document.querySelector('input[name="lj-pg"][value="Pix"]').checked = true; }
-      if (r.value === 'Pix' && sm) sm.textContent = 'Na página segura da InfinitePay';
-      if (r.value === 'Cartão de crédito' && sm) sm.textContent = 'Em até 12x na InfinitePay';
-    });
+    if (PAG_ONLINE === null) { PAG_ONLINE = false; if (contaAtiva()) { try { var d = OmegaStore.call('GET', '/api/pagamento/estado'); GATEWAYS = d.gateways || []; PAG_ONLINE = GATEWAYS.length > 0; } catch (e) {} } }
+    if (!PAG_ONLINE || $('lj-pg-ops').dataset.ok) return;
+    $('lj-pg-ops').dataset.ok = '1';
+    $('lj-pg-ops').innerHTML = GATEWAYS.map(function (g, i) { return '<label><input type="radio" name="lj-pg" value="' + esc(g.nome) + '" data-gw="' + esc(g.k) + '"' + (i ? '' : ' checked') + '>' + esc(g.nome) + '<small>' + esc(g.desc) + '</small></label>'; }).join('');
+  }
+  function gatewayEscolhido() { var r = document.querySelector('input[name="lj-pg"]:checked'), k = r && r.dataset.gw; return GATEWAYS.find(function (g) { return g.k === k; }) || GATEWAYS[0] || null; }
+  function botoesPagar(id, primeiro) {
+    var l = GATEWAYS.slice().sort(function (a, b) { return (b.k === primeiro) - (a.k === primeiro); });
+    if (!l.length) l = [{ k: '', nome: '' }];
+    return l.map(function (g, i) { return '<button class="lj-btn ' + (i ? 'lj-ghost' : 'lj-gold') + '" type="button" data-lj="pagar-de-novo" data-gw="' + esc(g.k) + '" data-pedido="' + esc(id) + '">' + (l.length > 1 ? 'Pagar com ' + esc(g.nome) : 'Pagar agora →') + '</button>'; }).join('');
   }
   // ---------- conta do leitor (criada na compra; guarda os e-books em "Meus livros") ----------
   var CONTA_MODO = 'nova';
@@ -2557,7 +2652,7 @@ var Loja = (function () {
 
   document.addEventListener('click', function (e) {
     var a = e.target.closest('[data-lj]'), q = e.target.closest('[data-q]'), rm = e.target.closest('[data-rm]'), tab = e.target.closest('[data-tab]');
-    if (a) { var k = a.dataset.lj; if (k === 'fechar') fechar(); if (k === 'checkout') abrirCheckout(); if (k === 'fechar-modal') fecharModal(); if (k === 'usar-vale') aplicarVale($('lj-vale') && $('lj-vale').value); if (k === 'tirar-vale') tirarVale(); if (k === 'comprar-vale') comprarVale(); }
+    if (a) { var k = a.dataset.lj; if (k === 'cancelar-compra') return cancelarCompra(a); if (k === 'fechar') fechar(); if (k === 'checkout') abrirCheckout(); if (k === 'fechar-modal') fecharModal(); if (k === 'usar-vale') aplicarVale($('lj-vale') && $('lj-vale').value); if (k === 'tirar-vale') tirarVale(); if (k === 'usar-cupom') aplicarCupom($('lj-cupom') && $('lj-cupom').value); if (k === 'tirar-cupom') { CUPOM = null; render(); } if (k === 'comprar-vale') comprarVale(); }
     if (tab) { aba = tab.dataset.tab; render(); }
     if (q) {
       var c = cart(), it = c.find(function (x) { return x.id === q.dataset.id; }); if (!it) return;
@@ -2732,7 +2827,7 @@ var MeusLivros = (function () {
       '<div class="bt"><button type="button" class="meus-link" id="mm-sair" style="margin-right:auto;border:0;padding:0">Sair da conta</button><button type="button" class="ok" data-mm-fechar>Fechar</button></div></div>';
     document.getElementById('mm-sair').onclick = function () { Leitor.sair(); m.hidden = true; };
   }
-  // Volta da InfinitePay: confere o pagamento e mostra o resultado.
+  // Volta da página de pagamento (InfinitePay ou Mercado Pago): confere o pagamento e mostra o resultado.
   function aoVoltarDoPagamento() {
     var q = new URLSearchParams(location.search), id = q.get('pedido') || q.get('order_nsu');
     if (q.get('meus') === '1') { setTimeout(abrir, 300); }
@@ -2740,16 +2835,19 @@ var MeusLivros = (function () {
     var m = modal(), r = null;
     m.innerHTML = '<div class="cx"><h3>Conferindo o pagamento...</h3><p style="color:var(--muted)">Pedido ' + E(id) + '</p></div>';
     function tentar(n) {
-      try { r = OmegaStore.call('POST', '/api/pedidos/' + encodeURIComponent(id) + '/confirmar', { slug: q.get('slug') || q.get('invoice_slug') || '', transaction_nsu: q.get('transaction_nsu') || '' }); } catch (e) { r = { ok: false, erro: e.message }; }
+      try { r = OmegaStore.call('POST', '/api/pedidos/' + encodeURIComponent(id) + '/confirmar', { slug: q.get('slug') || q.get('invoice_slug') || '', transaction_nsu: q.get('transaction_nsu') || '', payment_id: q.get('payment_id') || q.get('collection_id') || '' }); } catch (e) { r = { ok: false, erro: e.message }; }
       if (r && r.pago) {
         m.innerHTML = '<div class="cx"><div style="font-size:48px">🎉</div><h3>Pagamento confirmado!</h3><p>Pedido <strong>' + E(id) + '</strong>.' +
           ((r.livros || []).length ? ' Seus e-books já estão liberados' + (r.email ? ' e enviamos os links para o seu e-mail.' : '.') : ' Vamos preparar o envio do seu pedido.') + '</p>' +
           '<div class="bt">' + ((r.livros || []).length ? '<button type="button" class="ok" id="mm-ver">Ver meus livros</button>' : '') + '<button type="button" data-mm-fechar>Fechar</button></div></div>';
         var v = document.getElementById('mm-ver'); if (v) v.onclick = function () { abrir(); };
+      } else if (/^(rejected|null)$/.test(q.get('status') || q.get('collection_status') || '')) {
+        // Mercado Pago: cartão recusado ou o comprador voltou sem pagar.
+        m.innerHTML = '<div class="cx"><h3>Pagamento não concluído</h3><p>O pedido <strong>' + E(id) + '</strong> continua salvo e nada foi cobrado. Você pode tentar de novo.</p><div class="bt"><button type="button" class="ok" data-lj="pagar-de-novo" data-gw="mercadopago" data-pedido="' + E(id) + '">Tentar de novo</button><button type="button" data-mm-fechar>Fechar</button></div></div>';
       } else if (n < 4) {
         setTimeout(function () { tentar(n + 1); }, 2500);
       } else {
-        m.innerHTML = '<div class="cx"><h3>Pagamento em processamento</h3><p>Ainda não recebemos a confirmação do pedido <strong>' + E(id) + '</strong>. Assim que a InfinitePay aprovar, os e-books aparecem em "Meus livros" e chegam no seu e-mail.</p><div class="bt"><button type="button" class="ok" data-mm-fechar>Entendi</button></div></div>';
+        m.innerHTML = '<div class="cx"><h3>Pagamento em processamento</h3><p>Ainda não recebemos a confirmação do pedido <strong>' + E(id) + '</strong>. Assim que o pagamento for aprovado, os e-books aparecem em "Meus livros" e chegam no seu e-mail.</p><div class="bt"><button type="button" class="ok" data-mm-fechar>Entendi</button></div></div>';
       }
     }
     setTimeout(function () { tentar(1); }, 400);
@@ -2873,6 +2971,62 @@ var Favoritos = (function () {
     box.style.display = on ? '' : 'none';
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aplicar); else aplicar();
+})();
+</script>
+<!-- Avaliação da compra (link enviado por e-mail) + botão do Google Meu Negócio -->
+<style>
+#avl{position:fixed;inset:0;z-index:100000;background:rgba(11,42,74,.6);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}
+#avl[hidden]{display:none}
+#avl .cx{background:#fff;border-radius:16px;max-width:520px;width:100%;padding:22px;box-sizing:border-box;color:#0b2a4a}
+#avl h3{margin:0 0 4px;font-size:21px}#avl p{margin:0 0 14px;color:#4b5563;font-size:14.5px;line-height:1.5}
+#avl .lv{border-top:1px solid #e5e7eb;padding:14px 0}
+#avl .es{display:flex;gap:4px;margin:8px 0;border:0;padding:0}
+#avl .es button{width:44px;height:44px;border:0;background:none;font-size:32px;line-height:1;color:#c3c9d2;cursor:pointer;padding:0}
+#avl .es button.on{color:#e08a00}
+#avl textarea{width:100%;box-sizing:border-box;min-height:80px;border:1.5px solid #dfe3ea;border-radius:10px;padding:10px;font:inherit;font-size:15px}
+#avl .bt{display:block;width:100%;box-sizing:border-box;text-align:center;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;margin-top:10px;background:#f7c52b;color:#0b2a4a}
+#avl .bt.s{background:#eef2f7}#avl .er{color:#b42318;font-size:13.5px;min-height:18px}
+</style>
+<div id="avl" hidden role="dialog" aria-modal="true" aria-labelledby="avl-t"><div class="cx" id="avl-c"></div></div>
+<script>
+(function () {
+  var m = /^(OM\w{5,20})\.([a-f0-9]{24})$/.exec(new URLSearchParams(location.search).get('avaliar') || ''); if (!m) return;
+  var cx = document.getElementById('avl-c'), url = '/api/avaliar/' + m[1] + '/' + m[2], notas = {}, D = null;
+  var esc = function (t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  function fechar() { document.getElementById('avl').hidden = true; try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+  function tela(t, p, resto) { cx.innerHTML = '<h3 id="avl-t">' + t + '</h3><p>' + p + '</p>' + (resto || '') + '<button type="button" class="bt s" data-f="1">Fechar</button>'; }
+  // O texto é o mesmo para qualquer nota: o Google não permite pedir avaliação só a quem gostou.
+  function google(link, textos) {
+    if (!link) return tela('Obrigado pela avaliação!', 'Ela já está no nosso site.');
+    var t = textos.filter(Boolean).join('\n');
+    tela('Obrigado pela avaliação!', 'Ela já está no nosso site. Se quiser, conte também no Google como foi sua compra na Soluções Omega.',
+      (t ? '<button type="button" class="bt s" id="avl-cp">Copiar meu texto</button>' : '') + '<a class="bt" href="' + esc(link) + '" target="_blank" rel="noopener">Avaliar no Google</a>');
+    var b = document.getElementById('avl-cp'); if (b) b.onclick = function () { try { navigator.clipboard.writeText(t).then(function () { b.textContent = 'Texto copiado. Cole no Google.'; }, function () { b.textContent = 'Não foi possível copiar'; }); } catch (e) { b.textContent = 'Não foi possível copiar'; } };
+  }
+  cx.addEventListener('click', function (e) {
+    if (e.target.closest('[data-f]')) return fechar();
+    var b = e.target.closest('[data-n]');
+    if (b) { var i = b.parentNode.dataset.i; notas[i] = +b.dataset.n; [].forEach.call(b.parentNode.children, function (x) { var on = +x.dataset.n <= notas[i]; x.classList.toggle('on', on); x.textContent = on ? '★' : '☆'; x.setAttribute('aria-pressed', String(+x.dataset.n === notas[i])); }); return; }
+    if (e.target.id !== 'avl-ok') return;
+    var er = document.getElementById('avl-er'), bt = e.target, txt = [];
+    var itens = D.itens.map(function (x, i) { txt[i] = notas[i] ? document.getElementById('avl-x' + i).value.trim() : ''; return { autorId: x.autorId, livroId: x.livroId, nota: notas[i] || 0, texto: txt[i] }; }).filter(function (x) { return x.nota; });
+    if (!itens.length) { er.textContent = 'Toque nas estrelas para dar sua nota.'; return; }
+    bt.disabled = true; bt.textContent = 'Enviando...';
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itens: itens }) }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.ok) return google(d.google, txt);
+      bt.disabled = false; bt.textContent = 'Enviar avaliação'; er.textContent = d.erro || 'Não foi possível enviar agora.';
+    }).catch(function () { bt.disabled = false; bt.textContent = 'Enviar avaliação'; er.textContent = 'Sem conexão. Tente de novo.'; });
+  });
+  document.getElementById('avl').hidden = false; tela('Avaliar compra', 'Carregando...');
+  fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+    D = d;
+    if (!d.ok) return tela('Avaliar compra', esc(d.erro || 'Link inválido.'));
+    if (d.feita) return google(d.google, []);
+    if (!d.pode || !d.itens.length) return tela('Avaliar compra', 'Você poderá avaliar o pedido ' + esc(d.pedido) + ' assim que ele for enviado.');
+    tela('Como foi sua compra?', 'Pedido ' + esc(d.pedido) + '. Sua avaliação aparece no site com seu primeiro nome e a inicial do sobrenome.', d.itens.map(function (x, i) {
+      return '<div class="lv"><strong>' + esc(x.titulo) + '</strong><div style="font-size:13px;color:#6b7280">' + esc(x.autor) + '</div><div class="es" data-i="' + i + '" role="group" aria-label="Nota de 1 a 5">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-n="' + n + '" aria-label="' + n + (n > 1 ? ' estrelas' : ' estrela') + '">☆</button>'; }).join('') + '</div><textarea id="avl-x' + i + '" maxlength="1000" aria-label="Comentário" placeholder="Conte o que achou (opcional)"></textarea></div>';
+    }).join('') + '<div class="er" id="avl-er" role="alert"></div><button type="button" class="bt" id="avl-ok">Enviar avaliação</button>');
+  }).catch(function () { tela('Avaliar compra', 'Sem conexão. Recarregue a página para tentar de novo.'); });
 })();
 </script>
 </body>

@@ -32,3 +32,8 @@ bucket_name = "omega-arquivos"
 
 # Domínio: se livros.solucoesomega.com.br estiver como Custom Domain no painel do Cloudflare,
 # ele continua funcionando sem linha aqui. Se o arquivo atual tiver "routes", copie para cá.
+
+# Rastreio automático: a cada 2 horas o Worker confere o rastreio (Correios / Melhor Envio)
+# dos pedidos enviados e muda o status sozinho (Enviado / Entregue).
+[triggers]
+crons = ["0 */2 * * *"]

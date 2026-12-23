@@ -2065,6 +2065,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
         push(cat, {
           full_name: publicName(u), description: (u.perfil && u.perfil.bio) || (u.cadastro && u.cadastro.bio) || u.desc,
           city: (u.cadastro && u.cadastro.city) || '', uf: (u.cadastro && u.cadastro.uf) || '', phone: (u.perfil && u.perfil.whats) || u.whats,
+          service_area: ((u.cadastro && u.cadastro.especialidades) || []).join(', '),
           price_note: 'A combinar', foto: (u.perfil && u.perfil.foto) || null, midias: (u.perfil && u.perfil.midias) || [], redes: (u.perfil && u.perfil.redes) || null
         });
       });
@@ -2956,13 +2957,25 @@ function fecharModal(id){
   if (!q || !box) return;
   function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function norm(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();}
+  // Busca por palavras: "mentoria de ia" acha "Inteligência Artificial"; "ia" não casa com "terapia".
+  function palavrasBusca(txt) {
+    var n = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+    return n(txt).replace(/inteligencia artificial/g, 'ia').split(/[^a-z0-9@]+/).filter(function (w) { return w && ['a', 'o', 'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'com', 'para', 'por'].indexOf(w) < 0; })
+      .map(function (w) { return w.length > 4 ? w.replace(/s$/, '') : w; });
+  }
+  function quantasPalavras(texto, termos) {
+    var t = ' ' + String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/inteligencia artificial/g, 'inteligencia artificial ia').replace(/[^a-z0-9@]+/g, ' ') + ' ';
+    return termos.filter(function (w) { return t.indexOf(' ' + w + (w.length < 3 ? ' ' : '')) >= 0; }).length;
+  }
   var cache = null, cacheT = 0;
   async function coletar() {
     var out = [], vistos = {};
     function add(p, cat) {
       var nome = p.full_name || p.nome; if (!nome) return;
-      var k = norm(nome); if (vistos[k]) return; vistos[k] = 1;
-      out.push({ nome: nome, cat: cat || p.category || '', desc: p.description || p.titulo || '',
+      var k = norm(nome), texto = [nome, p.titulo, p.description, p.service_area, cat || p.category].join(' ');
+      // O mesmo profissional pode estar em mais de uma categoria: junta tudo em um cartão só.
+      if (vistos[k]) { var v = vistos[k]; v.texto += ' ' + texto; if (cat && v.cat.split(' · ').indexOf(cat) < 0) v.cat += (v.cat ? ' · ' : '') + cat; return; }
+      out.push(vistos[k] = { texto: texto + ' ' + [p.city, p.uf].join(' '), nome: nome, cat: cat || p.category || '', desc: p.description || p.titulo || '',
         cidade: [p.city, p.uf].filter(Boolean).join('/'), whats: String(p.phone || '').replace(/\D/g, ''), foto: p.foto || null });
     }
     try { var pc = OmegaStore.providersByCategory(); Object.keys(pc).forEach(function (c) { pc[c].forEach(function (p) { add(p, c); }); }); } catch (e) {}
@@ -2986,10 +2999,12 @@ function fecharModal(id){
   var ultimo = null;
   async function buscar() {
     ultimo = q.value;
-    var t = norm(q.value);
-    if (!t) { box.hidden = true; box.innerHTML = ''; return; }
+    var termos = palavrasBusca(q.value);
+    if (!termos.length) { box.hidden = true; box.innerHTML = ''; return; }
     var todos = await lista();
-    var hits = todos.filter(function (p) { return norm([p.nome, p.cat, p.desc, p.cidade].join(' ')).indexOf(t) >= 0; });
+    if (ultimo !== q.value) return;
+    var notas = todos.map(function (p) { return quantasPalavras(p.texto, termos); }), melhor = Math.max.apply(null, notas.concat(0));
+    var hits = melhor ? todos.filter(function (p, i) { return notas[i] === melhor; }) : [];
     box.hidden = false;
     box.innerHTML = '<h3 class="busca-prof-titulo">Profissionais encontrados: ' + hits.length + '</h3>' +
       (hits.length ? '<div class="busca-prof-lista">' + hits.slice(0, 12).map(card).join('') + '</div>'
