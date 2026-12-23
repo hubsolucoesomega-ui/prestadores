@@ -2915,8 +2915,10 @@ function fecharModal(id){
     var vistos = {}, lista = [];
     function add(p, cat) {
       var nome = p.full_name || p.nome; if (!nome) return;
-      var k = nome.toLowerCase().trim(); if (vistos[k]) return; vistos[k] = 1;
-      lista.push({ nome: nome, cat: cat || p.category || '', desc: p.description || p.titulo || '',
+      var k = nome.toLowerCase().trim();
+      // Quem atende em mais de uma categoria tem um cartão só, com todas elas.
+      if (vistos[k]) { var v = vistos[k]; if (cat && v.cat.split(' · ').indexOf(cat) < 0) v.cat += (v.cat ? ' · ' : '') + cat; return; }
+      lista.push(vistos[k] = { nome: nome, cat: cat || p.category || '', desc: p.description || p.titulo || '',
         cidade: [p.city, p.uf].filter(Boolean).join('/'), whats: String(p.phone || '').replace(/\D/g, ''), foto: p.foto || null });
     }
     try { if (window.OmegaStore) { var pc = OmegaStore.providersByCategory(); Object.keys(pc).forEach(function (c) { pc[c].forEach(function (p) { add(p, c); }); }); } } catch (e) {}

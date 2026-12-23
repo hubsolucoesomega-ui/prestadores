@@ -37,7 +37,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -50,6 +50,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, dados TEXT NOT NULL, atualizado TEXT)',
   'CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS vales (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
+  'CREATE TABLE IF NOT EXISTS administradores (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, nome TEXT, pwd TEXT NOT NULL, criado TEXT, ultimo TEXT)',
+  'CREATE TABLE IF NOT EXISTS sessoes_adm (token TEXT PRIMARY KEY, adm_id TEXT NOT NULL, expira INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS docs_envio (id TEXT PRIMARY KEY, pdf TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS cupons (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS leituras (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
@@ -126,6 +128,7 @@ async function rotear(req, env, url) {
   if (p === '/api/arquivo/novo' && m === 'POST') return novoIdDeArquivo(req, env);
   if (p === '/api/cadastro' && m === 'POST') return cadastro(req, env);
   if (p === '/api/login' && m === 'POST') return login(req, env);
+  if (p === '/api/entrar-adm' && m === 'POST') return entrarAdm(req, env);
   if (p === '/api/logout' && m === 'POST') { const t = bearer(req); if (t) await env.DB.prepare('DELETE FROM sessoes WHERE token = ?').bind(await sha(t)).run(); return json({ ok: true }); }
   if (p === '/api/vale/validar' && m === 'POST') return validarVale(req, env);
   if (p === '/api/promocao' && m === 'GET') return promocaoDoSite(env);
@@ -180,8 +183,13 @@ async function rotear(req, env, url) {
   }
 
   if (p.startsWith('/api/admin/')) {
-    exigirAdmin(req, env);
-    if (p === '/api/admin/tudo' && m === 'GET') return adminTudo(env);
+    const adm = await exigirAdmin(req, env);
+    if (p === '/api/admin/tudo' && m === 'GET') return adminTudo(env, adm);
+    if (p === '/api/admin/sair' && m === 'POST') { await env.DB.prepare('DELETE FROM sessoes_adm WHERE token = ?').bind(await sha(bearer(req))).run(); return json({ ok: true }); }
+    if (p === '/api/admin/administradores' && m === 'GET') return listarAdms(env, adm);
+    if (p === '/api/admin/administradores' && m === 'POST') return criarAdm(req, env);
+    if ((r = p.match(/^\/api\/admin\/administradores\/(adm_[a-f0-9]+)$/)) && m === 'DELETE') return excluirAdm(env, adm, r[1]);
+    if ((r = p.match(/^\/api\/admin\/administradores\/(adm_[a-f0-9]+)\/senha$/)) && m === 'POST') return senhaAdm(req, env, r[1]);
     if (p === '/api/admin/importar' && m === 'POST') return importar(req, env);
     if (p === '/api/admin/contas' && m === 'POST') return adminCriarConta(req, env);
     if ((r = p.match(/^\/api\/admin\/contas\/([\w-]+)\/senha$/)) && m === 'POST') return adminNovaSenha(req, env, r[1]);
@@ -391,6 +399,7 @@ async function salvarMinhaConta(req, env, atual) {
   if (repAtual.comissao != null) d.repasse.comissao = repAtual.comissao; else delete d.repasse.comissao;
   delete d.pwdHash;
   d.avaliacoes = atual.avaliacoes || [];   // quem escreve é o comprador
+  d.cadastro = atual.cadastro || {};       // categorias e dados do cadastro só mudam no ADM: um painel aberto há horas não pode desfazer a edição
   mesclarEstoque(atual, d);
   d.pedidos = mesclarPedidos(atual.pedidos, d.pedidos, true); estoqueDasLinhas(atual.pedidos, d);
   return json({ conta: comEstoqueLido(await gravarConta(env, d)) });
@@ -1035,10 +1044,61 @@ async function marcarCarta(req, env, conta, id) {
 }
 
 // ---------------------------------------------------------------- admin
-function exigirAdmin(req, env) {
+// Dois jeitos de entrar no Painel ADM: e-mail e senha (cada pessoa com o seu) ou a chave ADMIN_KEY, que cria o
+// primeiro administrador e serve de reserva se ninguém lembrar a senha.
+const ADM_HORAS = 12, ADM_DIAS = 30;
+async function admDaSessao(req, env) {
+  const k = bearer(req); if (!k) return null;
+  if (env.ADMIN_KEY && igual(k, env.ADMIN_KEY)) return { id: 'chave', nome: 'Administração', email: '' };
+  if (!/^[a-f0-9]{64}$/.test(k)) return null;
+  return await env.DB.prepare('SELECT a.id, a.nome, a.email FROM sessoes_adm s JOIN administradores a ON a.id = s.adm_id WHERE s.token = ? AND s.expira > ?').bind(await sha(k), Date.now()).first() || null;
+}
+async function exigirAdmin(req, env) {
+  const a = await admDaSessao(req, env); if (a) return a;
   if (!env.ADMIN_KEY) throw new Falha('Defina o segredo ADMIN_KEY no Worker para usar o Painel ADM.', 503);
-  const k = bearer(req) || '';
-  if (!igual(k, env.ADMIN_KEY)) throw new Falha('Chave do administrador inválida.', 401);
+  throw new Falha('Seu acesso ao Painel ADM terminou. Entre de novo.', 401);
+}
+async function entrarAdm(req, env) {
+  const b = await corpo(req), email = limpaEmail(b.email), porEmail = 'adm:' + ip(req) + ':' + email, muitas = 'Muitas tentativas. Aguarde 15 minutos e tente de novo.';
+  await limitar(env, 'adm-ip:' + ip(req), 40, 900, muitas); await limitar(env, porEmail, 8, 900, muitas);
+  const a = await env.DB.prepare('SELECT id, nome, email, pwd FROM administradores WHERE email = ?').bind(email).first();
+  if (!a || !(await conferirSenha(env, a, String(b.senha || '')))) throw new Falha('E-mail ou senha incorretos.', 401);
+  const token = rand(32);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind(porEmail),
+    env.DB.prepare('DELETE FROM sessoes_adm WHERE expira < ?').bind(Date.now()),
+    env.DB.prepare('INSERT INTO sessoes_adm (token, adm_id, expira) VALUES (?, ?, ?)').bind(await sha(token), a.id, Date.now() + (b.manter ? ADM_DIAS * 864e5 : ADM_HORAS * 36e5)),
+    env.DB.prepare('UPDATE administradores SET ultimo = ? WHERE id = ?').bind(agora(), a.id)
+  ]);
+  return json({ token, eu: { id: a.id, nome: a.nome, email: a.email } });
+}
+async function listarAdms(env, adm) {
+  const rs = await env.DB.prepare('SELECT id, nome, email, criado, ultimo FROM administradores ORDER BY nome').all();
+  return json({ eu: adm, lista: rs.results });
+}
+function senhaForte(s) { const v = String(s || ''); if (v.length < 8) throw new Falha('A senha precisa ter pelo menos 8 caracteres.'); return v; }
+async function criarAdm(req, env) {
+  const b = await corpo(req), email = limpaEmail(b.email), nome = texto(b.nome, 80).trim();
+  if (!nome) throw new Falha('Informe o nome.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Falha('Informe um e-mail válido.');
+  const pwd = await hashNovo(senhaForte(b.senha));
+  if (await env.DB.prepare('SELECT 1 FROM administradores WHERE email = ?').bind(email).first()) throw new Falha('Este e-mail já é de um administrador.', 409);
+  const id = 'adm_' + rand(8);
+  await env.DB.prepare('INSERT INTO administradores (id, email, nome, pwd, criado) VALUES (?, ?, ?, ?, ?)').bind(id, email, nome, pwd, agora()).run();
+  return json({ ok: true, id }, 201);
+}
+async function senhaAdm(req, env, id) {
+  const b = await corpo(req), pwd = await hashNovo(senhaForte(b.senha));
+  const g = await env.DB.prepare('UPDATE administradores SET pwd = ? WHERE id = ?').bind(pwd, id).run();
+  if (g.meta && g.meta.changes === 0) throw new Falha('Administrador não encontrado.', 404);
+  // Senha trocada derruba os outros acessos dessa pessoa; quem está trocando a própria senha continua.
+  await env.DB.prepare('DELETE FROM sessoes_adm WHERE adm_id = ? AND token <> ?').bind(id, await sha(bearer(req))).run();
+  return json({ ok: true });
+}
+async function excluirAdm(env, adm, id) {
+  if (adm.id === id) throw new Falha('Você não pode remover o seu próprio acesso. Peça a outro administrador.', 409);
+  await env.DB.batch([env.DB.prepare('DELETE FROM sessoes_adm WHERE adm_id = ?').bind(id), env.DB.prepare('DELETE FROM administradores WHERE id = ?').bind(id)]);
+  return json({ ok: true });
 }
 // ---------------------------------------------------------------- vales presente
 // Codigo legivel: sem letras que se confundem (O/0, I/1), em grupos de 4.
@@ -1248,7 +1308,7 @@ async function adminMudarCupom(req, env, codigo) {
   return json({ ok: true, cupom: c });
 }
 
-async function adminTudo(env) {
+async function adminTudo(env, adm) {
   const [c, p, ca] = await env.DB.batch([
     env.DB.prepare('SELECT dados FROM contas ORDER BY criado'),
     env.DB.prepare('SELECT dados FROM pedidos ORDER BY criado'),
@@ -1256,7 +1316,7 @@ async function adminTudo(env) {
   ]);
   const pa = (r) => r.results.map((x) => JSON.parse(x.dados));
   const vl = await env.DB.prepare('SELECT dados FROM vales ORDER BY criado DESC LIMIT 500').all();
-  return json({ contas: pa(c).map(privado), pedidos: pa(p), cartas: pa(ca), vales: pa(vl), banners: await banners(env), ocultos: await ocultos(env), catalogo: await catalogoSalvo(env) });
+  return json({ eu: adm, contas: pa(c).map(privado), pedidos: pa(p), cartas: pa(ca), vales: pa(vl), banners: await banners(env), ocultos: await ocultos(env), catalogo: await catalogoSalvo(env) });
 }
 // O ADM cadastra um prestador/autor na mao (ex.: fornecedor vindo do WordPress).
 async function adminCriarConta(req, env) {
@@ -1452,7 +1512,7 @@ async function servirMidia(env, id, req, url) {
   // Arquivo protegido (o livro inteiro): só sai com chave de leitura válida ou com a chave do ADM.
   if (m.protegida) {
     const chave = (url && url.searchParams.get('chave')) || '';
-    const ehAdm = !!env.ADMIN_KEY && igual(bearer(req) || '', env.ADMIN_KEY);
+    const ehAdm = !!(await admDaSessao(req, env));
     if (!ehAdm && !(await leituraValida(env, chave, id))) {
       return new Response('Este livro é de quem comprou. Abra pelo link que você recebeu na compra.', { status: 403 });
     }
@@ -1485,7 +1545,7 @@ function exigirR2(env) {
 
 // Quem pode enviar: o Painel ADM ou o autor logado.
 async function quemEnvia(req, env) {
-  if (env.ADMIN_KEY && igual(bearer(req) || '', env.ADMIN_KEY)) return { id: 'admin', adm: true };
+  if (await admDaSessao(req, env)) return { id: 'admin', adm: true };
   const conta = await contaDaSessao(req, env);
   return { id: conta.id, adm: false };
 }
@@ -1535,7 +1595,7 @@ async function servirArquivo(env, id, req, url, soCabecalho) {
   if (!reg) return new Response('Arquivo não encontrado', { status: 404 });
   if (reg.protegido) {
     const chave = (url && url.searchParams.get('chave')) || '';
-    const ehAdm = !!env.ADMIN_KEY && igual(bearer(req) || '', env.ADMIN_KEY);
+    const ehAdm = !!(await admDaSessao(req, env));
     if (!ehAdm && !(await leituraValida(env, chave, id))) {
       return new Response('Este arquivo é de quem comprou. Abra pelo link que você recebeu na compra.', { status: 403 });
     }

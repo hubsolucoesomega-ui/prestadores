@@ -26,6 +26,14 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
 a { color: inherit; }
 button { font: inherit; }
 .hidden, [hidden] { display: none !important; }
+.adm-sair { border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.12); color: #fff; border-radius: 999px; padding: 9px 16px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.adm-sair:hover { background: rgba(255,255,255,.24); }
+.adm-login { position: fixed; inset: 0; z-index: 10000; background: #0b2a4a; display: flex; align-items: center; justify-content: center; padding: 18px; overflow: auto; }
+.adm-login form { background: #fff; border-radius: 18px; width: 100%; max-width: 400px; padding: 28px; display: grid; gap: 14px; margin: auto; }
+.adm-login img { width: 190px; justify-self: center; }
+.adm-login h1 { font-size: 21px; margin: 0; }
+.adm-login .btn { width: 100%; justify-content: center; }
+.adm-login .lig { border: 0; background: none; padding: 6px; color: #0f3a66; text-decoration: underline; font: inherit; font-size: 13.5px; cursor: pointer; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* ---------- Estrutura ---------- */
@@ -407,6 +415,7 @@ function FreteForm(host, opts) {
       <a href="#repasses" data-pane="repasses"><svg><use href="#i-users"/></svg>Comissão e repasses</a>
       <a href="#banners" data-pane="banners"><svg><use href="#i-image"/></svg>Banners</a>
       <a href="#avaliacoes" data-pane="avaliacoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.600l6.2-.9z"/></svg>Avaliações e Google</a>
+      <a href="#administradores" data-pane="administradores"><svg><use href="#i-users"/></svg>Administradores</a>
       <a href="#cartas" data-pane="cartas"><svg><use href="#i-mail"/></svg>Cartas<span class="count hidden" id="cnt-cartas"></span></a>
     </nav>
     <div class="side-help">
@@ -419,7 +428,7 @@ function FreteForm(host, opts) {
     <header class="hero" style="--hero-img:url('https://images.pexels.com/photos/9572701/pexels-photo-9572701.jpeg?auto=compress&cs=tinysrgb&w=1200')">
       <h1>Painel Administrativo</h1>
       <p>Aprove cadastros, cuide da vitrine e acompanhe o Soluções Omega Marketplace.</p>
-      <div class="hero-user"><div class="who"><strong>Administração</strong><span>Soluções Omega</span></div><span class="avatar">Ω</span></div>
+      <div class="hero-user"><div class="who"><strong id="adm-nome">Administração</strong><span id="adm-email">Soluções Omega</span></div><span class="avatar" id="adm-letra">Ω</span><button class="adm-sair" id="adm-sair" type="button">Sair</button></div>
     </header>
 
     <main class="content">
@@ -789,6 +798,19 @@ function FreteForm(host, opts) {
         </div>
         <div class="card"><div class="card-h"><h3>Avaliações recebidas</h3></div><div id="gg-lista"></div></div>
       </section>
+      <section class="pane" id="pane-administradores">
+        <div class="pane-head"><div><h2>Administradores</h2><p>Cada pessoa entra com o próprio e-mail e senha. Todos têm acesso completo ao painel.</p></div></div>
+        <div class="card"><div class="card-h"><h3>Cadastrar administrador</h3></div>
+          <form id="adm-form" class="grid grid-3" autocomplete="off">
+            <div class="field"><label for="adm-f-nome">Nome</label><input id="adm-f-nome" maxlength="80"></div>
+            <div class="field"><label for="adm-f-email">E-mail</label><input id="adm-f-email" type="email" autocomplete="off"></div>
+            <div class="field"><label for="adm-f-senha">Senha inicial</label><input id="adm-f-senha" type="text" autocomplete="off" minlength="8"><div class="hint">Mínimo de 8 caracteres. Passe a senha para a pessoa.</div></div>
+            <div><button class="btn btn-navy" type="submit">Cadastrar</button></div>
+          </form>
+        </div>
+        <div class="card" style="margin-top:18px"><div class="card-h"><h3>Quem tem acesso</h3></div><div id="adm-lista"></div></div>
+      </section>
+
       <section class="pane" id="pane-cartas">
         <div class="pane-head"><div><h2>Cartas de leitores</h2><p>Mensagens enviadas pelos leitores aos autores.</p></div></div>
         <div class="card" id="ca-lista"></div>
@@ -945,7 +967,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var r = xhr(method, path, body, auth);
     if (r.status >= 200 && r.status < 300) return r.data || {};
     var e = new Error((r.data && r.data.erro) || (r.status ? 'Não foi possível salvar no servidor (erro ' + r.status + ').' : 'Sem conexão com o servidor. Verifique a internet e tente de novo.'));
-    e.status = r.status; throw e;
+    e.status = r.status; if (r.status === 401 && CTX === 'admin' && API.expirou && path !== '/api/entrar-adm') API.expirou(); throw e;
   }
   function sess() { try { return JSON.parse(sessionStorage.getItem(SESSION) || 'null'); } catch (e) { return null; } }
   // A chave fica na sessao; se o admin marcou "manter conectado", fica tambem neste navegador.
@@ -994,22 +1016,21 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       }
     } else if (CTX === 'admin') {
       if (!r.data.admin) { API.erro = 'Defina o segredo ADMIN_KEY no Worker (Cloudflare > Workers > prestadores > Settings > Variables and Secrets) para usar o Painel ADM.'; return; }
-      for (var t = 0; t < 3; t++) {
-        var k = adminKey() || (window.prompt(t ? 'Chave incorreta. Digite a chave do administrador:' : 'Digite a chave do administrador (ADMIN_KEY):') || '').trim();
-        if (!k) break;
+      var k = adminKey();
+      if (k) {
         r = xhr('GET', '/api/admin/tudo', null, k);
         if (r.status === 200 && r.data) {
-          guardarChave(k, true);
+          API.eu = r.data.eu || null;
           MEM = r.data.contas || []; snapList('contas', MEM); OCULTOS = r.data.ocultos || []; CATALOGO = r.data.catalogo || null;
           setMemK('omega_pedidos', r.data.pedidos); setMemK('omega_cartas_autores', r.data.cartas);
           API.vales = r.data.vales || [];
           setMemK('omega_banners_servicos', (r.data.banners || {}).servicos); setMemK('omega_banners_livros', (r.data.banners || {}).livros);
           return;
         }
-        esquecerChave();
         if (r.status !== 401) { API.erro = (r.data && r.data.erro) || 'Não foi possível carregar os dados do servidor.'; return; }
       }
-      API.erro = 'Chave do administrador não informada ou incorreta. Clique em Entrar com a chave para digitar de novo.';
+      if (k) { esquecerChave(); API.aviso = k.length === 64 ? 'Seu acesso terminou. Entre de novo.' : 'Chave incorreta.'; }
+      API.entrar = true; API.erro = 'Entre com seu e-mail e senha para ver os dados.';
     }
   }
   // Envia ao servidor as mudanças de uma lista (pedidos, cartas, banners). Devolve a versão gravada.
@@ -1167,7 +1188,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     apagar.forEach(function (k) { try { if (localStorage.getItem(k) !== null) { localStorage.removeItem(k); n++; } } catch (e) {} });
     return n;
   }
-  function sairAdmin() { esquecerChave(); }
+  function sairAdmin() { var k = adminKey(); if (k) xhr('POST', '/api/admin/sair', null, k); esquecerChave(); }
+  function entrarAdmin(email, senha, manter) { guardarChave(call('POST', '/api/entrar-adm', { email: email, senha: senha, manter: manter }).token, manter); }
   // Exemplos do site (livros e serviços fictícios) que o administrador pode ocultar
   var EXEMPLOS = [{"chave": "servico:Psicoterapia individual", "tipo": "Serviço", "titulo": "Psicoterapia individual", "grupo": "Terapia e Bem-Estar"},
     {"chave": "servico:Terapia de casal", "tipo": "Serviço", "titulo": "Terapia de casal", "grupo": "Terapia e Bem-Estar"},
@@ -1343,7 +1365,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   try { document.dispatchEvent(new CustomEvent('omega:dados', { detail: { api: API.on } })); } catch (e) {}
 
   return {
-    api: API, trocarSenha: trocarSenha, enviarPedido: enviarPedido, enviarCarta: enviarCarta, validarVale: validarVale,
+    entrarAdmin: entrarAdmin, guardarChaveAdm: guardarChave, api: API, trocarSenha: trocarSenha, enviarPedido: enviarPedido, enviarCarta: enviarCarta, validarVale: validarVale,
     call: call, token: function () { var s = sess(); return (s && s.token) || ''; },
     ocultos: ocultos, oculto: oculto, salvarOcultos: salvarOcultos, EXEMPLOS: EXEMPLOS,
     importarNavegador: importarNavegador, sairAdmin: sairAdmin, limparAntigos: limparAntigos,
@@ -1378,6 +1400,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   // ---------- navegação ----------
   function go(p) {
     if (!$('pane-' + p)) p = 'geral';
+    if (p === 'administradores') renderAdms();
     document.querySelectorAll('.pane').forEach(function (x) { x.classList.toggle('active', x.id === 'pane-' + p); });
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('active', a.dataset.pane === p); });
     try { if (location.hash !== '#' + p) history.replaceState(null, '', '#' + p); } catch (e) {}
@@ -1607,6 +1630,51 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   document.addEventListener('visibilitychange', function () { if (!document.hidden) voltou(); });
   function renderAll() { renderOferta(); renderGeral(); renderAprovacoes(); renderContas(); renderServicos(); renderLivros(); renderPedidos(); renderLogistica(); renderRepasses(); renderBanners(); renderCartas(); renderExemplos(); renderFrete(); renderAvaliacoesAdm(); renderCatalogo(); renderImportar(); renderVales(); }
 
+  // ---------- entrada e administradores ----------
+  function telaEntrar(aviso) {
+    if ($('adm-login')) return;
+    var porChave = false, w = document.createElement('div'), logo = document.querySelector('.side-logo img'); w.id = 'adm-login'; w.className = 'adm-login';
+    w.innerHTML = '<form><img alt="Soluções Omega"><h1>Painel Administrativo</h1><div class="field" data-e><label for="al-email">E-mail</label><input id="al-email" type="email" autocomplete="username"></div>' +
+      '<div class="field"><label for="al-senha">Senha</label><input id="al-senha" type="password" autocomplete="current-password"></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input id="al-ver" type="checkbox" style="width:auto;height:auto">Mostrar senha</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input id="al-manter" type="checkbox" style="width:auto;height:auto">Continuar conectado neste computador</label>' +
+      '<div id="al-erro" role="alert" style="color:#b42318;font-size:14px"></div><button class="btn btn-navy" type="submit">Entrar</button><button class="lig" type="button" id="al-troca">Entrar com a chave do administrador</button></form>';
+    document.body.appendChild(w); if (logo) w.querySelector('img').src = logo.src;
+    $('al-erro').textContent = aviso || ''; $('al-email').focus();
+    $('al-ver').onchange = function () { $('al-senha').type = this.checked ? 'text' : 'password'; };
+    $('al-troca').onclick = function () {
+      porChave = !porChave; w.querySelector('[data-e]').hidden = porChave; w.querySelector('label[for="al-senha"]').textContent = porChave ? 'Chave (ADMIN_KEY do Cloudflare)' : 'Senha';
+      this.textContent = porChave ? 'Entrar com e-mail e senha' : 'Entrar com a chave do administrador'; $('al-erro').textContent = ''; $('al-senha').value = ''; $(porChave ? 'al-senha' : 'al-email').focus();
+    };
+    w.querySelector('form').onsubmit = function (e) {
+      e.preventDefault(); var senha = $('al-senha').value, manter = $('al-manter').checked;
+      if (!senha || (!porChave && !$('al-email').value.trim())) { $('al-erro').textContent = porChave ? 'Digite a chave.' : 'Preencha o e-mail e a senha.'; return; }
+      try { if (porChave) S.guardarChaveAdm(senha.trim(), manter); else S.entrarAdmin($('al-email').value, senha, manter); location.reload(); }
+      catch (x) { $('al-erro').textContent = x.message; }
+    };
+  }
+  S.api.expirou = function () { telaEntrar('Seu acesso terminou. Entre de novo.'); };
+  $('adm-sair').onclick = function () { S.sairAdmin(); location.reload(); };
+  if (S.api.entrar) telaEntrar(S.api.aviso);
+  if (S.api.eu && S.api.eu.email) { $('adm-nome').textContent = S.api.eu.nome; $('adm-email').textContent = S.api.eu.email; $('adm-letra').textContent = S.api.eu.nome.charAt(0).toUpperCase(); }
+  function renderAdms() {
+    if (!S.api.eu) return; var d; try { d = rpCall('GET', '/api/admin/administradores', null); } catch (e) { $('adm-lista').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+    var dia = function (x) { return x ? new Date(x).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'ainda não entrou'; };
+    $('adm-lista').innerHTML = !d.lista.length ? '<div class="empty">Nenhum administrador cadastrado. Comece pelo seu.</div>' : '<div class="items">' + d.lista.map(function (a) {
+      return '<div class="item"><div class="bd"><strong>' + esc(a.nome) + '</strong>' + (a.id === d.eu.id ? ' <span class="badge b-ok">Você</span>' : '') + '<div class="meta">' + esc(a.email) + ' · Último acesso: ' + esc(dia(a.ultimo)) + '</div></div>' +
+        '<div class="ac"><button class="btn btn-ghost btn-sm" type="button" data-adm-senha="' + esc(a.id) + '">Trocar senha</button>' + (a.id === d.eu.id ? '' : '<button class="btn btn-bad btn-sm" type="button" data-adm-tirar="' + esc(a.id) + '" data-nome="' + esc(a.nome) + '">Remover acesso</button>') + '</div></div>';
+    }).join('') + '</div>';
+  }
+  $('adm-form').onsubmit = function (e) {
+    e.preventDefault();
+    if (guard(function () { rpCall('POST', '/api/admin/administradores', { nome: $('adm-f-nome').value, email: $('adm-f-email').value, senha: $('adm-f-senha').value }); })) { this.reset(); toast('Administrador cadastrado.'); renderAdms(); }
+  };
+  $('adm-lista').addEventListener('click', function (e) {
+    var s = e.target.closest('[data-adm-senha]'), t = e.target.closest('[data-adm-tirar]');
+    if (s) { var nova = window.prompt('Nova senha, com pelo menos 8 caracteres:'); if (nova && guard(function () { rpCall('POST', '/api/admin/administradores/' + s.dataset.admSenha + '/senha', { senha: nova }); })) toast('Senha trocada.'); }
+    if (t && confirm('Remover o acesso de ' + t.dataset.nome + '?') && guard(function () { rpCall('DELETE', '/api/admin/administradores/' + t.dataset.admTirar, null); })) { toast('Acesso removido.'); renderAdms(); }
+  });
+
   // ---------- visão geral ----------
   function renderDbStatus() {
     var el = $('db-status'); if (!el) return;
@@ -1627,15 +1695,8 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       var ehChave = /[Cc]have/.test(S.api.erro);
       el.innerHTML = '<div class="notice warn">⚠️ <span>' + esc(S.api.erro)
         + (ehChave ? '<br><strong>Seus dados não foram perdidos.</strong> Eles continuam no banco central; o painel só não consegue lê-los sem a chave certa.'
-            + ' <button class="btn btn-gold btn-sm" type="button" id="db-entrar" style="margin-left:6px">Entrar com a chave</button>' : '')
+            : '')
         + '</span></div>';
-      if (ehChave && $('db-entrar')) $('db-entrar').onclick = function () {
-        var k = (window.prompt('Digite a chave do administrador (ADMIN_KEY), exatamente como está no Cloudflare:') || '').trim();
-        if (!k) return;
-        S.sairAdmin();
-        try { sessionStorage.setItem('omega_admin_key', k); localStorage.setItem('omega_admin_key', k); } catch (e) {}
-        location.reload();
-      };
     } else {
       el.innerHTML = '<div class="notice warn">💾 <span><strong>Modo navegador.</strong> O banco central ainda não está ligado, então os dados ficam só neste navegador e não aparecem em outros aparelhos. Veja o arquivo SETUP-BANCO.md para ligar.</span></div>';
     }

@@ -437,6 +437,7 @@ function FreteForm(host, opts) {
       <section class="pane" id="pane-inicio">
         <div class="pane-head"><div><h2 id="ola">Olá!</h2><p>Resumo da sua conta no marketplace.</p></div><a class="btn btn-ghost" href="index.html" target="_blank" rel="noopener"><svg><use href="#i-ext"/></svg>Ver o site</a></div>
         <div id="status-conta"></div>
+        <div data-aviso-remetente></div>
         <div class="grid grid-4" style="margin-bottom:18px">
           <div class="stat clickable" data-goto="servicos"><span class="ic"><svg><use href="#i-brief"/></svg></span><div><div class="n" id="s-serv">0</div><div class="l">Serviços publicados</div></div></div>
           <div class="stat clickable" data-goto="livros"><span class="ic"><svg><use href="#i-book"/></svg></span><div><div class="n" id="s-liv">0</div><div class="l">Livros publicados</div></div></div>
@@ -579,6 +580,7 @@ function FreteForm(host, opts) {
       <!-- PEDIDOS -->
       <section class="pane" id="pane-pedidos">
         <div class="pane-head"><div><h2>Vendas e Pedidos</h2><p>Solicitações de serviço e compras de livros.</p></div></div>
+        <div data-aviso-remetente></div>
         <div class="chips" id="ped-filtros">
           <button class="chip on" data-st="todos" type="button">Todos</button>
           <button class="chip" data-st="novo" type="button">Novos</button>
@@ -1363,7 +1365,19 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var nomes = [user.nome, S.publicName(user)].map(S.norm);
     return S.read('omega_cartas_autores', []).map(function (c, i) { c._i = i; return c; }).filter(function (c) { return nomes.indexOf(S.norm(c.autor)) >= 0; });
   }
+  // Aviso para o autor de livro físico que ainda não completou os dados que saem na etiqueta e na nota.
+  function avisoRemetente() {
+    var e = user.entrega || {}, r = e.remetente || {}, c = user.cadastro || {}, falta = [], html = '';
+    if ((user.livros || []).some(function (l) { return !l.oculto && l.formato !== 'ebook' && l.formato !== 'audio'; })) {
+      if (!(r.doc || c.cnpj || c.cpf)) falta.push('CPF ou CNPJ'); if (!(r.endereco || c.endereco)) falta.push('endereço'); if (!(r.cidade || c.city)) falta.push('cidade');
+      if (!(r.uf || c.state || c.uf)) falta.push('estado'); if (String(e.cep || '').replace(/\D/g, '').length !== 8) falta.push('CEP');
+    }
+    if (falta.length) html = '<div class="notice warn">📦 <span><strong>Complete seus dados de remetente antes do próximo envio.</strong><br>Falta: ' + esc(falta.join(', ')) + '. Eles saem na etiqueta. Todo pacote também precisa de nota fiscal ou da DC-e, a declaração feita no aplicativo DCe ou nos Correios.<br>' +
+      '<button class="btn btn-navy btn-sm" type="button" data-goto="entregas" style="margin-top:8px">Preencher agora</button></span></div>';
+    document.querySelectorAll('[data-aviso-remetente]').forEach(function (x) { x.innerHTML = html; });
+  }
   function renderInicio() {
+    avisoRemetente();
     var sv = (user.servicos || []).filter(function (s) { return !s.oculto; }).length;
     var lv = (user.livros || []).filter(function (l) { return !l.oculto; }).length;
     var novas = cartasDoAutor().filter(function (c) { return !c.lida; }).length;
@@ -2026,7 +2040,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       e.remetente = { nome: $('en-rnome').value.trim(), doc: $('en-rdoc').value.replace(/\D/g, ''), endereco: $('en-rend').value.trim(), cidade: $('en-rcid').value.trim(), uf: $('en-ruf').value.trim().toUpperCase() };
       e.frete = frete; u.entrega = e;
     });
-    if (ok) flash('en-msg', '✓ Dados de entrega salvos');
+    if (ok) { flash('en-msg', '✓ Dados de entrega salvos'); avisoRemetente(); }
   };
 
   // ---------- avaliações ----------
