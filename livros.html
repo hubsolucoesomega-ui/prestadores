@@ -652,6 +652,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
         <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
         <a href="#sec-vale" data-vale-abrir="50">Vale presente</a>
+        <a href="/blog">Blog</a>
       </div>
       <div class="omh-extra">
         <a href="#" id="abrir-chave" title="Já comprei um ebook — abrir meu livro">Já comprei um ebook</a>
@@ -669,6 +670,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
   <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
   <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
   <a href="#sec-vale" data-vale-abrir="50">🎁 Vale presente</a>
+  <a href="/blog">Blog</a>
   <a href="/painel-prestador.html">Entrar / Cadastrar</a>
   <a href="/painel-prestador.html">Acessar o painel</a>
   <a href="#" onclick="omhAbaCarrinho('pedidos');return false;">Meus pedidos</a>
@@ -927,6 +929,7 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
         <a href="https://servicos.solucoesomega.com.br/">Início</a>
         <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
         <a href="https://livros.solucoesomega.com.br/livros.html">Livros</a>
+        <a href="/blog">Blog</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
       </div>
       <div class="footer-col">
@@ -2906,6 +2909,15 @@ var Favoritos = (function () {
 // Página própria de cada livro (/livros/<slug>) e de cada autor (/autores/<slug>). O Worker entrega esta mesma página com os dados em OMEGA_PAGINA.
 (function () {
   var P = window.OMEGA_PAGINA; if (!P) return;
+  // Avaliações dos compradores. O Google só mostra as estrelas se elas também aparecem na página.
+  function avaliacoesHtml(p) {
+    if (!p.total) return '';
+    return '<section style="margin-top:40px;border-top:1px solid #e3e6e6;padding-top:24px"><h2 style="font-size:20px;margin:0 0 6px;color:#0f1111">Avaliações de quem comprou</h2>' +
+      '<div style="margin-bottom:18px;color:#565959"><span style="color:#c45500">' + estrelasL(p.nota) + '</span> ' + escL(String(p.nota).replace('.', ',')) + ' de 5 · ' + p.total + (p.total > 1 ? ' avaliações' : ' avaliação') + '</div>' +
+      p.avaliacoes.map(function (a) {
+        return '<div style="padding:14px 0;border-top:1px solid #eef0f0"><strong>' + escL(a.cliente || 'Cliente') + '</strong> <span style="color:#c45500" role="img" aria-label="Nota ' + escL(a.nota) + ' de 5">' + estrelasL(a.nota) + '</span> <span style="color:#565959;font-size:13px">' + escL(new Date(a.data).toLocaleDateString('pt-BR')) + '</span>' + (a.texto ? '<p style="margin:6px 0 0;line-height:1.6;max-width:720px;overflow-wrap:anywhere">' + escL(a.texto) + '</p>' : '') + '</div>';
+      }).join('') + '</section>';
+  }
   function monta() {
     var header = document.querySelector('header'); if (!header) return;
     var cont = document.createElement('main');
@@ -2935,7 +2947,7 @@ var Favoritos = (function () {
           Favoritos.botao(l.id) +
         '</div>' +
         '<h2 style="font-size:18px;margin:26px 0 8px">Sobre o livro</h2><div style="line-height:1.6;color:#0f1111">' + mdL(l.sinopse || '') + '</div>' +
-        '</div></div>';
+        '</div></div>' + avaliacoesHtml(P);
       document.title = l.titulo + ' – ' + l.autor + ' | Soluções Omega Livros';
       return;
     }

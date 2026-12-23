@@ -37,7 +37,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -54,6 +54,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS sessoes_adm (token TEXT PRIMARY KEY, adm_id TEXT NOT NULL, expira INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS docs_envio (id TEXT PRIMARY KEY, pdf TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS cupons (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
+  'CREATE TABLE IF NOT EXISTS artigos (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, status TEXT NOT NULL, dados TEXT NOT NULL, criado TEXT, publicado TEXT)',
   'CREATE TABLE IF NOT EXISTS leituras (codigo TEXT PRIMARY KEY, dados TEXT NOT NULL, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS arquivos (id TEXT PRIMARY KEY, dono TEXT NOT NULL, nome TEXT, mime TEXT, tamanho INTEGER, protegido INTEGER NOT NULL DEFAULT 0, criado TEXT)',
   'CREATE TABLE IF NOT EXISTS leitores (email TEXT PRIMARY KEY, pwd TEXT NOT NULL, dados TEXT NOT NULL, criado TEXT)',
@@ -245,6 +246,11 @@ async function rotear(req, env, url) {
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/avaliacao$/)) && m === 'POST') return adminLinkAvaliar(env, r[1]);
     if ((r = p.match(/^\/api\/admin\/avaliacoes\/([\w-]+)\/([\w-]+)$/)) && m === 'PUT') return adminAvaliacao(req, env, r[1], r[2]);
     if (p === '/api/admin/entrega-avaliacao' && m === 'GET') return json({ frete: await freteDaLoja(env), google: await googleSalvo(env), correios: correiosLigado(env), melhorenvio: !!env.MELHOR_ENVIO_TOKEN });
+    if (p === '/api/admin/blog' && m === 'GET') return json({ artigos: await lerArtigos(env, false) });
+    if (p === '/api/admin/blog' && m === 'POST') return adminSalvarArtigo(req, env, '');
+    if (p === '/api/admin/blog/imagem' && m === 'POST') return adminImagemBlog(req, env);
+    if (p === '/api/admin/blog/previa' && m === 'POST') return adminPreviaArtigo(req, env);
+    if ((r = p.match(/^\/api\/admin\/blog\/(art_[a-f0-9]{16})$/))) { if (m === 'PUT') return adminSalvarArtigo(req, env, r[1]); if (m === 'DELETE') return adminExcluirArtigo(env, r[1]); }
     if (p === '/api/admin/cupons' && m === 'GET') return adminListarCupons(env);
     if (p === '/api/admin/cupons' && m === 'POST') return adminCriarCupom(req, env);
     if ((r = p.match(/^\/api\/admin\/cupons\/([A-Z0-9]{3,20})$/)) && m === 'PUT') return adminMudarCupom(req, env, r[1]);
@@ -886,7 +892,7 @@ async function catalogoPublico(env) {
     const c = u.cadastro || {};
     const autor = { slug: u.slugAutor, id: u.id, nome: u.nome || '', cidade: c.city || '', uf: c.uf || c.state || '', bio: c.bio || u.desc || '', redes: (u.perfil && u.perfil.redes) || null, foto: (u.perfil && u.perfil.foto) || '' };
     autores.push(autor);
-    vitrine(u).livros.forEach((l) => livros.push({ autor, livro: l }));
+    vitrine(u).livros.forEach((l) => livros.push({ autor, livro: l, avaliacoes: (u.avaliacoes || []).filter((a) => a.livroId === l.id && !a.oculta) }));
   });
   return { autores, livros };
 }
@@ -932,11 +938,14 @@ async function feedMeta(env) {
 async function sitemap(env) {
   const base = siteLivros(env);
   const { autores, livros } = await catalogoPublico(env);
+  const artigos = await lerArtigos(env, true);
   const urls = [base + '/livros']
     .concat(livros.filter((x) => x.livro && x.livro.slug && x.livro.ativo !== false && !x.livro.oculto).map((x) => base + '/livros/' + x.livro.slug))
     .concat(autores.filter((a) => a.slug).map((a) => base + '/autores/' + a.slug));
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-    urls.map((u) => '<url><loc>' + xmlEsc(u) + '</loc></url>').join('') + '</urlset>';
+    urls.map((u) => '<url><loc>' + xmlEsc(u) + '</loc></url>').join('') +
+    (artigos.length ? '<url><loc>' + xmlEsc(base + '/blog') + '</loc></url>' : '') +
+    artigos.map((a) => '<url><loc>' + xmlEsc(base + '/blog/' + a.slug) + '</loc><lastmod>' + xmlEsc(a.atualizado || a.publicado) + '</lastmod></url>').join('') + '</urlset>';
 }
 const HTML_HEADERS = { 'Content-Type': 'text/html; charset=utf-8' };
 function paginaNaoEncontrada(base, o) {
@@ -957,6 +966,7 @@ async function paginaComSeo(req, env, m) {
     '<meta property="og:url" content="' + escHtml(m.url) + '">',
     m.imagem ? '<meta property="og:image" content="' + escHtml(m.imagem) + '">' : '',
     '<meta name="twitter:card" content="' + (m.imagem ? 'summary_large_image' : 'summary') + '">',
+    m.ld ? jsonLd(m.ld) : '',
     '<script>window.OMEGA_PAGINA=' + JSON.stringify(m.dados).replace(/</g, '\\u003c') + ';</script>'
   ].join('');
   return new HTMLRewriter()
@@ -975,7 +985,8 @@ async function paginaLivroHtml(req, env, slug) {
   const desc = textoPuro(l.sinopse).slice(0, 155) || (l.titulo + ' por ' + a.nome);
   return paginaComSeo(req, env, {
     tipo: 'livro', titulo: l.titulo + ' – ' + a.nome + ' | Soluções Omega Livros', desc, url: base + '/livros/' + l.slug,
-    imagem: imagemPublica(l.capa, base), dados: { tipo: 'livro', slug: l.slug }
+    imagem: imagemPublica(l.capa, base), ld: dadosLivroLd(l, a, it.avaliacoes, base),
+    dados: { tipo: 'livro', slug: l.slug, nota: l.nota || 0, total: it.avaliacoes.length, avaliacoes: it.avaliacoes.slice(0, 20).map((x) => ({ cliente: x.cliente, nota: x.nota, texto: x.texto, data: x.data })) }
   });
 }
 async function paginaAutorHtml(req, env, slug) {
@@ -990,13 +1001,174 @@ async function paginaAutorHtml(req, env, slug) {
     dados: { tipo: 'autor', slug: a.slug, autor: { id: a.id, nome: a.nome, cidade: a.cidade, uf: a.uf, bio: a.bio, redes: a.redes } }
   });
 }
+// ---------------------------------------------------------------- blog
+// Os artigos são escritos no ADM (aba Blog) e entregues prontos pelo Worker em /blog e /blog/<endereco>,
+// sem depender de JavaScript: título, descrição, imagem e dados estruturados já vão no HTML.
+const BLOG_POR_PAGINA = 12;
+const NOME_LOJA = 'Soluções Omega Livros';
+function linkSeguro(u) { u = String(u || '').trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(u) || /^\/(?!\/)[^\s"'<>]*$/.test(u) ? u : ''; }
+function imagemSegura(u) { u = String(u || '').trim(); return /^\/api\/midia\/[a-f0-9]{16,64}$/.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; }
+function jsonLd(o) { return '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>'; }
+function dataBr(iso) { try { return new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' }); } catch (e) { return ''; } }
+// Formatação simples: ## título, ### subtítulo, **negrito**, *itálico*, - lista, 1. lista, > citação, [texto](link), ![descrição](imagem).
+function linhaBlog(s) {
+  const guardados = [], guarda = (h) => '\u0000' + (guardados.push(h) - 1) + '\u0000';
+  s = String(s).replace(/\u0000/g, '')
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, u) => { const i = imagemSegura(u); return i ? guarda('<img src="' + escHtml(i) + '" alt="' + escHtml(alt) + '" loading="lazy">') : alt; })
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => { const l = linkSeguro(u); return l ? guarda('<a href="' + escHtml(l) + '">' + escHtml(t) + '</a>') : t; });
+  return escHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>').replace(/\u0000(\d+)\u0000/g, (_, n) => guardados[+n]);
+}
+function textoBlogHtml(t) {
+  const out = []; let par = [], lista = '';
+  const fechaPar = () => { if (par.length) { out.push('<p>' + par.map(linhaBlog).join('<br>') + '</p>'); par = []; } };
+  const fechaLista = () => { if (lista) { out.push('</' + lista + '>'); lista = ''; } };
+  const item = (tag, s) => { fechaPar(); if (lista !== tag) { fechaLista(); out.push('<' + tag + '>'); lista = tag; } out.push('<li>' + linhaBlog(s) + '</li>'); };
+  String(t || '').replace(/\r/g, '').split('\n').forEach((ln) => {
+    const s = ln.trim(); let m;
+    if (!s) { fechaPar(); fechaLista(); return; }
+    if ((m = /^(#{1,6})\s+(.+)$/.exec(s))) { fechaPar(); fechaLista(); const h = m[1].length <= 2 ? 'h2' : 'h3'; out.push('<' + h + '>' + linhaBlog(m[2]) + '</' + h + '>'); return; }
+    if ((m = /^[-•*]\s+(.+)$/.exec(s))) return item('ul', m[1]);
+    if ((m = /^\d+[.)]\s+(.+)$/.exec(s))) return item('ol', m[1]);
+    fechaLista();
+    if ((m = /^>\s*(.+)$/.exec(s))) { fechaPar(); out.push('<blockquote>' + linhaBlog(m[1]) + '</blockquote>'); return; }
+    if (/^!\[[^\]]*\]\([^)\s]+\)$/.test(s)) { fechaPar(); out.push('<figure>' + linhaBlog(s) + '</figure>'); return; }
+    par.push(s);
+  });
+  fechaPar(); fechaLista();
+  return out.join('\n');
+}
+function textoLimpoBlog(t) { return textoPuro(String(t || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^\s*(>|\d+[.)])\s+/gm, '')); }
+function resumoBlog(a) {
+  if (a.descricao) return a.descricao;
+  const t = textoLimpoBlog(a.texto); return t.length > 155 ? t.slice(0, 154).replace(/\s+\S*$/, '') + '…' : t;
+}
+async function lerArtigos(env, soPublicados) {
+  const rs = await env.DB.prepare('SELECT dados FROM artigos' + (soPublicados ? " WHERE status = 'publicado'" : '') + ' ORDER BY COALESCE(publicado, criado) DESC').all();
+  return rs.results.map((x) => JSON.parse(x.dados));
+}
+const CSS_BLOG = '*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1c2733;background:#fff;line-height:1.7;font-size:17px}a{color:#17579b}img{max-width:100%;height:auto}' +
+  '.tp{background:#0b2a4a}.tp>div,.cx{max-width:1080px;margin:0 auto;padding:0 20px}.tp>div{display:flex;align-items:center;gap:8px 28px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}.tp .lg{background:#fff;border-radius:10px;padding:5px 12px;display:flex}.tp .lg img{height:48px;width:auto;display:block}.tp nav{display:flex;gap:4px;flex-wrap:wrap}.tp nav a{color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:10px 12px}.tp nav a[aria-current]{color:#f7c52b}' +
+  '.cx{padding-top:28px;padding-bottom:64px;min-height:60vh}.mg{font-size:14px;color:#56636f;margin-bottom:22px}h1{font-size:clamp(28px,4.6vw,42px);line-height:1.18;color:#0b2a4a;margin:0 0 12px;text-wrap:balance}.dt{color:#56636f;font-size:15px;margin:0 0 24px}' +
+  'article{max-width:720px;margin:0 auto}article .cp{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin:0 0 26px;display:block}article h2{font-size:26px;line-height:1.3;color:#0b2a4a;margin:38px 0 10px}article h3{font-size:20px;line-height:1.35;color:#0b2a4a;margin:28px 0 8px}article p{margin:0 0 18px}article li{margin:6px 0}article figure{margin:26px 0}article figure img{border-radius:10px;display:block}article blockquote{margin:24px 0;padding:4px 0 4px 20px;border-left:3px solid #f7c52b;font-size:19px}article,.at{overflow-wrap:anywhere}' +
+  '.sc{margin-top:52px;border-top:1px solid #dfe5ea;padding-top:26px}.sc h2{font-size:22px;color:#0b2a4a;margin:0 0 18px}.lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px}.lv a{text-decoration:none;color:#1c2733;font-size:15px;line-height:1.4}.lv img{width:100%;height:210px;object-fit:contain;background:#f3f6f8;border-radius:8px;margin-bottom:8px;display:block}.lv b{display:block;color:#0b2a4a}' +
+  '.at{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:34px 28px}.at a{text-decoration:none;color:inherit;display:block}.at img,.at .sm{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#e6edf3;display:block;margin-bottom:12px}.at h2,.at h3{font-size:20px;line-height:1.3;color:#0b2a4a;margin:0 0 6px}.at a:hover h2,.at a:hover h3{text-decoration:underline}.at p{margin:0 0 6px;font-size:15.5px;line-height:1.55}.at small{color:#56636f;font-size:14px}.pg{display:flex;justify-content:space-between;margin-top:40px}' +
+  'footer{background:#0b2a4a;color:#d5dee7;font-size:14px;padding:26px 20px;text-align:center}footer a{color:#fff}a:focus-visible{outline:3px solid #f7c52b;outline-offset:2px}';
+function molduraBlog(env, m, miolo) {
+  const base = siteLivros(env), logo = '/assets/img/logo-livros.png';
+  return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escHtml(m.titulo) + '</title>' +
+    '<meta name="description" content="' + escHtml(m.desc) + '"><link rel="canonical" href="' + escHtml(m.url) + '">' +
+    '<meta name="robots" content="' + (m.noindex ? 'noindex' : 'index, follow, max-image-preview:large') + '">' +
+    '<meta property="og:locale" content="pt_BR"><meta property="og:type" content="' + (m.artigo ? 'article' : 'website') + '"><meta property="og:site_name" content="' + NOME_LOJA + '"><meta property="og:title" content="' + escHtml(m.og || m.titulo) + '"><meta property="og:description" content="' + escHtml(m.desc) + '"><meta property="og:url" content="' + escHtml(m.url) + '">' +
+    (m.imagem ? '<meta property="og:image" content="' + escHtml(m.imagem) + '">' : '') + '<meta name="twitter:card" content="' + (m.imagem ? 'summary_large_image' : 'summary') + '">' +
+    (m.ld || []).map(jsonLd).join('') + '<style>' + CSS_BLOG + '</style></head><body>' +
+    '<header class="tp"><div><a class="lg" href="/" aria-label="' + NOME_LOJA + ', início"><img src="' + logo + '" alt="' + NOME_LOJA + '" onerror="this.onerror=null;this.src=\'/assets/img/logo-solucoes-omega.png\'"></a><nav aria-label="Principal"><a href="/livros">Livros</a><a href="/blog"' + (m.artigo ? '' : ' aria-current="page"') + '>Blog</a><a href="https://servicos.solucoesomega.com.br/">Serviços</a></nav></div></header>' +
+    '<main class="cx">' + miolo + '</main><footer>© ' + new Date().getFullYear() + ' Soluções Omega. <a href="' + base + '/livros">Ver todos os livros</a></footer></body></html>';
+}
+function cartaoArtigo(a, h) {
+  return '<a href="/blog/' + a.slug + '">' + (imagemSegura(a.capa) ? '<img src="' + escHtml(a.capa) + '" alt="" loading="lazy">' : '<span class="sm"></span>') + '<' + h + '>' + escHtml(a.titulo) + '</' + h + '><p>' + escHtml(resumoBlog(a)) + '</p><small>' + dataBr(a.publicado) + '</small></a>';
+}
+function migalhasLd(base, itens) {
+  return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: itens.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x[0], item: base + x[1] })) };
+}
+async function artigoHtml(env, a, previa) {
+  const base = siteLivros(env), url = base + '/blog/' + a.slug, desc = resumoBlog(a), img = imagemPublica(imagemSegura(a.capa), base);
+  const { livros } = (a.livros || []).length ? await catalogoPublico(env) : { livros: [] };
+  const rel = (a.livros || []).map((id) => livros.find((x) => x.autor.id + '|' + x.livro.id === id)).filter((x) => x && x.livro.slug);
+  const outros = previa ? [] : (await lerArtigos(env, true)).filter((x) => x.id !== a.id).slice(0, 3);
+  const org = { '@type': 'Organization', name: NOME_LOJA, url: base, logo: { '@type': 'ImageObject', url: base + '/assets/img/logo-livros.png' } };
+  const ld = { '@context': 'https://schema.org', '@type': 'BlogPosting', headline: a.titulo, description: desc, mainEntityOfPage: url, url, inLanguage: 'pt-BR', datePublished: a.publicado || a.criado, dateModified: a.atualizado || a.publicado || a.criado, author: a.autor ? { '@type': 'Person', name: a.autor } : { '@type': 'Organization', name: NOME_LOJA, url: base }, publisher: org };
+  if (img) ld.image = [img];
+  const miolo = '<article><nav class="mg" aria-label="Você está em"><a href="/livros">Livros</a> › <a href="/blog">Blog</a></nav><h1>' + escHtml(a.titulo) + '</h1><p class="dt">' + escHtml(a.autor || 'Equipe Soluções Omega') + ' · <time datetime="' + escHtml(a.publicado || a.criado) + '">' + dataBr(a.publicado || a.criado) + '</time></p>' +
+    (imagemSegura(a.capa) ? '<img class="cp" src="' + escHtml(a.capa) + '" alt="' + escHtml(a.capaAlt || a.titulo) + '">' : '') + textoBlogHtml(a.texto) +
+    (rel.length ? '<section class="sc"><h2>Livros citados neste artigo</h2><div class="lv">' + rel.map((x) => '<a href="/livros/' + x.livro.slug + '">' + (imagemPublica(x.livro.capa, base) ? '<img src="' + escHtml(x.livro.capa) + '" alt="Capa do livro ' + escHtml(x.livro.titulo) + '" loading="lazy">' : '') + '<b>' + escHtml(x.livro.titulo) + '</b>' + escHtml(x.autor.nome) + '</a>').join('') + '</div></section>' : '') + '</article>' +
+    (outros.length ? '<section class="sc"><h2>Leia também</h2><div class="at">' + outros.map((x) => cartaoArtigo(x, 'h3')).join('') + '</div></section>' : '');
+  return molduraBlog(env, { artigo: true, titulo: a.titulo + ' | Soluções Omega', og: a.titulo, desc, url, imagem: img, noindex: previa, ld: [ld, migalhasLd(base, [['Livros', '/livros'], ['Blog', '/blog'], [a.titulo, '/blog/' + a.slug]])] }, miolo);
+}
+async function rotaBlog(env, url, p) {
+  const base = siteLivros(env);
+  if ((url.hostname || '').toLowerCase().startsWith('servicos.')) return Response.redirect(base + p + url.search, 301);
+  const slug = p.slice(6), h = Object.assign({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }, HTML_HEADERS);
+  if (slug) {
+    const row = await env.DB.prepare("SELECT dados FROM artigos WHERE slug = ? AND status = 'publicado'").bind(slug).first();
+    if (!row) return paginaNaoEncontrada(base, { titulo: 'Artigo não encontrado', texto: 'Este artigo não está mais disponível.' });
+    return new Response(await artigoHtml(env, JSON.parse(row.dados), false), { headers: h });
+  }
+  const todos = await lerArtigos(env, true), total = Math.max(1, Math.ceil(todos.length / BLOG_POR_PAGINA)), n = Math.max(1, parseInt(url.searchParams.get('pagina'), 10) || 1);
+  if (n > total) return paginaNaoEncontrada(base, { titulo: 'Página não encontrada', texto: 'O blog não tem esta página.' });
+  const end = (i) => '/blog' + (i > 1 ? '?pagina=' + i : ''), lista = todos.slice((n - 1) * BLOG_POR_PAGINA, n * BLOG_POR_PAGINA);
+  const desc = 'Dicas de leitura, novidades dos autores e artigos sobre livros no blog da Soluções Omega.';
+  return new Response(molduraBlog(env, { titulo: 'Blog' + (n > 1 ? ' – página ' + n : '') + ' | ' + NOME_LOJA, desc, url: base + end(n), noindex: !todos.length, ld: [migalhasLd(base, [['Livros', '/livros'], ['Blog', '/blog']])] },
+    '<h1>Blog</h1><p class="dt">Dicas de leitura, novidades dos autores e artigos sobre livros.</p>' + (lista.length ? '<div class="at">' + lista.map((a) => cartaoArtigo(a, 'h2')).join('') + '</div>' : '<p>Os primeiros artigos chegam em breve.</p>') +
+    (total > 1 ? '<nav class="pg" aria-label="Páginas do blog">' + (n > 1 ? '<a href="' + end(n - 1) + '">‹ Mais recentes</a>' : '<span></span>') + (n < total ? '<a href="' + end(n + 1) + '">Mais antigos ›</a>' : '') + '</nav>' : '')), { headers: h });
+}
+// ---- ADM: aba Blog
+function artigoDoCorpo(b) {
+  return { titulo: texto(b.titulo, 160).trim(), descricao: texto(b.descricao, 200).replace(/\s+/g, ' ').trim(), autor: texto(b.autor, 90).trim(), capa: imagemSegura(b.capa), capaAlt: texto(b.capaAlt, 160).trim(), texto: texto(b.texto, 100000),
+    livros: (Array.isArray(b.livros) ? b.livros : []).filter((x) => typeof x === 'string' && x.length < 120).slice(0, 12) };
+}
+async function adminSalvarArtigo(req, env, id) {
+  const b = await corpo(req), novo = artigoDoCorpo(b), publicar = b.status === 'publicado';
+  const row = id ? await env.DB.prepare('SELECT dados FROM artigos WHERE id = ?').bind(id).first() : null;
+  if (id && !row) throw new Falha('Artigo não encontrado.', 404);
+  const atual = row ? JSON.parse(row.dados) : null, hora = agora();
+  if (atual && b.versao && b.versao !== atual.atualizado) throw new Falha('Este artigo foi alterado em outra tela. Abra o artigo de novo antes de salvar.', 409);
+  if (!novo.titulo) throw new Falha('Escreva o título do artigo.');
+  if (publicar && textoLimpoBlog(novo.texto).length < 100) throw new Falha('O texto está muito curto para publicar. Salve como rascunho ou escreva mais.');
+  // Depois da primeira publicação o endereço não muda mais: trocar perderia a posição no Google.
+  let slug = atual && atual.publicado ? atual.slug : slugify(b.slug || novo.titulo);
+  if (!atual || atual.slug !== slug) {
+    const raiz = slug; let n = 2;
+    while (await env.DB.prepare('SELECT 1 AS x FROM artigos WHERE slug = ? AND id <> ?').bind(slug, id || '').first()) slug = raiz + '-' + (n++);
+  }
+  const a = Object.assign({ id: id || 'art_' + rand(8), criado: hora }, atual || {}, novo, { slug, status: publicar ? 'publicado' : 'rascunho', atualizado: hora });
+  if (publicar && !a.publicado) a.publicado = hora;
+  await env.DB.prepare('INSERT INTO artigos (id, slug, status, dados, criado, publicado) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET slug = excluded.slug, status = excluded.status, dados = excluded.dados, publicado = excluded.publicado').bind(a.id, a.slug, a.status, JSON.stringify(a), a.criado, a.publicado || null).run();
+  return json({ ok: true, artigo: a, link: siteLivros(env) + '/blog/' + a.slug });
+}
+async function adminExcluirArtigo(env, id) {
+  const row = await env.DB.prepare('SELECT dados FROM artigos WHERE id = ?').bind(id).first(); if (!row) throw new Falha('Artigo não encontrado.', 404);
+  await env.DB.prepare('DELETE FROM artigos WHERE id = ?').bind(id).run();
+  // Apaga só as imagens deste artigo que nenhum outro usa.
+  const resto = JSON.stringify(await lerArtigos(env, false)), ids = [...new Set([...row.dados.matchAll(/\/api\/midia\/([a-f0-9]{16,64})/g)].map((x) => x[1]))].filter((x) => !resto.includes(x));
+  for (const m of ids) {
+    if (!(await env.DB.prepare("SELECT 1 AS x FROM midias WHERE id = ? AND dono = 'blog'").bind(m).first())) continue;
+    await env.DB.batch([env.DB.prepare('DELETE FROM midia_partes WHERE midia_id = ?').bind(m), env.DB.prepare('DELETE FROM midias WHERE id = ?').bind(m)]);
+  }
+  return json({ ok: true });
+}
+async function adminImagemBlog(req, env) {
+  const src = String((await corpo(req)).imagem || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,/.test(src)) throw new Falha('Envie uma imagem JPG, PNG ou WebP.');
+  const stmts = [], link = gravarMidia(env.DB, src, 'blog', stmts, false);
+  await env.DB.batch(stmts); return json({ ok: true, link }, 201);
+}
+async function adminPreviaArtigo(req, env) {
+  const b = await corpo(req), a = artigoDoCorpo(b);
+  return json({ ok: true, html: await artigoHtml(env, Object.assign(a, { id: 'previa', titulo: a.titulo || 'Sem título', slug: slugify(b.slug || a.titulo), criado: agora(), publicado: texto(b.publicado, 30) || agora() }), true) });
+}
+// Dados do livro para o Google: preço, estoque e, quando há avaliação de comprador, a nota.
+function dadosLivroLd(l, a, avs, base) {
+  const fm = l.formatos || {}, precos = ['fisico', 'ebook', 'audio'].filter((k) => fm[k] && fm[k].ativo && Number(fm[k].preco) > 0).map((k) => Number(fm[k].preco));
+  const preco = precos.length ? Math.min.apply(null, precos) : Number(l.preco) || 0, url = base + '/livros/' + l.slug, img = imagemPublica(l.capa, base), isbn = String(l.isbn || '').replace(/[^0-9Xx]/g, '');
+  const d = { '@context': 'https://schema.org', '@type': ['Product', 'Book'], name: l.titulo, url, description: textoPuro(l.sinopse).slice(0, 5000) || (l.titulo + ' por ' + a.nome), author: { '@type': 'Person', name: a.nome } };
+  if (img) d.image = [img];
+  if (/^(\d{13}|\d{9}[\dXx])$/.test(isbn)) d.isbn = isbn;
+  if (preco > 0) d.offers = { '@type': 'Offer', url, price: preco.toFixed(2), priceCurrency: 'BRL', itemCondition: 'https://schema.org/NewCondition', availability: 'https://schema.org/' + ((l.formato || 'fisico') === 'fisico' && typeof l.estoque === 'number' && l.estoque <= 0 ? 'OutOfStock' : 'InStock') };
+  if (avs.length) {
+    d.aggregateRating = { '@type': 'AggregateRating', ratingValue: l.nota, reviewCount: avs.length, bestRating: 5, worstRating: 1 };
+    d.review = avs.slice(0, 20).map((x) => Object.assign({ '@type': 'Review', author: { '@type': 'Person', name: x.cliente || 'Cliente' }, datePublished: String(x.data || '').slice(0, 10), reviewRating: { '@type': 'Rating', ratingValue: x.nota, bestRating: 5, worstRating: 1 } }, x.texto ? { reviewBody: x.texto } : {}));
+  }
+  return d;
+}
 async function rotaSeo(req, env, url) {
   const p = url.pathname.replace(/\/+$/, '');
   const pagina = /^\/(livros|autores)\/([a-z0-9-]+)$/.exec(p);
   const xml = ['/feed-meta.xml', '/catalogo-meta.xml', '/sitemap.xml', '/robots.txt'].includes(p);
-  if (!pagina && !xml) return null;
+  const blog = /^\/blog(\/[a-z0-9-]+)?$/.test(p);
+  if (!pagina && !xml && !blog) return null;
   if (!env.DB) return null;
   await garantirSchema(env);
+  if (blog) return rotaBlog(env, url, p);
   if (p === '/catalogo-meta.xml') return Response.redirect(siteLivros(env) + '/feed-meta.xml', 301);
   if (p === '/feed-meta.xml') return new Response(await feedMeta(env), { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
   if (p === '/sitemap.xml') return new Response(await sitemap(env), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });

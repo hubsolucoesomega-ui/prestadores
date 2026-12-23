@@ -416,6 +416,7 @@ function FreteForm(host, opts) {
       <a href="#banners" data-pane="banners"><svg><use href="#i-image"/></svg>Banners</a>
       <a href="#avaliacoes" data-pane="avaliacoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.600l6.2-.9z"/></svg>Avaliações e Google</a>
       <a href="#administradores" data-pane="administradores"><svg><use href="#i-users"/></svg>Administradores</a>
+      <a href="#blog" data-pane="blog"><svg><use href="#i-book"/></svg>Blog</a>
       <a href="#cartas" data-pane="cartas"><svg><use href="#i-mail"/></svg>Cartas<span class="count hidden" id="cnt-cartas"></span></a>
     </nav>
     <div class="side-help">
@@ -649,6 +650,26 @@ function FreteForm(host, opts) {
           <div class="card-h"><h3>Vendas pagas</h3><select id="rp-filtro" style="max-width:200px"><option value="pendente">Só a repassar</option><option value="todos">Todas</option><option value="repassado">Só repassadas</option></select></div>
           <div class="table-wrap" id="rp-tabela"></div>
         </div>
+      </section>
+      <section class="pane" id="pane-blog">
+        <div class="pane-head"><div><h2>Blog</h2><p>Artigos que ajudam a loja a ser encontrada no Google.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-ghost" href="/blog" target="_blank" rel="noopener"><svg><use href="#i-ext"/></svg>Ver o blog</a><button class="btn btn-navy" type="button" id="bl-novo">Novo artigo</button></div></div>
+        <div class="card hidden" id="bl-form" style="margin-bottom:14px">
+          <div class="card-h"><h3 id="bl-form-t">Novo artigo</h3></div>
+          <div class="grid grid-2">
+            <div class="field span-2"><label for="bl-titulo">Título</label><input id="bl-titulo" maxlength="160" placeholder="Ex.: Como escolher um livro para presentear"><div class="hint">Use as palavras que a pessoa digitaria no Google. Até 60 letras aparece inteiro. <span id="bl-n-titulo"></span></div></div>
+            <div class="field span-2"><label for="bl-descricao">Descrição para o Google</label><textarea id="bl-descricao" maxlength="200" style="min-height:70px" placeholder="Uma ou duas frases dizendo o que a pessoa vai encontrar"></textarea><div class="hint">O ideal é até 155 letras. Em branco, usamos o começo do texto. <span id="bl-n-descricao"></span></div></div>
+            <div class="field"><label for="bl-slug">Endereço da página</label><input id="bl-slug" maxlength="70" placeholder="Criado a partir do título"><div class="hint" id="bl-slug-d"></div></div>
+            <div class="field"><label for="bl-autor">Quem escreveu (opcional)</label><input id="bl-autor" maxlength="90" placeholder="Equipe Soluções Omega"></div>
+            <div class="field"><label for="bl-capa">Imagem de capa</label><input id="bl-capa" type="file" accept="image/jpeg,image/png,image/webp"><div class="hint">Deitada, de preferência 1200×675.</div><div id="bl-capa-prev" style="margin-top:8px"></div></div>
+            <div class="field"><label for="bl-capa-alt">O que aparece na imagem (opcional)</label><input id="bl-capa-alt" maxlength="160" placeholder="Ex.: Mulher lendo em uma poltrona"></div>
+            <div class="field span-2"><label for="bl-texto">Texto</label>
+              <div class="chips" id="bl-barra" style="margin-bottom:8px"><button class="chip" type="button" data-bl="h2">Título de seção</button><button class="chip" type="button" data-bl="h3">Subtítulo</button><button class="chip" type="button" data-bl="b">Negrito</button><button class="chip" type="button" data-bl="ul">Lista</button><button class="chip" type="button" data-bl="link">Link</button><button class="chip" type="button" data-bl="img">Imagem</button></div>
+              <textarea id="bl-texto" maxlength="100000" style="min-height:360px;line-height:1.6" placeholder="Escreva ou cole o texto aqui. Deixe uma linha em branco entre os parágrafos."></textarea><input type="file" id="bl-img" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Imagem para o texto"></div>
+            <div class="field span-2"><label for="bl-livros-busca">Livros citados (opcional)</label><input id="bl-livros-busca" type="search" placeholder="Digite para filtrar"><div id="bl-livros" style="max-height:200px;overflow:auto;border:1.5px solid var(--line-2);border-radius:12px;padding:8px 12px;margin-top:8px"></div><div class="hint">Aparecem no fim do artigo, com link para a compra. <span id="bl-livros-n"></span></div></div>
+          </div>
+          <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn btn-navy" type="button" id="bl-publicar">Publicar</button><button class="btn btn-ghost" type="button" id="bl-rascunho">Salvar rascunho</button><button class="btn btn-ghost" type="button" id="bl-previa">Ver prévia</button><button class="btn btn-ghost" type="button" id="bl-fechar">Fechar</button></div>
+        </div>
+        <div class="card"><div class="card-h"><h3>Artigos</h3></div><div class="table-wrap" id="bl-tabela"></div></div>
       </section>
       <section class="pane" id="pane-cupons">
         <div class="pane-head"><div><h2>Cupons de desconto</h2><p>O leitor digita o código no carrinho. O desconto vale só para os livros, não para o frete.</p></div></div>
@@ -1404,7 +1425,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     document.querySelectorAll('.pane').forEach(function (x) { x.classList.toggle('active', x.id === 'pane-' + p); });
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('active', a.dataset.pane === p); });
     try { if (location.hash !== '#' + p) history.replaceState(null, '', '#' + p); } catch (e) {}
-    renderAll(); if (p === 'cupons') renderCupons(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    renderAll(); if (p === 'cupons') renderCupons(); if (p === 'blog') renderBlog(); window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   document.addEventListener('click', function (e) { var a = e.target.closest('[data-pane],[data-goto]'); if (!a) return; e.preventDefault(); go(a.dataset.pane || a.dataset.goto); });
 
@@ -2763,6 +2784,82 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     w.document.close(); w.print(); renderAll();
   });
 
+
+  // ---------- blog ----------
+  var BLOG = [], BL = null, BL_SEL = {}, BL_SUJO = false;
+  function renderBlog() {
+    var alvo = $('bl-tabela');
+    if (!S.api.on) { alvo.innerHTML = '<div class="notice bad">Os artigos ficam no servidor. Conecte o Painel ADM.</div>'; return; }
+    try { BLOG = rpCall('GET', '/api/admin/blog').artigos || []; } catch (e) { alvo.innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; return; }
+    if (!BLOG.length) { alvo.innerHTML = '<div class="notice">Nenhum artigo ainda. Clique em "Novo artigo" para escrever o primeiro.</div>'; return; }
+    alvo.innerHTML = '<table class="tbl"><thead><tr><th>Artigo</th><th>Situação</th><th>Data</th><th></th></tr></thead><tbody>' + BLOG.map(function (a) {
+      var no = a.status === 'publicado';
+      return '<tr><td><strong>' + esc(a.titulo) + '</strong><div style="color:var(--muted);font-size:12px">/blog/' + esc(a.slug) + '</div></td><td><span class="badge ' + (no ? 'b-ok' : 'b-gray') + '">' + (no ? 'Publicado' : 'Rascunho') + '</span></td><td>' + dt(a.publicado || a.criado) + '</td><td>' + (no ? '<a class="btn btn-ghost btn-sm" href="/blog/' + esc(a.slug) + '" target="_blank" rel="noopener">Abrir</a> ' : '') + '<button class="btn btn-ghost btn-sm" type="button" data-bl-ed="' + esc(a.id) + '">Editar</button> <button class="btn btn-ghost btn-sm" type="button" data-bl-ex="' + esc(a.id) + '">Excluir</button></td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+  function blConta() {
+    $('bl-n-titulo').textContent = $('bl-titulo').value.length + ' letras.'; $('bl-n-descricao').textContent = $('bl-descricao').value.length + ' letras.';
+    $('bl-slug-d').textContent = BL && BL.publicado ? 'O endereço não muda depois de publicado, para não perder a posição no Google.' : 'Fica livros.solucoesomega.com.br/blog/' + (S.norm($('bl-slug').value || $('bl-titulo').value).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || '...');
+  }
+  function blCapa() { $('bl-capa-prev').innerHTML = BL && BL.capa ? '<img src="' + esc(BL.capa) + '" alt="" style="width:220px;max-width:100%;border-radius:10px;display:block"><button class="btn btn-ghost btn-sm" type="button" id="bl-capa-tirar" style="margin-top:6px">Tirar imagem</button>' : ''; }
+  function blLivros() {
+    var q = S.norm($('bl-livros-busca').value), l = [];
+    S.accounts().forEach(function (u) { if (S.isAutor(u)) (u.livros || []).forEach(function (b) { l.push({ id: u.id + '|' + b.id, t: b.titulo, s: S.publicName(u) }); }); });
+    l = l.filter(function (x) { return !q || S.norm(x.t + ' ' + x.s).indexOf(q) >= 0; }).sort(function (a, b) { return String(a.t).localeCompare(String(b.t), 'pt-BR'); });
+    $('bl-livros').innerHTML = l.length ? l.map(function (x) { return '<label style="display:flex;gap:9px;align-items:center;padding:6px 0;margin:0;font-weight:500"><input type="checkbox" style="width:auto;height:auto;flex:0 0 auto" value="' + esc(x.id) + '"' + (BL_SEL[x.id] ? ' checked' : '') + '><span>' + esc(x.t) + ' <span style="color:var(--muted);font-size:12px">' + esc(x.s) + '</span></span></label>'; }).join('') : '<div class="hint">Nada encontrado.</div>';
+    $('bl-livros-n').textContent = Object.keys(BL_SEL).length + ' escolhido(s).';
+  }
+  function blAbrir(a) {
+    BL = a ? JSON.parse(JSON.stringify(a)) : { capa: '' }; BL_SEL = {}; (BL.livros || []).forEach(function (x) { BL_SEL[x] = 1; });
+    [['titulo', 'titulo'], ['descricao', 'descricao'], ['slug', 'slug'], ['autor', 'autor'], ['capa-alt', 'capaAlt'], ['texto', 'texto']].forEach(function (k) { $('bl-' + k[0]).value = BL[k[1]] || ''; });
+    $('bl-slug').disabled = !!BL.publicado; $('bl-capa').value = ''; $('bl-livros-busca').value = '';
+    $('bl-form-t').textContent = BL.id ? 'Editar artigo' : 'Novo artigo';
+    var no = BL.status === 'publicado'; $('bl-publicar').textContent = no ? 'Salvar alterações' : 'Publicar'; $('bl-rascunho').textContent = no ? 'Tirar do ar' : 'Salvar rascunho';
+    BL_SUJO = false; blConta(); blCapa(); blLivros(); $('bl-form').classList.remove('hidden');
+  }
+  function blDados(status) { return { titulo: $('bl-titulo').value, descricao: $('bl-descricao').value, slug: $('bl-slug').value, autor: $('bl-autor').value, capa: BL.capa || '', capaAlt: $('bl-capa-alt').value, texto: $('bl-texto').value, livros: Object.keys(BL_SEL), status: status, versao: BL.atualizado || '', publicado: BL.publicado || '' }; }
+  function blSalvar(status) {
+    guard(function () {
+      var era = BL.status, r = rpCall(BL.id ? 'PUT' : 'POST', '/api/admin/blog' + (BL.id ? '/' + BL.id : ''), blDados(status));
+      blAbrir(r.artigo); renderBlog(); toast(status === 'publicado' ? (era === 'publicado' ? 'Alterações salvas.' : 'Artigo publicado.') : (era === 'publicado' ? 'Artigo fora do ar. Ficou como rascunho.' : 'Rascunho salvo.'));
+    });
+  }
+  function blEnviarImg(inp, cb) {
+    var f = inp.files[0]; if (!f) return;
+    S.readMedia(f, { max: 1600, quality: 0.82 }).then(function (m) { if (m.type !== 'image') throw new Error('Escolha uma imagem.'); cb(rpCall('POST', '/api/admin/blog/imagem', { imagem: m.src }).link, f.name); BL_SUJO = true; }).catch(function (e) { toast(e.message, true); }).then(function () { inp.value = ''; });
+  }
+  function blInserir(antes, depois, padrao, linha) {
+    var t = $('bl-texto'), i = t.selectionStart, f = t.selectionEnd, v = t.value, sel = v.slice(i, f) || padrao;
+    if (linha) { sel = sel.split('\n').map(function (x) { return antes + x; }).join('\n'); antes = i > 0 && v.slice(0, i).slice(-2) !== '\n\n' ? (v.charAt(i - 1) === '\n' ? '\n' : '\n\n') : ''; depois = v.slice(f, f + 1) === '\n' ? '\n' : '\n\n'; }
+    t.value = v.slice(0, i) + antes + sel + depois + v.slice(f); t.focus(); t.setSelectionRange(i + antes.length, i + antes.length + sel.length); BL_SUJO = true;
+  }
+  function blPodeSair() { return !BL_SUJO || confirm('Há mudanças que não foram salvas. Descartar?'); }
+  $('bl-novo').onclick = function () { if (!blPodeSair()) return; blAbrir(null); $('bl-titulo').focus(); };
+  $('bl-fechar').onclick = function () { if (!blPodeSair()) return; BL = null; BL_SUJO = false; $('bl-form').classList.add('hidden'); };
+  $('bl-publicar').onclick = function () { blSalvar('publicado'); };
+  $('bl-rascunho').onclick = function () { if (BL.status === 'publicado' && !confirm('Tirar este artigo do ar? Ele sai do blog e, com o tempo, do Google.')) return; blSalvar('rascunho'); };
+  $('bl-previa').onclick = function () {
+    guard(function () { var r = rpCall('POST', '/api/admin/blog/previa', blDados('rascunho')), w = window.open(URL.createObjectURL(new Blob([r.html.replace('<head>', '<head><base href="' + location.origin + '/">')], { type: 'text/html' })), '_blank'); if (!w) throw new Error('O navegador bloqueou a janela da prévia. Libere pop-ups para este site.'); });
+  };
+  $('bl-form').addEventListener('input', function (e) { if (e.target.id !== 'bl-livros-busca') BL_SUJO = true; blConta(); });
+  $('bl-livros-busca').addEventListener('input', blLivros);
+  $('bl-livros').addEventListener('change', function (e) { if (e.target.checked) BL_SEL[e.target.value] = 1; else delete BL_SEL[e.target.value]; $('bl-livros-n').textContent = Object.keys(BL_SEL).length + ' escolhido(s).'; });
+  $('bl-capa').addEventListener('change', function () { var este = BL; blEnviarImg(this, function (l) { este.capa = l; blCapa(); }); });
+  $('bl-capa-prev').addEventListener('click', function (e) { if (e.target.id === 'bl-capa-tirar') { BL.capa = ''; BL_SUJO = true; blCapa(); } });
+  $('bl-img').addEventListener('change', function () { blEnviarImg(this, function (l) { blInserir('![' + (window.prompt('O que aparece na imagem?') || '').replace(/[\[\]]/g, '') + '](' + l + ')', '\n\n', '', false); }); });
+  $('bl-barra').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-bl]'); if (!b) return; var k = b.dataset.bl;
+    if (k === 'h2') blInserir('## ', '', 'Título da seção', true); else if (k === 'h3') blInserir('### ', '', 'Subtítulo', true); else if (k === 'ul') blInserir('- ', '', 'Item da lista', true);
+    else if (k === 'b') blInserir('**', '**', 'texto', false); else if (k === 'img') $('bl-img').click();
+    else { var u = (window.prompt('Cole o endereço do link:', 'https://') || '').trim(); if (/^(https?:\/\/\S+\.\S+|\/\S*)$/.test(u)) blInserir('[', '](' + u.replace(/\(/g, '%28').replace(/\)/g, '%29') + ')', 'texto do link', false); else if (u && u !== 'https://') toast('Esse link não parece válido.', true); }
+  });
+  $('bl-tabela').addEventListener('click', function (e) {
+    var ed = e.target.closest('[data-bl-ed]'), ex = e.target.closest('[data-bl-ex]'), id = ed ? ed.dataset.blEd : ex ? ex.dataset.blEx : '', a = BLOG.find(function (x) { return x.id === id; }); if (!a) return;
+    if (ed) { if (!blPodeSair()) return; blAbrir(a); $('bl-form').scrollIntoView({ behavior: 'smooth' }); return; }
+    if (!confirm('Excluir o artigo "' + a.titulo + '"? Não dá para desfazer.')) return;
+    guard(function () { rpCall('DELETE', '/api/admin/blog/' + id, null); if (BL && BL.id === id) { BL = null; BL_SUJO = false; $('bl-form').classList.add('hidden'); } renderBlog(); toast('Artigo excluído.'); });
+  });
+  window.addEventListener('beforeunload', function (e) { if (BL_SUJO) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------- cupons de desconto ----------
   var CUPONS = null;
