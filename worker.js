@@ -39,7 +39,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento', 'envios'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao + Baixar-ebook + Centro-por-livro';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao + Baixar-ebook + Centro-por-livro + Catalogo-Google + Etiqueta-cancelada';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -258,13 +258,14 @@ async function rotear(req, env, url) {
     }
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/etiqueta$/)) && m === 'GET') return etiquetaCorreios(env, r[1], url.searchParams.get('k') || '', null);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/ebooks$/)) && m === 'POST') return json({ pedido: await reenviarEbooks(env, r[1]) });
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/etiqueta-nova$/)) && m === 'POST') return reemitirEtiqueta(req, env, r[1]);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/avisos$/)) && m === 'POST') { const y = await avisarPago(env, r[1], true); if (!y) throw new Falha('Os avisos só saem para pedido pago.', 409); return json({ ok: true, pedido: y }); }
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/envio$/)) && m === 'GET') return dadosEnvio(env, r[1], url.searchParams.get('k') || '', null);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/documento$/))) { if (m === 'POST') return salvarDocEnvio(req, env, r[1], null); if (m === 'GET') { const k = url.searchParams.get('k') || ''; await envioDoPedido(env, r[1], k, null); return pdfDoEnvio(env, r[1], k); } }
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/rastreio$/)) && m === 'POST') return informarRastreio(req, env, r[1], null);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/avaliacao$/)) && m === 'POST') return adminLinkAvaliar(env, r[1]);
     if ((r = p.match(/^\/api\/admin\/avaliacoes\/([\w-]+)\/([\w-]+)$/)) && m === 'PUT') return adminAvaliacao(req, env, r[1], r[2]);
-    if (p === '/api/admin/entrega-avaliacao' && m === 'GET') return json({ frete: await freteDaLoja(env), google: await googleSalvo(env), correios: correiosLigado(env), melhorenvio: !!env.MELHOR_ENVIO_TOKEN });
+    if (p === '/api/admin/entrega-avaliacao' && m === 'GET') return json({ frete: await freteDaLoja(env), google: await googleSalvo(env), verificacao: await verificacaoGoogle(env), correios: correiosLigado(env), melhorenvio: !!env.MELHOR_ENVIO_TOKEN });
     if (p === '/api/admin/blog' && m === 'GET') return json({ artigos: await lerArtigos(env, false) });
     if (p === '/api/admin/blog' && m === 'POST') return adminSalvarArtigo(req, env, '');
     if (p === '/api/admin/blog/imagem' && m === 'POST') return adminImagemBlog(req, env);
@@ -1020,22 +1021,28 @@ async function feedMeta(env) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>' +
     '<title>Soluções Omega Livros</title><link>' + xmlEsc(base) + '</link><description>Catálogo de livros</description>' + itens.join('') + '</channel></rss>';
 }
+// O Google precisa destes endereços para ver as capas e montar a vitrine. O resto da API continua fechado.
+const API_ABERTA = ['/api/midia/', '/api/publico', '/api/estado', '/api/promocao'];
+async function sitemapServicos(env) {
+  const cats = await categoriasServicos(env), l = ['/', '/cadastro-prestador'].concat(cats.length ? ['/servicos'] : [], cats.map((c) => '/servicos/' + c.slug));
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + l.map((u) => '<url><loc>' + xmlEsc(SITE_SERVICOS + u) + '</loc></url>').join('') + '</urlset>';
+}
 async function sitemap(env) {
   const base = siteLivros(env);
   const { autores, livros } = await catalogoPublico(env);
   const artigos = await lerArtigos(env, true);
-  const urls = [base + '/livros']
+  const cats = await categoriasPublicas(env, livros);
+  const urls = [base + '/', base + '/vale-presente', base + '/blog'].concat(cats.length ? [base + '/categorias'] : [], cats.map((c) => base + '/categorias/' + c.slug))
     .concat(livros.filter((x) => x.livro && x.livro.slug && x.livro.ativo !== false && !x.livro.oculto).map((x) => base + '/livros/' + x.livro.slug))
     .concat(autores.filter((a) => a.slug).map((a) => base + '/autores/' + a.slug));
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
     urls.map((u) => '<url><loc>' + xmlEsc(u) + '</loc></url>').join('') +
-    (artigos.length ? '<url><loc>' + xmlEsc(base + '/blog') + '</loc></url>' : '') +
     artigos.map((a) => '<url><loc>' + xmlEsc(base + '/blog/' + a.slug) + '</loc><lastmod>' + xmlEsc(a.atualizado || a.publicado) + '</lastmod></url>').join('') + '</urlset>';
 }
 const HTML_HEADERS = { 'Content-Type': 'text/html; charset=utf-8' };
 function paginaNaoEncontrada(base, o) {
   return new Response('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + escHtml(o.titulo) + ' | Soluções Omega</title></head>' +
-    '<body style="font-family:Arial,sans-serif;text-align:center;padding:60px 20px;color:#0b1f3a"><h1>' + escHtml(o.titulo) + '</h1><p>' + escHtml(o.texto) + '</p><p><a href="' + base + '/livros">Ver todos os livros</a></p></body></html>', { status: 404, headers: HTML_HEADERS });
+    '<body style="font-family:Arial,sans-serif;text-align:center;padding:60px 20px;color:#0b1f3a"><h1>' + escHtml(o.titulo) + '</h1><p>' + escHtml(o.texto) + '</p><p><a href="' + (o.link ? o.link[0] : base + '/livros') + '">' + (o.link ? o.link[1] : 'Ver todos os livros') + '</a></p></body></html>', { status: 404, headers: HTML_HEADERS });
 }
 // Entrega a própria página da livraria (livros.html) com o título, a descrição e as tags de compartilhamento deste item.
 async function paginaComSeo(req, env, m) {
@@ -1137,16 +1144,17 @@ const CSS_BLOG = '*{box-sizing:border-box}body{margin:0;font-family:Inter,system
   'article{max-width:720px;margin:0 auto}article .cp{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin:0 0 26px;display:block}article h2{font-size:26px;line-height:1.3;color:#0b2a4a;margin:38px 0 10px}article h3{font-size:20px;line-height:1.35;color:#0b2a4a;margin:28px 0 8px}article p{margin:0 0 18px}article li{margin:6px 0}article figure{margin:26px 0}article figure img{border-radius:10px;display:block}article blockquote{margin:24px 0;padding:4px 0 4px 20px;border-left:3px solid #f7c52b;font-size:19px}article,.at{overflow-wrap:anywhere}' +
   '.sc{margin-top:52px;border-top:1px solid #dfe5ea;padding-top:26px}.sc h2{font-size:22px;color:#0b2a4a;margin:0 0 18px}.lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px}.lv a{text-decoration:none;color:#1c2733;font-size:15px;line-height:1.4}.lv img{width:100%;height:210px;object-fit:contain;background:#f3f6f8;border-radius:8px;margin-bottom:8px;display:block}.lv b{display:block;color:#0b2a4a}' +
   '.at{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:34px 28px}.at a{text-decoration:none;color:inherit;display:block}.at img,.at .sm{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#e6edf3;display:block;margin-bottom:12px}.at h2,.at h3{font-size:20px;line-height:1.3;color:#0b2a4a;margin:0 0 6px}.at a:hover h2,.at a:hover h3{text-decoration:underline}.at p{margin:0 0 6px;font-size:15.5px;line-height:1.55}.at small{color:#56636f;font-size:14px}.pg{display:flex;justify-content:space-between;margin-top:40px}' +
+  '.bts{display:flex;gap:10px;flex-wrap:wrap}.bt{background:#f7c52b;color:#0b2a4a;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:999px}main li{margin:8px 0}' +
   'footer{background:#0b2a4a;color:#d5dee7;font-size:14px;padding:26px 20px;text-align:center}footer a{color:#fff}a:focus-visible{outline:3px solid #f7c52b;outline-offset:2px}';
 function molduraBlog(env, m, miolo) {
-  const base = siteLivros(env), logo = '/assets/img/logo-livros.png';
+  const base = siteLivros(env), nome = m.servicos ? 'Soluções Omega' : NOME_LOJA, raiz = m.servicos ? base : '', logo = m.servicos ? '/assets/img/logo-solucoes-omega.png' : '/assets/img/logo-livros.png';
   return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escHtml(m.titulo) + '</title>' +
     '<meta name="description" content="' + escHtml(m.desc) + '"><link rel="canonical" href="' + escHtml(m.url) + '">' +
     '<meta name="robots" content="' + (m.noindex ? 'noindex' : 'index, follow, max-image-preview:large') + '">' +
-    '<meta property="og:locale" content="pt_BR"><meta property="og:type" content="' + (m.artigo ? 'article' : 'website') + '"><meta property="og:site_name" content="' + NOME_LOJA + '"><meta property="og:title" content="' + escHtml(m.og || m.titulo) + '"><meta property="og:description" content="' + escHtml(m.desc) + '"><meta property="og:url" content="' + escHtml(m.url) + '">' +
+    '<meta property="og:locale" content="pt_BR"><meta property="og:type" content="' + (m.artigo ? 'article' : 'website') + '"><meta property="og:site_name" content="' + nome + '"><meta property="og:title" content="' + escHtml(m.og || m.titulo) + '"><meta property="og:description" content="' + escHtml(m.desc) + '"><meta property="og:url" content="' + escHtml(m.url) + '">' +
     (m.imagem ? '<meta property="og:image" content="' + escHtml(m.imagem) + '">' : '') + '<meta name="twitter:card" content="' + (m.imagem ? 'summary_large_image' : 'summary') + '">' +
     (m.ld || []).map(jsonLd).join('') + '<style>' + CSS_BLOG + '</style></head><body>' +
-    '<header class="tp"><div><a class="lg" href="/" aria-label="' + NOME_LOJA + ', início"><img src="' + logo + '" alt="' + NOME_LOJA + '" onerror="this.onerror=null;this.src=\'/assets/img/logo-solucoes-omega.png\'"></a><nav aria-label="Principal"><a href="/livros">Livros</a><a href="/blog"' + (m.artigo ? '' : ' aria-current="page"') + '>Blog</a><a href="https://servicos.solucoesomega.com.br/">Serviços</a></nav></div></header>' +
+    '<header class="tp"><div><a class="lg" href="/" aria-label="' + nome + ', início"><img src="' + logo + '" alt="' + nome + '" onerror="this.onerror=null;this.src=\'/assets/img/logo-solucoes-omega.png\'"></a><nav aria-label="Principal"><a href="' + raiz + '/livros">Livros</a>' + [['categorias', '/categorias', 'Categorias'], ['vale', '/vale-presente', 'Vale-presente'], ['blog', '/blog', 'Blog']].map((x) => '<a href="' + raiz + x[1] + '"' + (m.aba === x[0] ? ' aria-current="page"' : '') + '>' + x[2] + '</a>').join('') + '<a href="' + SITE_SERVICOS + '/servicos"' + (m.aba === 'servicos' ? ' aria-current="page"' : '') + '>Serviços</a></nav></div></header>' +
     '<main class="cx">' + miolo + '</main><footer>© ' + new Date().getFullYear() + ' Soluções Omega. <a href="' + base + '/livros">Ver todos os livros</a></footer></body></html>';
 }
 function cartaoArtigo(a, h) {
@@ -1182,7 +1190,7 @@ async function rotaBlog(env, url, p) {
   if (n > total) return paginaNaoEncontrada(base, { titulo: 'Página não encontrada', texto: 'O blog não tem esta página.' });
   const end = (i) => '/blog' + (i > 1 ? '?pagina=' + i : ''), lista = todos.slice((n - 1) * BLOG_POR_PAGINA, n * BLOG_POR_PAGINA);
   const desc = 'Dicas de leitura, novidades dos autores e artigos sobre livros no blog da Soluções Omega.';
-  return new Response(molduraBlog(env, { titulo: 'Blog' + (n > 1 ? ' – página ' + n : '') + ' | ' + NOME_LOJA, desc, url: base + end(n), noindex: !todos.length, ld: [migalhasLd(base, [['Livros', '/livros'], ['Blog', '/blog']])] },
+  return new Response(molduraBlog(env, { titulo: 'Blog' + (n > 1 ? ' – página ' + n : '') + ' | ' + NOME_LOJA, desc, url: base + end(n), aba: 'blog', ld: [migalhasLd(base, [['Livros', '/livros'], ['Blog', '/blog']])] },
     '<h1>Blog</h1><p class="dt">Dicas de leitura, novidades dos autores e artigos sobre livros.</p>' + (lista.length ? '<div class="at">' + lista.map((a) => cartaoArtigo(a, 'h2')).join('') + '</div>' : '<p>Os primeiros artigos chegam em breve.</p>') +
     (total > 1 ? '<nav class="pg" aria-label="Páginas do blog">' + (n > 1 ? '<a href="' + end(n - 1) + '">‹ Mais recentes</a>' : '<span></span>') + (n < total ? '<a href="' + end(n + 1) + '">Mais antigos ›</a>' : '') + '</nav>' : '')), { headers: h });
 }
@@ -1208,11 +1216,11 @@ async function adminSalvarArtigo(req, env, id) {
   const a = Object.assign({ id: id || 'art_' + rand(8), criado: hora }, atual || {}, novo, { slug, status: publicar ? 'publicado' : 'rascunho', atualizado: hora });
   if (publicar && !a.publicado) a.publicado = hora;
   await env.DB.prepare('INSERT INTO artigos (id, slug, status, dados, criado, publicado) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET slug = excluded.slug, status = excluded.status, dados = excluded.dados, publicado = excluded.publicado').bind(a.id, a.slug, a.status, JSON.stringify(a), a.criado, a.publicado || null).run();
-  return json({ ok: true, artigo: a, link: siteLivros(env) + '/blog/' + a.slug });
+  memoInicio = null; return json({ ok: true, artigo: a, link: siteLivros(env) + '/blog/' + a.slug });
 }
 async function adminExcluirArtigo(env, id) {
   const row = await env.DB.prepare('SELECT dados FROM artigos WHERE id = ?').bind(id).first(); if (!row) throw new Falha('Artigo não encontrado.', 404);
-  await env.DB.prepare('DELETE FROM artigos WHERE id = ?').bind(id).run();
+  await env.DB.prepare('DELETE FROM artigos WHERE id = ?').bind(id).run(); memoInicio = null;
   // Apaga só as imagens deste artigo que nenhum outro usa.
   const resto = JSON.stringify(await lerArtigos(env, false)), ids = [...new Set([...row.dados.matchAll(/\/api\/midia\/([a-f0-9]{16,64})/g)].map((x) => x[1]))].filter((x) => !resto.includes(x));
   for (const m of ids) {
@@ -1245,19 +1253,136 @@ function dadosLivroLd(l, a, avs, base) {
   }
   return d;
 }
+// ---------------------------------------------------------------- categorias, vale-presente e página inicial
+// Mesmos gêneros da página da loja, usados enquanto o ADM não salvar uma lista própria em Catálogo.
+const GENEROS_PADRAO = [['suspense', 'Suspense e Policial'], ['romance', 'Romance'], ['educacao', 'Educativos e Acadêmicos'], ['mentalidade', 'Mentalidade e Desenvolvimento'], ['negocios', 'Negócios e Carreira'], ['saude', 'Saúde e Bem-Estar'], ['espiritualidade', 'Espiritualidade e Fé'], ['infantil', 'Infantis e Juvenis'], ['biografia', 'Biografias'], ['autoajuda', 'Autoajuda'], ['ficcao', 'Ficção e Aventura']].map((g) => ({ key: g[0], label: g[1] }));
+async function lerConfigObj(env, chave) {
+  const r = await env.DB.prepare('SELECT dados FROM config WHERE chave = ?').bind(chave).first();
+  try { return JSON.parse(r.dados); } catch (e) { return null; }
+}
+// Só entram categorias com livro à venda e que não foram escondidas no ADM: página vazia atrapalha no Google.
+async function categoriasPublicas(env, livros) {
+  const cat = await lerConfigObj(env, 'catalogo'), ocultos = await lerConfigObj(env, 'ocultos') || [], usados = new Set();
+  return (cat && Array.isArray(cat.generos) && cat.generos.length ? cat.generos : GENEROS_PADRAO).filter((g) => !ocultos.includes('genero:' + g.key)).map((g) => {
+    let slug = slugify(g.label), n = 2; const raiz = slug; while (usados.has(slug)) slug = raiz + '-' + (n++); usados.add(slug);
+    return { slug, nome: g.label, livros: livros.filter((x) => x.livro.slug && x.livro.genero === g.key) };
+  }).filter((c) => c.livros.length);
+}
+function menorPreco(l) {
+  const fm = l.formatos || {}, ps = ['fisico', 'ebook', 'audio'].filter((k) => fm[k] && fm[k].ativo && Number(fm[k].preco) > 0).map((k) => Number(fm[k].preco));
+  return ps.length ? Math.min.apply(null, ps) : Number(l.preco) || 0;
+}
+function cartaoLivro(x, base) {
+  const l = x.livro, preco = menorPreco(l);
+  return '<a href="/livros/' + escHtml(l.slug) + '">' + (imagemPublica(l.capa, base) ? '<img src="' + escHtml(l.capa) + '" alt="Capa do livro ' + escHtml(l.titulo) + '" loading="lazy">' : '') + '<b>' + escHtml(l.titulo) + '</b>' + escHtml(x.autor.nome) + (preco > 0 ? '<br>' + reaisTxt(preco) : '') + '</a>';
+}
+async function paginaCategoria(env, slug) {
+  const base = siteLivros(env), cats = await categoriasPublicas(env, (await catalogoPublico(env)).livros), h = Object.assign({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }, HTML_HEADERS);
+  const lista = (l) => '<ul>' + l.map((c) => '<li><a href="/categorias/' + c.slug + '">' + escHtml(c.nome) + '</a> (' + c.livros.length + (c.livros.length > 1 ? ' livros' : ' livro') + ')</li>').join('') + '</ul>';
+  if (!slug) {
+    if (!cats.length) return paginaNaoEncontrada(base, { titulo: 'Nenhuma categoria ainda', texto: 'As categorias aparecem aqui quando tiverem livros.' });
+    return new Response(molduraBlog(env, { aba: 'categorias', titulo: 'Categorias de livros | ' + NOME_LOJA, desc: 'Encontre livros por categoria na Soluções Omega: ' + cats.map((c) => c.nome).join(', ').slice(0, 100) + '.', url: base + '/categorias', ld: [migalhasLd(base, [['Livros', '/'], ['Categorias', '/categorias']])] },
+      '<h1>Categorias de livros</h1><p class="dt">Escolha um assunto para ver os livros.</p>' + lista(cats)), { headers: h });
+  }
+  const c = cats.find((x) => x.slug === slug); if (!c) return paginaNaoEncontrada(base, { titulo: 'Categoria não encontrada', texto: 'Esta categoria não tem livros no momento.' });
+  const url = base + '/categorias/' + c.slug, outras = cats.filter((x) => x !== c), n = c.livros.length;
+  const desc = n + (n > 1 ? ' livros' : ' livro') + ' de ' + c.nome + ' na Soluções Omega: ' + c.livros.slice(0, 3).map((x) => x.livro.titulo).join(', ').slice(0, 90) + '. Compre online.';
+  return new Response(molduraBlog(env, { aba: 'categorias', titulo: 'Livros de ' + c.nome + ' | ' + NOME_LOJA, desc, url, imagem: imagemPublica(c.livros[0].livro.capa, base), ld: [migalhasLd(base, [['Livros', '/'], ['Categorias', '/categorias'], [c.nome, '/categorias/' + c.slug]]),
+    { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Livros de ' + c.nome, itemListElement: c.livros.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: base + '/livros/' + x.livro.slug })) }] },
+    '<h1>Livros de ' + escHtml(c.nome) + '</h1><p class="dt">' + n + (n > 1 ? ' livros' : ' livro') + ' nesta categoria.</p><div class="lv">' + c.livros.map((x) => cartaoLivro(x, base)).join('') + '</div>' +
+    (outras.length ? '<section class="sc"><h2>Outras categorias</h2>' + lista(outras) + '</section>' : '')), { headers: h });
+}
+function paginaVale(env) {
+  const base = siteLivros(env), b = (v) => '<a class="bt" href="/livros?vale=' + v + '">R$ ' + v + '</a>';
+  const desc = 'Dê um livro de presente e deixe a pessoa escolher. Vale-presente de R$ 10 a R$ 200, com código enviado por e-mail depois do pagamento.';
+  return new Response(molduraBlog(env, { aba: 'vale', titulo: 'Vale-presente de livros | ' + NOME_LOJA, desc, url: base + '/vale-presente', ld: [migalhasLd(base, [['Livros', '/'], ['Vale-presente', '/vale-presente']])] },
+    '<article><h1>Vale-presente de livros</h1><p class="dt">Dê um livro de presente e deixe a pessoa escolher.</p><h2>Escolha o valor</h2><p class="bts">' + [30, 50, 100, 200].map(b).join('') + '</p><p>Prefere outro valor? Na próxima tela você pode digitar de R$ 10 a R$ 200.</p>' +
+    '<h2>Como funciona</h2><ol><li>Escolha o valor e, se quiser, escreva o nome, o e-mail e uma mensagem para quem vai receber.</li><li>Pague com uma das formas disponíveis na loja.</li><li>Assim que o pagamento é aprovado, o código chega por e-mail.</li><li>Quem recebeu escolhe os livros e digita o código no carrinho.</li></ol>' +
+    '<h2>Dúvidas comuns</h2><h3>Vale para qual livro?</h3><p>Para qualquer livro da loja.</p><h3>E se a compra for menor que o valor do vale?</h3><p>O saldo continua no mesmo código, para usar em outra compra.</p><h3>Posso mandar direto para a pessoa?</h3><p>Sim. Informe o e-mail dela na compra. Se deixar em branco, o código vai só para você.</p>' +
+    '<p><a href="/livros">Ver os livros da loja</a> · <a href="/categorias">Ver por categoria</a></p></article>'), { headers: Object.assign({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }, HTML_HEADERS) });
+}
+// Serviços: uma página por categoria que tem prestador aprovado, em servicos.<dominio>/servicos/<categoria>.
+const SITE_SERVICOS = 'https://servicos.solucoesomega.com.br';
+async function categoriasServicos(env) {
+  const rs = await env.DB.prepare("SELECT dados FROM contas WHERE status = 'ativo'").all(), titulos = await titulosCategorias(env), ocultos = await lerConfigObj(env, 'ocultos') || [];
+  const cats = titulos.map((t) => ({ slug: slugify(t), nome: t, itens: [] })), achar = (n) => cats.find((c) => norm(c.nome) === norm(n));
+  rs.results.map((x) => JSON.parse(x.dados)).filter((u) => u.tipo === 'prestador' || u.tipo === 'ambos').forEach((bruto) => {
+    const u = vitrine(bruto, titulos), c = u.cadastro, pf = u.perfil || {}, nome = pf.nome || c.businessName || c.authorName || u.nome, lugar = (cid) => [cid || c.city, c.uf].filter(Boolean).join('/'), com = new Set();
+    u.servicos.forEach((s) => { const k = achar(s.cat); if (!k || ocultos.includes('servico:' + s.titulo)) return; com.add(k); k.itens.push({ nome, titulo: s.titulo, desc: s.desc, preco: s.preco, lugar: lugar(s.cidade), whats: s.whats || u.whats }); });
+    (c.categorias || []).forEach((n) => { const k = achar(n); if (!k || com.has(k)) return; com.add(k); k.itens.push({ nome, titulo: (c.especialidades || []).join(', '), desc: pf.bio || c.bio || u.desc, preco: '', lugar: lugar(''), whats: pf.whats || u.whats }); });
+  });
+  return cats.filter((c, i) => c.itens.length && cats.findIndex((x) => x.slug === c.slug) === i);
+}
+async function paginaServicos(env, slug) {
+  const cats = await categoriasServicos(env), h = Object.assign({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }, HTML_HEADERS);
+  const lista = (l) => '<ul>' + l.map((c) => '<li><a href="/servicos/' + c.slug + '">' + escHtml(c.nome) + '</a></li>').join('') + '</ul>', c = slug && cats.find((x) => x.slug === slug);
+  if (slug ? !c : !cats.length) return paginaNaoEncontrada(siteLivros(env), { titulo: 'Categoria não encontrada', texto: 'Esta categoria não tem prestadores no momento.', link: [SITE_SERVICOS + '/', 'Ver o site de serviços'] });
+  if (!slug) return new Response(molduraBlog(env, { servicos: true, aba: 'servicos', titulo: 'Serviços por categoria | Soluções Omega', desc: 'Encontre prestadores aprovados pela Soluções Omega em ' + cats.map((x) => x.nome).join(', ').slice(0, 95) + '.', url: SITE_SERVICOS + '/servicos', ld: [migalhasLd(SITE_SERVICOS, [['Início', '/'], ['Serviços', '/servicos']])] },
+    '<h1>Serviços por categoria</h1><p class="dt">Escolha o que você precisa para ver os prestadores.</p>' + lista(cats)), { headers: h });
+  const outras = cats.filter((x) => x !== c), nomes = [...new Set(c.itens.map((i) => i.nome))], corta = (t) => { t = textoPuro(t); return t.length > 260 ? t.slice(0, 259).replace(/\s+\S*$/, '') + '…' : t; };
+  const zap = (i) => { const w = soNum(i.whats); return w.length < 10 ? '' : '<p><a class="bt" rel="noopener nofollow" target="_blank" href="https://wa.me/' + (w.length <= 11 ? '55' : '') + w + '?text=' + encodeURIComponent('Olá ' + i.nome + ', vi seu perfil na Soluções Omega!') + '">Falar no WhatsApp</a></p>'; };
+  return new Response(molduraBlog(env, { servicos: true, aba: 'servicos', titulo: c.nome + ': prestadores | Soluções Omega', desc: c.nome + ' na Soluções Omega: ' + nomes.slice(0, 3).join(', ').slice(0, 90) + '. Veja os serviços e fale direto com o prestador.', url: SITE_SERVICOS + '/servicos/' + c.slug, ld: [migalhasLd(SITE_SERVICOS, [['Início', '/'], ['Serviços', '/servicos'], [c.nome, '/servicos/' + c.slug]])] },
+    '<h1>' + escHtml(c.nome) + '</h1><p class="dt">Prestadores aprovados pela Soluções Omega.</p>' + c.itens.map((i) => '<section class="sc"><h2>' + escHtml(i.titulo || i.nome) + '</h2><p><strong>' + escHtml(i.nome) + '</strong>' + (i.lugar ? ' · ' + escHtml(i.lugar) : '') + (i.preco ? ' · ' + escHtml(i.preco) : '') + '</p>' + (i.desc ? '<p>' + escHtml(corta(i.desc)) + '</p>' : '') + zap(i) + '</section>').join('') +
+    (outras.length ? '<section class="sc"><h2>Outras categorias</h2>' + lista(outras) + '</section>' : '')), { headers: h });
+}
+// Página inicial da loja: o Worker acrescenta links prontos para categorias, autores e artigos, sem depender de JavaScript.
+let memoInicio = null;
+async function extrasInicio(env) {
+  if (memoInicio && Date.now() - memoInicio.em < 60000) return memoInicio;
+  const base = siteLivros(env), { livros, autores } = await catalogoPublico(env), cats = await categoriasPublicas(env, livros), arts = (await lerArtigos(env, true)).slice(0, 3), v = await verificacaoGoogle(env);
+  const comLivro = new Set(livros.map((x) => x.autor.id)), aut = autores.filter((a) => a.slug && comLivro.has(a.id)).slice(0, 40);
+  const links = (t, l) => l.length ? '<div><h3>' + t + '</h3><p>' + l.join(' · ') + '</p></div>' : '';
+  const secao = '<section id="sec-descobrir" aria-label="Descubra mais"><div class="wrap">' +
+    '<h2>Do nosso blog</h2>' + (arts.length ? '<div class="ds-art">' + arts.map((a) => '<a href="/blog/' + a.slug + '"><strong>' + escHtml(a.titulo) + '</strong><span>' + escHtml(resumoBlog(a)) + '</span></a>').join('') + '</div>' : '') + '<p><a href="/blog">Ver o blog</a></p>' +
+    '<div class="ds-lk">' + links('Livros por categoria', cats.map((c) => '<a href="/categorias/' + c.slug + '">' + escHtml(c.nome) + '</a>')) + links('Autores', aut.map((a) => '<a href="/autores/' + a.slug + '">' + escHtml(a.nome) + '</a>')) + links('Veja também', ['<a href="/vale-presente">Vale-presente de livros</a>', '<a href="' + SITE_SERVICOS + '/servicos">Serviços por categoria</a>']) + '</div></div></section>';
+  const t = 'Livros — Soluções Omega Marketplace', d = 'Um universo de livros para inspirar, aprender e transformar sua vida. Compre com segurança e receba em todo o Brasil.';
+  const cabeca = (/\.html$/.test(v) || !v ? '' : '<meta name="google-site-verification" content="' + escHtml(v) + '">') + '<meta property="og:locale" content="pt_BR"><meta property="og:type" content="website"><meta property="og:site_name" content="' + NOME_LOJA + '"><meta property="og:title" content="' + t + '"><meta property="og:description" content="' + d + '"><meta property="og:url" content="' + base + '/"><meta property="og:image" content="' + base + '/assets/img/logo-livros.png">' +
+    jsonLd({ '@context': 'https://schema.org', '@type': 'WebSite', name: NOME_LOJA, url: base + '/', inLanguage: 'pt-BR' });
+  return memoInicio = { em: Date.now(), secao, cabeca, marca: (await sha(secao + cabeca)).slice(0, 12) };
+}
+async function paginaInicio(req, env, url) {
+  const alvo = new URL('/livros' + url.search, url), h = new Headers(req.headers), tinha = h.get('If-None-Match') || ''; h.delete('If-None-Match'); h.delete('If-Modified-Since');
+  let x; try { x = await extrasInicio(env); } catch (e) { console.error('página inicial', e && e.stack || e); return env.ASSETS.fetch(new Request(alvo, req)); }
+  const res = await env.ASSETS.fetch(new Request(alvo, { method: req.method, headers: h }));
+  if (res.status !== 200) return res;
+  // A etiqueta de versão junta a do arquivo com a do conteúdo acrescentado: o navegador só baixa de novo se algo mudou.
+  const et = (res.headers.get('ETag') || '').replace(/^W\/|"/g, ''), nova = et ? 'W/"' + et + '-' + x.marca + '"' : '', cab = new Headers(res.headers);
+  cab.delete('ETag'); cab.delete('Last-Modified'); cab.delete('Content-Length'); if (nova) cab.set('ETag', nova);
+  if (nova && tinha.split(',').some((e) => e.trim() === nova)) { if (res.body) await res.body.cancel(); return new Response(null, { status: 304, headers: cab }); }
+  return new HTMLRewriter().on('head', { element(el) { el.append(x.cabeca, { html: true }); } }).on('body > footer', { element(el) { el.before(x.secao, { html: true }); } }).transform(new Response(res.body, { status: 200, headers: cab }));
+}
+// ADM > Avaliações e Google: aceita a etiqueta <meta> inteira, só o código ou o nome do arquivo google....html.
+async function verificacaoGoogle(env) { const d = await lerConfigObj(env, 'google'); return (d && d.verificacao) || ''; }
+function lerVerificacao(v) {
+  v = String(v || '').trim(); if (!v) return '';
+  if (/^google-site-verification=/i.test(v)) throw new Falha('Este é o código do tipo DNS. Ele vai no Cloudflare, em DNS > Records, como registro TXT, e não aqui.');
+  const m = /content\s*=\s*["']([^"']+)["']/i.exec(v), c = (m ? m[1] : v).trim();
+  if (/^google[a-z0-9]{8,40}\.html$/.test(c) || /^[\w-]{20,100}$/.test(c)) return c;
+  throw new Falha('Não reconheci o código. Copie no Search Console a etiqueta HTML inteira, que começa com <meta name="google-site-verification".');
+}
 async function rotaSeo(req, env, url) {
-  const p = url.pathname.replace(/\/+$/, '');
+  const p = url.pathname.replace(/\/+$/, ''), host = (url.hostname || '').toLowerCase(), servicos = host.startsWith('servicos.');
+  const categoria = /^\/categorias(?:\/([a-z0-9-]+))?$/.exec(p), vale = p === '/vale-presente', inicio = p === '/livros' || (p === '' && host.startsWith('livros.')), prova = /^\/google[a-z0-9]{8,40}\.html$/.test(p), serv = /^\/servicos(?:\/([a-z0-9-]+))?$/.exec(p);
   const pagina = /^\/(livros|autores)\/([a-z0-9-]+)$/.exec(p);
   const xml = ['/feed-meta.xml', '/catalogo-meta.xml', '/sitemap.xml', '/robots.txt'].includes(p);
   const blog = /^\/blog(\/[a-z0-9-]+)?$/.test(p);
-  if (!pagina && !xml && !blog) return null;
+  if (!pagina && !xml && !blog && !categoria && !vale && !inicio && !prova && !serv) return null;
   if (!env.DB) return null;
+  // As páginas da livraria moram em um endereço só.
+  if (servicos && (pagina || categoria || vale || inicio)) return Response.redirect(siteLivros(env) + (inicio ? '/' : p) + url.search, 301);
+  if (inicio && !['GET', 'HEAD'].includes(req.method)) return null;
+  if (serv && host.startsWith('livros.')) return Response.redirect(SITE_SERVICOS + p, 301);
   await garantirSchema(env);
+  if (serv) return paginaServicos(env, serv[1] || '');
+  if (inicio) return paginaInicio(req, env, url);
+  if (categoria) return paginaCategoria(env, categoria[1] || '');
+  if (vale) return paginaVale(env);
+  if (prova) { const v = await verificacaoGoogle(env); return p === '/' + v ? new Response('google-site-verification: ' + v, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) : null; }
   if (blog) return rotaBlog(env, url, p);
   if (p === '/catalogo-meta.xml') return Response.redirect(siteLivros(env) + '/feed-meta.xml', 301);
   if (p === '/feed-meta.xml') return new Response(await feedMeta(env), { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
-  if (p === '/sitemap.xml') return new Response(await sitemap(env), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
-  if (p === '/robots.txt') return new Response('User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ' + siteLivros(env) + '/sitemap.xml\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  if (p === '/sitemap.xml') return new Response(servicos ? await sitemapServicos(env) : await sitemap(env), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+  if (p === '/robots.txt') return new Response('User-agent: *\nAllow: /\n' + API_ABERTA.map((x) => 'Allow: ' + x + '\n').join('') + 'Disallow: /api/\n\nSitemap: ' + (servicos ? SITE_SERVICOS : siteLivros(env)) + '/sitemap.xml\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   if (pagina[1] === 'livros') return paginaLivroHtml(req, env, pagina[2]);
   return paginaAutorHtml(req, env, pagina[2]);
 }
@@ -2445,6 +2570,7 @@ async function espelharEnvios(env, p) {
   }
 }
 // Código de rastreio digitado pelo vendedor (autorId) ou pela equipe (autorId = null).
+const LIMPAR_RASTREIO = ['rastreioEventos', 'rastreioUltimo', 'rastreioAlerta', 'rastreioErro', 'melhorEnvio', 'etiquetaCancelada'];
 async function informarRastreio(req, env, pedidoId, autorId) {
   const b = await corpo(req), cod = String(b.codigo || '').toUpperCase().replace(/\s+/g, '');
   if (!/^[A-Z0-9-]{6,40}$/.test(cod)) throw new Falha('Código de rastreio inválido. Use só letras e números, como está no comprovante.');
@@ -2456,7 +2582,7 @@ async function informarRastreio(req, env, pedidoId, autorId) {
   if (!['pago', 'enviado', 'entregue'].includes(p.status)) throw new Falha(p.status === 'cancelado' ? 'Este pedido foi cancelado.' : 'O pagamento deste pedido ainda não foi confirmado.', 409);
   if (e.status === 'entregue') throw new Falha('Este envio já foi entregue.', 409);
   if (e.rastreio !== cod || e.status === 'pendente') {
-    ['rastreioEventos', 'rastreioUltimo', 'rastreioAlerta', 'rastreioErro', 'melhorEnvio'].forEach((k) => delete e[k]);
+    LIMPAR_RASTREIO.forEach((k) => delete e[k]);
     e.rastreio = cod; e.status = 'enviado'; e.informadoEm = agora(); e.informadoPor = autorId === null ? 'equipe' : 'vendedor';
     await mudarStatusAuto(env, p, statusDosEnvios(p), 'Código de rastreio informado');
     await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run();
@@ -2492,9 +2618,10 @@ function linkGoogle(v) {
 }
 async function googleSalvo(env) { const r = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'google'").first(); try { return linkGoogle(JSON.parse(r.dados).link); } catch (e) { return ''; } }
 async function salvarGoogle(req, env) {
-  const v = texto(((await corpo(req)).dados || {}).link, 500).trim(), link = linkGoogle(v);
+  const b = (await corpo(req)).dados || {}, antes = await lerConfigObj(env, 'google') || {}, v = texto('link' in b ? b.link : antes.link, 500).trim(), link = linkGoogle(v);
   if (v && !link) throw new Falha('Este não parece um link do Google. Copie em Perfil da Empresa > Pedir avaliações.');
-  await gravarConfigObj(env, 'google', { link }); return json({ dados: { link } });
+  const d = { link, verificacao: 'verificacao' in b ? lerVerificacao(texto(b.verificacao, 500)) : antes.verificacao || '' };
+  await gravarConfigObj(env, 'google', d); memoInicio = null; return json({ dados: d });
 }
 async function pedidoParaAvaliar(env, id, token) {
   const row = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first(), p = row ? JSON.parse(row.dados) : null;
@@ -2596,9 +2723,13 @@ async function rastrearCorreiosPedido(env, p) {
   const devolvido = ev.find((e) => /entregue ao remetente|devolvid/i.test(e.descricao || ''));
   if (devolvido && !entregue) p.rastreioAlerta = devolvido.descricao;
   if (entregue) return { novo: 'entregue', motivo: 'Correios: ' + entregue.descricao };
-  if (ev.length) return { novo: 'enviado', motivo: 'Correios: ' + (ev[0].descricao || 'objeto postado') };
-  return {};
+  // "Etiqueta emitida" e "Etiqueta cancelada" são registros da pré-postagem: o pacote ainda não foi postado.
+  const postado = ev.filter((e) => !eventoDeEtiqueta(e));
+  p.etiquetaCancelada = !postado.length && ev.some((e) => /cancelad/i.test(e.descricao || ''));
+  if (postado.length) return { novo: 'enviado', motivo: 'Correios: ' + (postado[0].descricao || 'objeto postado') };
+  return ev.length ? { soEtiqueta: true } : {};
 }
+function eventoDeEtiqueta(e) { return /^\s*etiqueta\b/i.test(e.descricao || ''); }
 
 // Melhor Envio: procura a etiqueta pelo código (protocolo, rastreio ou id) e lê o status.
 const ME_ST = { posted: 'enviado', delivered: 'entregue' };
@@ -2654,7 +2785,7 @@ async function atualizarRastreios(env, limite) {
     for (const { alvo, r } of consultas) {
       const e = Array.isArray(p.envios) ? p.envios.find((x) => x.k === alvo.k) : p;
       if (!e || String(e.rastreio || '') !== String(alvo.rastreio)) continue;
-      ['rastreioEventos', 'rastreioUltimo', 'rastreioAlerta', 'melhorEnvio'].forEach((k) => { if (alvo[k] !== undefined) e[k] = alvo[k]; });
+      ['rastreioEventos', 'rastreioUltimo', 'rastreioAlerta', 'melhorEnvio', 'etiquetaCancelada'].forEach((k) => { if (alvo[k] !== undefined) e[k] = alvo[k]; });
       if (r.erro && e.prepostagem && e.status === 'pendente') continue;   // registrado, mas ainda não postado
       if (r.erro) { e.rastreioErro = r.erro; res.erros.push(p.id + ': ' + r.erro); } else delete e.rastreioErro;
       await aplicarStatusRastreio(env, p, e, r);
@@ -2667,6 +2798,11 @@ async function atualizarRastreios(env, limite) {
 }
 
 async function aplicarStatusRastreio(env, p, e, r) {
+  // Versões antigas marcavam "Enviado" só porque a etiqueta foi emitida ou cancelada: volta para "aguardando postagem".
+  if (r.soEtiqueta && e !== p && e.prepostagem && !e.informadoPor && e.status === 'enviado') {
+    e.status = 'pendente';
+    if (p.status === 'enviado' && /etiqueta (emitida|cancelada)/i.test((p.statusAuto && p.statusAuto.motivo) || '')) { p.status = 'pago'; p.statusAuto = { status: 'pago', motivo: 'Etiqueta ainda não postada nos Correios', em: agora() }; }
+  }
   if (!r.novo) return;
   if (e === p) { await mudarStatusAuto(env, p, r.novo, r.motivo); return; }
   const era = e.status;
@@ -3195,6 +3331,42 @@ async function correiosEnviar(env, metodo, caminho, corpoReq) {
   }
 }
 function foneCorreios(v) { const n = soNum(v).replace(/^55(?=\d{10,11}$)/, ''); return /^\d{2}9\d{8}$/.test(n) ? { dddCelular: n.slice(0, 2), celular: n.slice(2) } : /^\d{10}$/.test(n) ? { dddTelefone: n.slice(0, 2), telefone: n.slice(2) } : {}; }
+// Os Correios já cancelaram etiquetas com pontuação tipográfica (travessão, aspas curvas) na declaração de conteúdo.
+function textoCorreios(v, n) {
+  return String(v == null ? '' : v).normalize('NFC').replace(/[\u2010-\u2015\u2212|]/g, '-').replace(/[\u2018\u2019\u201A\u2032]/g, "'").replace(/[\u201C-\u201E\u2033]/g, '"').replace(/\u2026/g, '...').replace(/[\u2022\u00B7]/g, '-')
+    .replace(/[^\x20-\x7E\u00C0-\u00FF\u00AA\u00BA]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n).trim();
+}
+// Etiqueta nova no lugar da que os Correios cancelaram. Só sai com clique no ADM e depois de conferir o cancelamento.
+async function reemitirEtiqueta(req, env, id) {
+  const k = String((await corpo(req)).envio || ''), { p, e } = await envioDoPedido(env, id, k, null);
+  if (!e || !e.prepostagem || !e.prepostagem.codigo || e.rastreio !== e.prepostagem.codigo) throw new Falha('Este envio não tem etiqueta criada pelo site.', 409);
+  if (!['pago', 'enviado'].includes(p.status) || e.status === 'entregue') throw new Falha('Este pedido não está aguardando envio.', 409);
+  const velho = e.rastreio, visto = { rastreio: velho }, r = await rastrearCorreiosPedido(env, visto);
+  if (r.erro) throw new Falha('Não consegui conferir a etiqueta nos Correios agora: ' + r.erro, 503);
+  if (!visto.etiquetaCancelada) throw new Falha('A etiqueta ' + velho + ' não está cancelada nos Correios. Use a que já existe.', 409);
+  const centro = await centroEnvio(env), pacote = (doCentro(centro, p, e) ? mesmoPacote(centro, p, e) : [e]).map((x) => x.k), vez = agora();
+  // Trava curta: dois cliques ou duas telas não criam duas etiquetas.
+  const preso = await mudarPedido(env, id, (x) => {
+    const y = (x.envios || []).find((z) => z.k === k);
+    if (!y || y.rastreio !== velho || (y.reemitindo && Date.now() - Date.parse(y.reemitindo) < 120000)) return false;
+    y.reemitindo = vez;
+  });
+  if (!preso) throw new Falha('Já há uma etiqueta nova sendo criada para este envio. Atualize a tela em um minuto.', 409);
+  let nova;
+  try { nova = await criarPrePostagem(env, p, e); }
+  catch (x) { await mudarPedido(env, id, (z) => { const y = (z.envios || []).find((w) => w.k === k); if (!y) return false; delete y.reemitindo; }); throw x; }
+  const novo = await mudarPedido(env, id, (x) => {
+    (x.envios || []).forEach((y) => {
+      if (!pacote.includes(y.k)) return;
+      LIMPAR_RASTREIO.concat('reemitindo', 'informadoEm', 'informadoPor').forEach((c) => delete y[c]);
+      y.etiquetasCanceladas = (y.etiquetasCanceladas || []).concat({ codigo: velho, em: vez }).slice(-10);
+      y.prepostagem = nova; y.rastreio = nova.codigo; y.status = 'pendente';
+    });
+    if (x.status === 'enviado' && !statusDosEnvios(x)) x.status = 'pago';
+  });
+  try { await espelharEnvios(env, novo); } catch (x) { console.error('espelhar envios', x); }
+  return json({ ok: true, pedido: novo, codigo: nova.codigo });
+}
 async function criarPrePostagem(env, p, e) {
   if (!correiosLigado(env)) throw new Falha('Correios ainda não configurado no Worker.');
   if (/^n/i.test(String(env.CORREIOS_PREPOSTAGEM || ''))) throw new Falha('Pré-postagem desligada em CORREIOS_PREPOSTAGEM.');
@@ -3209,10 +3381,10 @@ async function criarPrePostagem(env, p, e) {
   if (!(r.cidade || ce.cidade)) falta.push('cidade'); if (!(r.uf || ce.uf)) falta.push('UF');
   if (falta.length) throw new Falha('Faltam dados do remetente' + (e.autor ? ' (' + e.autor + ')' : '') + ': ' + falta.join(', ') + '. Se o livro sai do centro de distribuição, marque em Logística Correios.');
   const juntos = cd ? mesmoPacote(cd, p, e) : [e];
-  const itens = (p.itens || []).filter((i) => ehFisico(i) && juntos.some((x) => String(i.autorId) === x.autorId && x.livros.includes(i.livroId))), pac = (await correiosPacotes(env, itens))[0], lim = (v, n) => texto(v, n).trim();
+  const itens = (p.itens || []).filter((i) => ehFisico(i) && juntos.some((x) => String(i.autorId) === x.autorId && x.livros.includes(i.livroId))), pac = (await correiosPacotes(env, itens))[0], lim = textoCorreios;
   const q = await correiosEnviar(env, 'POST', '/prepostagem/v1/prepostagens', {
     remetente: { nome: lim(r.nome, 50), cpfCnpj: r.doc, endereco: { cep: r.cep, logradouro: lim(rua, 50), numero: num.toUpperCase().replace('SN', 'S/N'), bairro: lim(bairro, 30), cidade: lim(ce.cidade || r.cidade, 30), uf: String(ce.uf || r.uf).toUpperCase() } },
-    destinatario: { nome: lim(t.nome, 50), ...(t.doc ? { cpfCnpj: t.doc } : {}), ...(p.cliente.email ? { email: lim(p.cliente.email, 50) } : {}), ...foneCorreios(t.whats), endereco: { cep: t.cep, logradouro: lim(t.rua, 50), numero: lim(t.num, 6) || 'S/N', ...(t.comp ? { complemento: lim(t.comp, 30) } : {}), bairro: lim(t.bairro, 30) || 'Centro', cidade: lim(t.cidade, 30), uf: String(t.uf).toUpperCase(), regiao: String(t.uf).toUpperCase() } },
+    destinatario: { nome: lim(t.nome, 50), ...(t.doc ? { cpfCnpj: t.doc } : {}), ...(p.cliente.email ? { email: texto(p.cliente.email, 50).trim() } : {}), ...foneCorreios(t.whats), endereco: { cep: t.cep, logradouro: lim(t.rua, 50), numero: lim(t.num, 6) || 'S/N', ...(t.comp ? { complemento: lim(t.comp, 30) } : {}), bairro: lim(t.bairro, 30) || 'Centro', cidade: lim(t.cidade, 30), uf: String(t.uf).toUpperCase(), regiao: String(t.uf).toUpperCase() } },
     codigoServico: servico, pesoInformado: String(pac.peso), codigoFormatoObjetoInformado: '2', alturaInformada: String(pac.altura), larguraInformada: String(pac.largura), comprimentoInformado: String(pac.comprimento),
     cienteObjetoNaoProibido: '1', pedidoExternoOrigem: p.id,
     itensDeclaracaoConteudo: m.itens.map((i) => ({ conteudo: lim('Livro: ' + i.titulo, 60), quantidade: String(i.qtd), valor: Math.max(0.01, i.valor).toFixed(2) })),
@@ -3227,6 +3399,7 @@ async function etiquetaCorreios(env, id, k, autorId) {
   const { p, e } = await envioDoPedido(env, id, k, autorId), pre = e && e.prepostagem;
   if (!pre || !pre.id) throw new Falha('Este envio não está registrado nos Correios.', 404);
   if (p.status === 'cancelado') throw new Falha('Este pedido foi cancelado.', 409);
+  if (e.etiquetaCancelada) throw new Falha('Os Correios cancelaram esta etiqueta. No ADM, em Pedidos de livros, clique em "Gerar nova etiqueta".', 409);
   let recibo = pre.recibo || '', msg = '';
   for (let t = 0; t < 5; t++) {
     if (!recibo) {

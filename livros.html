@@ -7,6 +7,7 @@
 <link rel="icon" href="/assets/img/logo-livros.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/img/logo-livros.png">
 <meta name="description" content="Um universo de livros para inspirar, aprender e transformar sua vida. Compre com segurança e receba em todo o Brasil.">
+<link rel="canonical" href="https://livros.solucoesomega.com.br/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -316,6 +317,7 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
 .az-add[disabled]{opacity:.55;cursor:not-allowed}
 #faixa-promo{background:#0b2a4a;color:#fff;font-size:14px;text-align:center;padding:9px 16px;display:flex;gap:6px 14px;align-items:center;justify-content:center;flex-wrap:wrap}
 #faixa-promo[hidden]{display:none}#faixa-promo span{display:inline;padding:0}#faixa-promo button{border:0;border-radius:999px;background:var(--gold);color:#0b1f3a;font:inherit;font-weight:700;font-size:13px;padding:6px 14px;cursor:pointer;width:auto}
+#sec-descobrir{padding:34px 0;background:#fff}#sec-descobrir h2{color:var(--primary);font-size:24px;margin-bottom:14px}#sec-descobrir h3{color:var(--primary);font-size:15px;margin-bottom:6px}#sec-descobrir p{margin:0 0 14px}#sec-descobrir p a{color:var(--primary-light);text-decoration:underline;display:inline-block;padding:3px 0}.ds-art{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:12px}.ds-art a{border:1px solid var(--border);border-radius:12px;padding:16px}.ds-art strong{display:block;color:var(--primary);margin-bottom:6px}.ds-art span{font-size:14px;color:var(--muted)}.ds-lk{margin-top:18px}
 #sec-vale{padding:28px 0;background:#fff}
 .vale-in{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 #sec-vale .vale-in{background:#fff7dc;border-radius:16px;padding-top:22px;padding-bottom:22px}
@@ -478,6 +480,7 @@ footer{background:var(--primary);color:rgba(255,255,255,.75);padding:48px 0 24px
   body > #sec-destaques-sem { order: 7; }
   #sec-maisvendidos { order: 8; background: #fff; padding: 30px 16px; }
   body > .oferta-banner { order: 9; }
+  body > #sec-descobrir { order: 12; }
   body > footer { order: 30; }
   /* página própria do livro / do autor (/livros/<slug>, /autores/<slug>): logo abaixo do menu, antes do rodapé */
   body > #pagina-especial { order: 2; }
@@ -653,7 +656,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
         <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
         <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener" class="active" aria-current="page">Produtos</a>
-        <a href="#sec-vale" data-vale-abrir="50">Vale presente</a>
+        <a href="/vale-presente">Vale presente</a>
         <a href="/blog">Blog</a>
       </div>
       <div class="omh-extra">
@@ -671,7 +674,7 @@ header.site.omh .omh-burger span{display:block;width:22px;height:2px;background:
   <a href="https://servicos.solucoesomega.com.br/#checkin">Check-in</a>
   <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
   <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
-  <a href="#sec-vale" data-vale-abrir="50">🎁 Vale presente</a>
+  <a href="/vale-presente">🎁 Vale presente</a>
   <a href="/blog">Blog</a>
   <a href="/painel-prestador.html">Entrar / Cadastrar</a>
   <a href="/painel-prestador.html">Acessar o painel</a>
@@ -858,7 +861,7 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
 <section id="sec-vale" aria-label="Vale presente">
   <div class="wrap vale-in">
     <div class="vale-arte" aria-hidden="true">🎁</div>
-    <div class="vale-txt"><h2>Vale presente de livros</h2><p>Dê um livro de presente e deixe a pessoa escolher. O código chega por e-mail assim que o pagamento for aprovado.</p></div>
+    <div class="vale-txt"><h2>Vale presente de livros</h2><p>Dê um livro de presente e deixe a pessoa escolher. O código chega por e-mail assim que o pagamento for aprovado. <a href="/vale-presente" style="text-decoration:underline;font-weight:600">Veja como funciona</a></p></div>
     <div class="vale-valores"><button type="button" data-vale-abrir="30">R$ 30</button><button type="button" data-vale-abrir="50">R$ 50</button><button type="button" data-vale-abrir="100">R$ 100</button><button type="button" data-vale-abrir="200">R$ 200</button><button type="button" data-vale-abrir="50" class="vale-outro">Outro valor</button></div>
   </div>
 </section>
@@ -930,7 +933,9 @@ window.omegaProbeBanners=function(prefix,cb){var found=[],n=1,exts=['jpg','png',
         <h4>Navegação</h4>
         <a href="https://servicos.solucoesomega.com.br/">Início</a>
         <a href="https://servicos.solucoesomega.com.br/">Serviços</a>
-        <a href="https://livros.solucoesomega.com.br/livros.html">Livros</a>
+        <a href="/livros">Livros</a>
+        <a href="/categorias">Categorias</a>
+        <a href="/vale-presente">Vale presente</a>
         <a href="/blog">Blog</a>
         <a href="https://solucoesomega.com.br/" target="_blank" rel="noopener">Produtos</a>
       </div>
@@ -2261,6 +2266,12 @@ var Loja = (function () {
   function valeMarca() { document.querySelectorAll('#vale-modal [data-vv]').forEach(function (b) { b.classList.toggle('on', b.dataset.vv === $('vv-valor').value.trim()); }); }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-vale-abrir]'); if (b) { e.preventDefault(); comprarVale(parseFloat(b.dataset.valeAbrir) || 0); } });
   // Faixa de promoção no topo: cupom marcado no Painel ADM com "Anunciar no topo da loja".
+  // Vindo da página /vale-presente: abre a compra já com o valor escolhido.
+  setTimeout(function () {
+    var v = new URLSearchParams(location.search).get('vale'); if (v === null) return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    comprarVale(Math.min(200, Math.max(10, parseFloat(v) || 50)));
+  }, 0);
   function faixaPromo() {
     fetch('/api/promocao').then(function (r) { return r.json(); }).then(function (d) {
       var p = d && d.promocao, f = $('faixa-promo'); if (!p || !f) return;

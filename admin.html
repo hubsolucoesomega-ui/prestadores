@@ -899,6 +899,8 @@ function FreteForm(host, opts) {
           <div class="card-h"><h3>Google Meu Negócio</h3></div>
           <div class="field"><label for="gg-link">Link para pedir avaliações</label><input id="gg-link" type="url" maxlength="500" placeholder="https://g.page/r/.../review"><div class="hint">No Google, abra o seu Perfil da Empresa, toque em "Pedir avaliações" e copie o link. Depois que o cliente avalia a compra no site, aparece o botão "Avaliar no Google" com este link. Deixe vazio para desligar.</div></div>
           <button class="btn btn-navy" type="button" id="gg-salvar" style="margin-top:12px">Salvar link do Google</button>
+          <div class="field" style="margin-top:18px"><label for="gg-ver">Código de verificação do Search Console</label><input id="gg-ver" maxlength="500" placeholder='&lt;meta name="google-site-verification" content="..."&gt;'><div class="hint">Cole a etiqueta HTML inteira que o Search Console mostra. Ela vale para livros.solucoesomega.com.br. Se escolher a verificação por DNS, deixe vazio: o código vai no Cloudflare.</div></div>
+          <button class="btn btn-navy" type="button" id="gg-ver-salvar" style="margin-top:12px">Salvar código</button>
           <div class="hint" style="margin-top:10px">O Google só aceita avaliação publicada pelo próprio cliente, na conta dele. Ele também proíbe oferecer desconto ou brinde em troca e pedir só a quem gostou, por isso o botão aparece para todas as notas.</div>
         </div>
         <div class="card"><div class="card-h"><h3>Avaliações recebidas</h3></div><div id="gg-lista"></div></div>
@@ -2539,7 +2541,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   function avisoMe() { return LOJA && !LOJA.melhorenvio ? 'Ainda falta o MELHOR_ENVIO_TOKEN no Cloudflare: sem ele, esta opção não aparece para o comprador.' : ''; }
   function renderFrete() {
     var primeira = !LOJA; if (!lerLoja() || !primeira) return;   // depois de carregada, a tela não é refeita por cima do que está sendo editado
-    frForm = FreteForm($('fr-form'), { avisoMe: avisoMe() }); frForm.set(LOJA.frete); $('gg-link').value = LOJA.google || '';
+    frForm = FreteForm($('fr-form'), { avisoMe: avisoMe() }); frForm.set(LOJA.frete); $('gg-link').value = LOJA.google || ''; $('gg-ver').value = LOJA.verificacao || '';
   }
   // Correios: pergunta ao servidor se a senha da API e o cartão de postagem funcionam.
   function correiosAdmin(method, path) {
@@ -2552,6 +2554,9 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if (guard(function () { LOJA.frete = rpCall('PUT', '/api/admin/config/frete', { dados: frForm.get() }).dados; })) { toast('Formas de entrega salvas.'); frForm.set(LOJA.frete); }
   };
   // ---------- avaliações e Google Meu Negócio ----------
+  $('gg-ver-salvar').onclick = function () {
+    if (guard(function () { var g = rpCall('PUT', '/api/admin/config/google', { dados: { verificacao: $('gg-ver').value.trim() } }).dados; if (LOJA) LOJA.verificacao = g.verificacao; $('gg-ver').value = g.verificacao; })) toast($('gg-ver').value ? 'Código salvo. Agora clique em Verificar no Search Console.' : 'Código removido.');
+  };
   $('gg-salvar').onclick = function () {
     if (guard(function () { var g = rpCall('PUT', '/api/admin/config/google', { dados: { link: $('gg-link').value.trim() } }).dados; if (LOJA) LOJA.google = g.link; $('gg-link').value = g.link; })) toast($('gg-link').value ? 'Botão do Google ligado.' : 'Botão do Google desligado.');
   };
@@ -2657,7 +2662,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     return p.envios.map(function (e) {
       var pode = /^(pago|enviado)$/.test(p.status), falta = pode && e.modo !== 'retirada' && !e.rastreio && e.status === 'pendente';
       return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px"><strong>' + esc(e.nome) + '</strong> · ' + esc(e.titulos.join(', ')) + (e.autor ? ' · ' + esc(e.autor) : '') + (e.modo === 'retirada' ? '' : saiDoCentro(e) ? ' <span class="badge b-ok">Sai do centro</span>' : ' <span class="badge b-gray">Sai do autor</span>') + (e.status === 'entregue' ? ' <span class="badge b-ok">Entregue</span>' : e.rastreio && !(e.prepostagem && e.status === 'pendente') ? ' <span class="badge b-purple">Enviado</span>' : '') +
-        (e.prepostagem && e.status === 'pendente' ? (e.prepostagem.codigo ? '<br>📮 Registrado nos Correios, aguardando postagem' : '<br><strong style="color:#b42318">Não registrado nos Correios: ' + esc(e.prepostagem.erro) + '</strong>') : '') +
+        (e.prepostagem && e.status === 'pendente' ? (e.prepostagem.codigo ? (e.etiquetaCancelada ? '<br><strong style="color:#b42318">⚠️ Os Correios cancelaram a etiqueta ' + esc(e.rastreio) + '. Não use.</strong>' + (pode ? '<br><button class="btn btn-navy btn-sm" type="button" data-etq-nova="' + esc(p.id + '|' + e.k) + '" style="margin-top:4px">Gerar nova etiqueta</button>' : '') : '<br>📮 Registrado nos Correios, aguardando postagem') : '<br><strong style="color:#b42318">Não registrado nos Correios: ' + esc(e.prepostagem.erro) + '</strong>') : '') +
         (falta ? '<br><strong style="color:#b42318">Falta o código de rastreio' + (e.modo === 'fixo' && !saiDoCentro(e) ? ' (o vendedor precisa informar)' : '') + '</strong>' : '') +
         (e.modo === 'retirada' ? '<br>' + esc(e.local || '') : (pode ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-env-cod="' + esc(p.id + '|' + e.k) + '" value="' + esc(e.rastreio) + '" aria-label="Código de rastreio" placeholder="Código de rastreio" maxlength="40" style="border:1.5px solid var(--line-2);border-radius:10px;padding:6px 10px;font:inherit;width:220px;max-width:100%;text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-env-salvar="' + esc(p.id + '|' + e.k) + '">Salvar código</button></div>' : (e.rastreio ? '<br>Rastreio: ' + esc(e.rastreio) : ''))) +
         (e.modo !== 'retirada' && /^(pago|enviado|entregue)$/.test(p.status) ? '<div style="margin-top:6px"><button class="btn btn-navy btn-sm" type="button" data-env-abrir="' + esc(p.id + '|' + e.k) + '">Rastreio, etiqueta e nota</button></div>' : '') +
@@ -2665,6 +2670,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }).join('');
   }
   $('pd-lista').addEventListener('click', function (ev) {
+    var en = ev.target.closest('[data-etq-nova]');
+    if (en) {
+      if (en.disabled || !confirm('Gerar uma etiqueta nova nos Correios para este envio?')) return;
+      en.disabled = true; en.textContent = 'Gerando...';
+      setTimeout(function () {
+        var q = en.dataset.etqNova.split('|'), cod = '';
+        if (guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + q[0] + '/etiqueta-nova', { envio: q.slice(1).join('|') }); cod = r.codigo; var p = pedidos().find(function (x) { return x.id === q[0]; }); Object.keys(r.pedido).forEach(function (k) { p[k] = r.pedido[k]; }); })) toast('Etiqueta nova: ' + cod);
+        renderPedidos();
+      }, 30);
+      return;
+    }
     var b = ev.target.closest('[data-env-salvar]'), av = ev.target.closest('[data-avaliar]'), ap = ev.target.closest('[data-avisos]'), re = ev.target.closest('[data-reebook]');
     if (re) {
       if (re.disabled) return; re.disabled = true; re.textContent = 'Enviando...';
