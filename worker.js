@@ -39,7 +39,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento', 'envios'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao + Baixar-ebook + Centro-por-livro + Catalogo-Google + Etiqueta-cancelada';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao + Baixar-ebook + Centro-por-livro + Catalogo-Google + Etiqueta-cancelada + Aviso-na-frente';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -722,7 +722,7 @@ async function montarEnvio(env, id, k, autorId) {
   const u = donos.size === 1 ? contas[[...donos][0]] || {} : {}, c = u.cadastro || {}, r = (u.entrega && u.entrega.remetente) || {}, ent = p.entrega || {};
   const remetente = centro ? { nome: centro.nome, doc: centro.doc, endereco: centro.rua + ', ' + centro.num + ' - ' + centro.bairro, cidade: centro.cidade, uf: centro.uf, cep: centro.cep, centro } : { nome: r.nome || u.nome || '', doc: soNum(r.doc || c.cnpj || c.cpf), endereco: r.endereco || c.endereco || '', cidade: r.cidade || c.city || '', uf: r.uf || c.state || c.uf || '', cep: soNum((u.entrega && u.entrega.cep) || '') };
   const destinatario = { nome: p.cliente.nome, doc: soNum(p.cliente.cpf), whats: p.cliente.whats || '', rua: ent.rua || '', num: ent.num || '', comp: ent.comp || '', bairro: ent.bairro || '', cidade: ent.cidade || '', uf: ent.uf || '', cep: soNum(ent.cep) };
-  return { pedido: p.id, prepostagem: (e && e.prepostagem && e.prepostagem.codigo) || '', data: p.data || '', status: p.status, forma: (e && e.nome) || (p.frete && p.frete.nome) || '', rastreio: (e ? e.rastreio : p.rastreio) || '', remetente, destinatario, itens, total: centavos(itens.reduce((a, i) => a + i.valor * i.qtd, 0)), doc: (e ? e.doc : p.docEnvio) || null };
+  return { pedido: p.id, prepostagem: (e && e.prepostagem && e.prepostagem.codigo) || '', etiquetaCancelada: etiquetaMorta(e), data: p.data || '', status: p.status, forma: (e && e.nome) || (p.frete && p.frete.nome) || '', rastreio: (e ? e.rastreio : p.rastreio) || '', remetente, destinatario, itens, total: centavos(itens.reduce((a, i) => a + i.valor * i.qtd, 0)), doc: (e ? e.doc : p.docEnvio) || null };
 }
 // Chave de 44 números: o último é um dígito verificador (módulo 11), então erro de digitação é percebido.
 function chaveFiscalOk(c) { if (!/^\d{44}$/.test(c)) return false; let s = 0; for (let i = 42, w = 2; i >= 0; i--, w = w === 9 ? 2 : w + 1) s += +c[i] * w; const r = s % 11; return +c[43] === (r < 2 ? 0 : 11 - r); }
@@ -2729,6 +2729,21 @@ async function rastrearCorreiosPedido(env, p) {
   if (postado.length) return { novo: 'enviado', motivo: 'Correios: ' + (postado[0].descricao || 'objeto postado') };
   return ev.length ? { soEtiqueta: true } : {};
 }
+// A etiqueta criada pelo site foi cancelada pelos Correios e ainda não foi trocada por outra.
+function etiquetaMorta(e) {
+  const pre = e && e.prepostagem;
+  if (!pre || !pre.codigo || pre.codigo !== e.rastreio || e.status === 'entregue') return false;
+  return e.etiquetaCancelada === undefined ? /^\s*etiqueta\b.*cancelad/i.test((e.rastreioUltimo && e.rastreioUltimo.descricao) || '') : !!e.etiquetaCancelada;
+}
+// Versões antigas marcavam "Enviado" só porque a etiqueta foi emitida ou cancelada: volta para "aguardando postagem".
+function desfazerEnviado(p, e) {
+  const morta = etiquetaMorta(e);
+  if (!e.prepostagem || e.status !== 'enviado' || (e.informadoPor && !morta)) return;
+  e.status = 'pendente';
+  if (p.status === 'enviado' && (morta || /etiqueta (emitida|cancelada)/i.test((p.statusAuto && p.statusAuto.motivo) || ''))) {
+    p.status = 'pago'; p.statusAuto = { status: 'pago', motivo: morta ? 'Etiqueta cancelada pelos Correios' : 'Etiqueta ainda não postada nos Correios', em: agora() };
+  }
+}
 function eventoDeEtiqueta(e) { return /^\s*etiqueta\b/i.test(e.descricao || ''); }
 
 // Melhor Envio: procura a etiqueta pelo código (protocolo, rastreio ou id) e lê o status.
@@ -2769,7 +2784,7 @@ async function consultarRastreio(env, alvo) {
 }
 async function atualizarRastreios(env, limite) {
   const rows = (await env.DB.prepare('SELECT id, dados FROM pedidos').all()).results || [];
-  const res = { verificados: 0, mudaram: [], erros: [] };
+  const res = { verificados: 0, mudaram: [], erros: [], canceladas: [] };
   const fila = rows.map((r) => { try { return JSON.parse(r.dados); } catch (e) { return null; } })
     .filter((p) => p && ['pago', 'enviado'].includes(p.status) && alvosRastreio(p).length)
     .sort((a, b) => String(a.rastreioConsultado || '').localeCompare(String(b.rastreioConsultado || '')))
@@ -2791,6 +2806,7 @@ async function atualizarRastreios(env, limite) {
       await aplicarStatusRastreio(env, p, e, r);
     }
     if (antes !== p.status) res.mudaram.push(p.id + ': ' + antes + ' → ' + p.status);
+    if ((p.envios || []).some((e) => etiquetaMorta(e))) res.canceladas.push(p.id);
     await env.DB.prepare('UPDATE pedidos SET dados = ? WHERE id = ?').bind(JSON.stringify(p), p.id).run();
     await espelharEnvios(env, p);
   }
@@ -2798,11 +2814,7 @@ async function atualizarRastreios(env, limite) {
 }
 
 async function aplicarStatusRastreio(env, p, e, r) {
-  // Versões antigas marcavam "Enviado" só porque a etiqueta foi emitida ou cancelada: volta para "aguardando postagem".
-  if (r.soEtiqueta && e !== p && e.prepostagem && !e.informadoPor && e.status === 'enviado') {
-    e.status = 'pendente';
-    if (p.status === 'enviado' && /etiqueta (emitida|cancelada)/i.test((p.statusAuto && p.statusAuto.motivo) || '')) { p.status = 'pago'; p.statusAuto = { status: 'pago', motivo: 'Etiqueta ainda não postada nos Correios', em: agora() }; }
-  }
+  if (r.soEtiqueta && e !== p) desfazerEnviado(p, e);
   if (!r.novo) return;
   if (e === p) { await mudarStatusAuto(env, p, r.novo, r.motivo); return; }
   const era = e.status;
@@ -3399,7 +3411,8 @@ async function etiquetaCorreios(env, id, k, autorId) {
   const { p, e } = await envioDoPedido(env, id, k, autorId), pre = e && e.prepostagem;
   if (!pre || !pre.id) throw new Falha('Este envio não está registrado nos Correios.', 404);
   if (p.status === 'cancelado') throw new Falha('Este pedido foi cancelado.', 409);
-  if (e.etiquetaCancelada) throw new Falha('Os Correios cancelaram esta etiqueta. No ADM, em Pedidos de livros, clique em "Gerar nova etiqueta".', 409);
+  const cancelada = () => new Falha('Os Correios cancelaram esta etiqueta. ' + (autorId === null ? 'Clique em "Gerar nova etiqueta".' : 'Peça outra à equipe da Soluções Omega.'), 409);
+  if (etiquetaMorta(e)) throw cancelada();
   let recibo = pre.recibo || '', msg = '';
   for (let t = 0; t < 5; t++) {
     if (!recibo) {
@@ -3416,7 +3429,17 @@ async function etiquetaCorreios(env, id, k, autorId) {
     msg = correiosMsg(b.d, 'erro ' + b.status);
     if (!/PPN-291/.test(msg)) { recibo = ''; await mudarPedido(env, id, (x) => { const y = (x.envios || []).find((z) => z.k === k); if (!y || !y.prepostagem) return false; delete y.prepostagem.recibo; }); }
   }
-  throw new Falha('A etiqueta ainda não está pronta nos Correios. Tente de novo em um minuto. (' + String(msg).slice(0, 200) + ')', 503);
+  // Sem o PDF: confere no rastreio se foi porque os Correios cancelaram a etiqueta, para dizer o motivo certo.
+  const visto = { rastreio: pre.codigo };
+  try { await rastrearCorreiosPedido(env, visto); } catch (x) { console.error('rastreio da etiqueta', x); }
+  if (visto.etiquetaCancelada) {
+    await mudarPedido(env, id, (x) => {
+      const y = (x.envios || []).find((z) => z.k === k); if (!y || y.rastreio !== pre.codigo) return false;
+      y.etiquetaCancelada = true; y.rastreioEventos = visto.rastreioEventos; y.rastreioUltimo = visto.rastreioUltimo; desfazerEnviado(x, y);
+    });
+    throw cancelada();
+  }
+  throw new Falha(recibo ? 'A etiqueta ainda não está pronta nos Correios. Tente de novo em um minuto.' : 'Os Correios não liberaram a etiqueta. Resposta deles: ' + String(msg).slice(0, 300), 503);
 }
 // ---------------------------------------------------------------- Pagar.me (pedido com checkout, API v5)
 // Docs: docs.pagar.me/reference/checkout-2. O aviso (webhook) só diz qual pedido olhar: situação e valor são
