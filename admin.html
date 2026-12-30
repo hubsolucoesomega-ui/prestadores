@@ -608,6 +608,22 @@ function FreteForm(host, opts) {
           <div style="margin-top:12px"><button class="btn btn-navy" type="button" id="cd-salvar">Salvar</button></div>
             </div>
           </details>
+          <details class="cx" data-cx="dep">
+            <summary><span><strong>Depósito dos Correios (Log+)</strong><small>Manda o pedido pago para o estoque guardado com os Correios</small></span></summary>
+            <div class="cx-c">
+          <p class="meta" style="margin:0 0 12px">Para livros que ficam guardados com os Correios. O pedido pago vai para o depósito, que separa, embala e posta. O contrato precisa ter o Correios Log+.</p>
+          <div class="field" style="margin:0"><label>Código de cada livro no depósito (SKU)</label><div id="dep-livros"></div>
+            <div class="hint">Aparecem os livros marcados em Centro de distribuição. Sem código digitado, o teste procura pelo ISBN. Em um combo, junte os códigos dos livros com +, como 123 + 456.</div></div>
+          <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:14px">
+            <div class="field"><label for="dep-armazem">Código do armazém</label><input id="dep-armazem" inputmode="numeric" maxlength="12"><div class="hint">00425009 é o de Curitiba.</div></div>
+            <div class="field"><label for="dep-sedex">Serviço SEDEX</label><input id="dep-sedex" inputmode="numeric" maxlength="15"></div>
+            <div class="field"><label for="dep-pac">Serviço PAC</label><input id="dep-pac" inputmode="numeric" maxlength="15"></div>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;margin:14px 0 0;font-weight:600"><input type="checkbox" id="dep-ligado" style="width:auto;height:auto">Mandar os próximos pedidos pagos para o depósito, sozinho</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-ghost" type="button" id="dep-testar">Testar acesso e procurar livros</button><button class="btn btn-navy" type="button" id="dep-salvar">Salvar</button></div>
+          <div id="dep-res" class="notice" style="margin:12px 0 0;display:block" hidden></div>
+            </div>
+          </details>
           <details class="cx" data-cx="exp">
             <summary><span><strong>Pedidos aguardando expedição</strong><small>Pagos que ainda não foram enviados</small></span></summary>
             <div class="cx-c">
@@ -645,7 +661,7 @@ function FreteForm(host, opts) {
             </div>
           </details>
           <details class="cx" data-cx="serv">
-            <summary><span><strong>Serviços dos Correios</strong><small>Coleta, locker, STER e LOG+</small></span></summary>
+            <summary><span><strong>Serviços dos Correios</strong><small>Coleta, locker e STER</small></span></summary>
             <div class="cx-c">
           <div class="items" id="lg-servicos"></div>
             </div>
@@ -1521,14 +1537,13 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   var LG_SERVICOS = [
     { k: 'coleta', nome: 'Coleta', desc: 'Pede ao Correios a retirada das encomendas no seu endereço.' },
     { k: 'locker', nome: 'Locker', desc: 'Envio por armários de retirada.' },
-    { k: 'ster', nome: 'STER', desc: 'Serviços de entrega com contrato próprio.' },
-    { k: 'logplus', nome: 'LOG+ (fulfillment)', desc: 'Estoque no centro de distribuição, expedição e NF-e. Exige contrato LOG+, cadastro no WMS e NF-e.' }
+    { k: 'ster', nome: 'STER', desc: 'Serviços de entrega com contrato próprio.' }
   ];
   function logisticaPedidos() {
     return pedidos().filter(function (p) { return /pago|em_andamento|enviad|entreg/i.test(String(p.status || '')); });
   }
   function codigosRastreio(p) { return p.rastreio || p.codigoRastreio || (p.envios || []).map(function (e) { return e.rastreio; }).filter(Boolean).join(', '); }
-  function faltaRastreio(p) { return p.envios ? p.envios.some(function (e) { return e.modo !== 'retirada' && (!e.rastreio || e.prepostagem) && e.status === 'pendente'; }) : !(p.rastreio || p.codigoRastreio); }
+  function faltaRastreio(p) { return p.envios ? p.envios.some(function (e) { return e.modo !== 'retirada' && (!e.rastreio || e.prepostagem || e.deposito) && e.status === 'pendente'; }) : !(p.rastreio || p.codigoRastreio); }
   function renderLogistica() {
     var todos = pedidos();
     var aguard = todos.filter(function (p) { return /pago|em_andamento/i.test(String(p.status || '')) && faltaRastreio(p); });
@@ -1566,7 +1581,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   // Testes do ADM: pedido assíncrono (a tela mostra "Testando..." de verdade), botão travado
   // enquanto espera, limite de 30 s e resultado sempre com o horário, para ficar claro que rodou.
   function hora() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2); }
-  function testeAdmin(btn, box, path, mostrar) {
+  function testeAdmin(btn, box, path, mostrar, dados) {
     if (btn.disabled) return;
     var txt = btn.textContent; btn.disabled = true; btn.textContent = 'Testando...';
     box.className = box.className.replace(/\s*\b(ok|bad)\b/g, '');
@@ -1592,7 +1607,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       };
       x.onerror = function () { acabar('❌ Sem conexão com o servidor. Verifique a internet e tente de novo.', false); };
       x.ontimeout = function () { acabar('❌ O servidor demorou mais de 30 segundos para responder. Tente de novo em instantes.', false); };
-      x.send('{}');
+      x.send(JSON.stringify(dados || {}));
     } catch (e) { acabar('❌ ' + esc(e.message || 'Não foi possível testar.'), false); }
   }
   function resultadoCorreios(r) {
@@ -1609,7 +1624,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   function mostrarEnvios(d, cepPadrao) {
     $('cd-ligado').checked = d.centro.ligado; CD_CAMPOS.forEach(function (c) { $('cd-' + c).value = d.centro[c] || ''; });
     if (!d.centro.cep && cepPadrao) { $('cd-cep').value = cepPadrao; cdBuscaCep(); }
-    $('cd-avisos').value = d.avisos.join('\n');
+    $('cd-avisos').value = d.avisos.join('\n'); depMostrar(d.centro.log);
     CD_CENTRO = d.centro; CD_SEL = {}; cdFisicos().forEach(function (x) { if (d.centro.livros ? d.centro.livros.indexOf(x.id) >= 0 : d.centro.ligado) CD_SEL[x.id] = true; });
     cdLista();
   }
@@ -1618,12 +1633,12 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var l = []; S.accounts().forEach(function (u) { (u.livros || []).forEach(function (b) {
       var f = b.formatos || {}, on = function (k) { return !!(f[k] && f[k].ativo); };
       if (!on('fisico') && (on('ebook') || on('audio') || b.formato === 'ebook' || b.formato === 'audio')) return;
-      l.push({ id: String(b.id), t: b.titulo || 'Livro', a: S.publicName(u) || u.nome || '' });
+      l.push({ id: String(b.id), t: b.titulo || 'Livro', a: S.publicName(u) || u.nome || '', isbn: String(b.isbn || '').replace(/[^0-9Xx]/g, '') });
     }); });
     return l.sort(function (x, y) { return x.a.localeCompare(y.a) || x.t.localeCompare(y.t); });
   }
   function cdVisiveis() { var q = S.norm($('cd-busca').value.trim()); return cdFisicos().filter(function (x) { return !q || S.norm(x.t + ' ' + x.a).indexOf(q) >= 0; }); }
-  function cdContar() { var t = cdFisicos(); $('cd-conta').textContent = '(' + t.filter(function (x) { return CD_SEL[x.id]; }).length + ' de ' + t.length + ' marcados)'; }
+  function cdContar() { var t = cdFisicos(); $('cd-conta').textContent = '(' + t.filter(function (x) { return CD_SEL[x.id]; }).length + ' de ' + t.length + ' marcados)'; depLista(); }
   function cdLista() {
     $('cd-livros').innerHTML = cdVisiveis().map(function (x) {
       return '<label style="display:flex;gap:9px;align-items:center;margin:0;padding:8px 0;font-weight:500;border-bottom:1px solid var(--line-2)"><input type="checkbox" data-cd="' + esc(x.id) + '"' + (CD_SEL[x.id] ? ' checked' : '') + ' style="width:auto;height:auto;flex:none"><span>' + esc(x.t) + ' <span class="meta">· ' + esc(x.a) + '</span></span></label>';
@@ -1649,10 +1664,37 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   $('cd-cep').onchange = cdBuscaCep;
   function cdSalvar() {
     var c = { ligado: $('cd-ligado').checked, livros: cdFisicos().filter(function (x) { return CD_SEL[x.id]; }).map(function (x) { return x.id; }) }; CD_CAMPOS.forEach(function (x) { c[x] = $('cd-' + x).value.trim(); });
+    c.log = { ligado: $('dep-ligado').checked, armazem: $('dep-armazem').value, sedex: $('dep-sedex').value, pac: $('dep-pac').value, host: DEP_HOST, sku: DEP_SKU };
     return guard(function () { mostrarEnvios(rpCall('PUT', '/api/admin/config/envios', { dados: { centro: c, avisos: $('cd-avisos').value.split(/[\s,;]+/).filter(Boolean) } }).dados); });
   }
   $('cd-salvar').onclick = function () { if (!cdSalvar()) return; renderPedidos(); var vazio = CD_CENTRO.ligado && !CD_CENTRO.livros.length; toast(vazio ? 'Salvo, mas nenhum livro está marcado: todos continuam saindo do autor.' : 'Centro de distribuição e avisos salvos.', vazio); };
   $('av-salvar').onclick = $('cd-salvar').onclick;
+  // ---------- depósito dos Correios (Log+): código de cada livro e teste ----------
+  var DEP_SKU = {}, DEP_RES = {}, DEP_HOST = 0;
+  function depMostrar(g) { g = g || {}; DEP_SKU = Object.assign({}, g.sku); DEP_HOST = g.host || 0; $('dep-armazem').value = g.armazem || ''; $('dep-sedex').value = g.sedex || ''; $('dep-pac').value = g.pac || ''; $('dep-ligado').checked = !!g.ligado; }
+  function depMarcados() { return cdFisicos().filter(function (x) { return CD_SEL[x.id]; }); }
+  function depLista() {
+    $('dep-livros').innerHTML = depMarcados().map(function (x) {
+      var r = DEP_RES[x.id];
+      return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 0;border-bottom:1px solid var(--line-2)"><span style="flex:1 1 200px">' + esc(x.t) + ' <span class="meta">· ' + esc(x.a) + '</span>' + (r ? '<br><strong style="font-size:12.5px;color:' + (r.ok ? '#0f5132' : '#b42318') + '">' + (r.ok ? '✓ No depósito, ' + r.tem + ' disponível(is)' : '✗ ' + esc(r.falta) + ': ' + esc(r.msg)) + '</strong>' : '') +
+        '</span><input data-dep="' + esc(x.id) + '" value="' + esc(DEP_SKU[x.id] || '') + '" maxlength="200" aria-label="Código no depósito de ' + esc(x.t) + '" placeholder="' + (x.isbn ? 'ISBN ' + esc(x.isbn) : 'Código (SKU)') + '" style="width:210px;max-width:100%"></div>';
+    }).join('') || '<p class="meta" style="margin:10px 0">Marque os livros em Centro de distribuição, logo acima.</p>';
+  }
+  $('dep-livros').oninput = function (ev) { var id = ev.target.dataset.dep; if (!id) return; DEP_SKU[id] = ev.target.value.trim(); delete DEP_RES[id]; };
+  $('dep-salvar').onclick = function () { if (!cdSalvar()) return; renderPedidos(); toast((CD_CENTRO.log || {}).ligado ? 'Salvo. Os próximos pedidos pagos vão para o depósito.' : 'Salvo. O envio automático ao depósito está desligado.'); };
+  $('dep-testar').onclick = function () {
+    if (!cdSalvar()) return;
+    var box = $('dep-res'), itens = depMarcados().map(function (x) { return { id: x.id, codigo: DEP_SKU[x.id] || x.isbn }; }); box.hidden = false;
+    testeAdmin(this, box, '/api/admin/deposito/teste', function (r) {
+      if (!r.ok) return ['❌ ' + esc(r.erro || 'Não consegui testar.'), false];
+      var achou = 0, novo = false; DEP_RES = {};
+      r.livros.forEach(function (l) { DEP_RES[l.id] = l; if (l.ok) { achou++; if (DEP_SKU[l.id] !== l.codigo) { DEP_SKU[l.id] = l.codigo; novo = true; } } });
+      if (novo) { cdSalvar(); renderPedidos(); } else depLista();
+      var todos = itens.length > 0 && achou === itens.length;
+      return ['✅ O Log+ aceitou o acesso deste site. ' + (todos ? 'Todos os livros foram encontrados no depósito, e os códigos estão salvos.' : 'Encontrei ' + achou + ' de ' + itens.length + ' livro(s) no depósito. Digite o código certo dos que faltam.') +
+        (r.codigos.length ? '<br>Códigos que existem no depósito: ' + esc(r.codigos.join(', ')) : ''), todos];
+    }, { itens: itens });
+  };
   $('cd-testar').onclick = function () {
     if (!cdSalvar()) return; var box = $('cd-res'); box.hidden = false;
     testeAdmin(this, box, '/api/admin/envios/teste', function (r) {
@@ -2653,26 +2695,56 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     if (!/^(pago|enviado)$/.test(p.status)) return '';
     var a = p.avisosPago || {}, au = Object.keys(a.autores || {}), falta = [];
     if (!a.comprador) falta.push('comprador'); if (au.some(function (k) { return !a.autores[k]; })) falta.push('autor'); if (!a.plataforma) falta.push('plataforma');
-    var correio = p.status === 'pago' && (p.envios || []).some(function (e) { return e.modo === 'correios' && !e.rastreio; });
+    var correio = p.status === 'pago' && (p.envios || []).some(function (e) { return e.modo === 'correios' && !e.rastreio && !(e.deposito && (e.deposito.numero || e.deposito.incerto || e.deposito.enviando)); });
     if (!p.avisosPago && p.status !== 'pago') return '';
     return '<br>' + (falta.length ? '⚠️ E-mail de pedido pago não enviado para: ' + falta.join(', ') : '✉️ E-mail de pedido pago enviado') +
       (falta.length || correio ? '<br><button class="btn btn-ghost btn-sm" type="button" data-avisos="' + esc(p.id) + '" style="margin-top:4px">Enviar avisos que faltam</button>' : '');
   }
-  // Igual ao Worker: etiqueta criada pelo site que os Correios cancelaram e ainda não foi trocada.
+  // Igual ao Worker: último dia para postar a etiqueta criada pelo site. Os Correios cancelam a que não é postada em 15 dias corridos.
+  function prazoEtiqueta(e) {
+    var pre = e.prepostagem; if (!pre || !pre.codigo || pre.codigo !== e.rastreio) return '';
+    var a = /^(\d{4}-\d{2}-\d{2})/.exec(pre.prazo || ''), b = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(pre.prazo || ''), lido = a ? a[1] : b ? b[3] + '-' + b[2] + '-' + b[1] : '';
+    var em = Date.parse(pre.em || ''), dia = function (n) { return new Date(em - 108e5 + n * 864e5).toISOString().slice(0, 10); };
+    return isNaN(em) || (lido >= dia(0) && lido <= dia(60)) ? lido : dia(15);
+  }
+  function hojeBrasil(n) { return new Date(Date.now() - 108e5 + (n || 0) * 864e5).toISOString().slice(0, 10); }
+  // Igual ao Worker: etiqueta criada pelo site que os Correios cancelaram (ou que venceu sem postagem) e ainda não foi trocada.
   function etiquetaMorta(e) {
     var pre = e.prepostagem; if (!pre || !pre.codigo || pre.codigo !== e.rastreio || e.status === 'entregue') return false;
-    return e.etiquetaCancelada === undefined ? /^\s*etiqueta\b.*cancelad/i.test((e.rastreioUltimo || {}).descricao || '') : !!e.etiquetaCancelada;
+    if (e.status === 'pendente' && prazoEtiqueta(e) && hojeBrasil() > prazoEtiqueta(e)) return true;
+    return e.etiquetaCancelada === undefined ? /^\s*etiqueta\b.*(cancelad|expirad)/i.test((e.rastreioUltimo || {}).descricao || '') : !!e.etiquetaCancelada;
+  }
+  function trocarPedido(novo) {
+    var p = novo && pedidos().find(function (x) { return x.id === novo.id; });
+    if (p) Object.keys(novo).forEach(function (k) { p[k] = novo[k]; });
+    renderPedidos(); renderLogistica();
   }
   function gerarEtiquetaNova(pedido, envio) {
-    var r = rpCall('POST', '/api/admin/pedidos/' + pedido + '/etiqueta-nova', { envio: envio }), p = pedidos().find(function (x) { return x.id === pedido; });
-    if (p) Object.keys(r.pedido).forEach(function (k) { p[k] = r.pedido[k]; });
-    toast('Etiqueta nova: ' + r.codigo); renderPedidos(); renderLogistica();
+    var r = rpCall('POST', '/api/admin/pedidos/' + pedido + '/etiqueta-nova', { envio: envio });
+    toast('Etiqueta nova: ' + r.codigo); trocarPedido(r.pedido);
+  }
+  // Pedido que vai para o depósito dos Correios (Log+): situação, nota fiscal e o botão para mandar.
+  var DEP_SIT = { S: 'Solicitado', V: 'Validado', A: 'Aprovado', EA: 'Em atendimento', EE: 'Em expedição', E: 'Expedido', EO: 'Expedido por outra transportadora', EI: 'Entregue', X: 'Concluído', C: 'Cancelado' };
+  function noDeposito(e) { return !!(e.deposito && e.deposito.numero && e.deposito.sit !== 'C'); }
+  function depositoHtml(p, e, pode) {
+    var d = e.deposito || {}, n = d.nota || {}, h = '', ruim = function (t) { return '<br><strong style="color:#b42318">⚠️ ' + t + '</strong>'; };
+    if (d.numero) {
+      h = '<br>🏬 Depósito dos Correios, pedido <strong>' + esc(d.numero) + '</strong>' + (DEP_SIT[d.sit] ? ': ' + DEP_SIT[d.sit] : '');
+      if (d.sit === 'C') h += ruim('O depósito cancelou este pedido.');
+      else if (p.status === 'cancelado') h += ruim('Peça aos Correios para não despachar este pedido.');
+      else if (e.status === 'pendente') h += n.ok ? '<br>🧾 Nota fiscal aceita pelo depósito' : n.espera ? '<br>🧾 Nota salva. Ela vai para o depósito sozinha, em alguns minutos.' : ruim(n.parou ? 'O depósito não aceitou a nota: ' + esc(n.erro) : 'Falta a nota fiscal. Envie o XML em "Rastreio, etiqueta e nota".');
+    } else if (d.erro || d.enviando) h = ruim(esc(d.erro || 'Os Correios ainda não confirmaram se receberam este pedido.'));
+    if (pode && e.status === 'pendente' && e.modo !== 'retirada' && !d.numero && saiDoCentro(e) && !(CD_CENTRO.log || {}).ligado)
+      h += '<br>🏬 Se este livro está no depósito dos Correios, peça a eles para despachar. O envio automático ao depósito está desligado em Logística Correios.';
+    if (pode && e.status === 'pendente' && e.modo !== 'retirada' && !noDeposito(e) && saiDoCentro(e) && Object.keys((CD_CENTRO.log || {}).sku || {}).length)
+      h += '<br><button class="btn btn-navy btn-sm" type="button" data-dep-mandar="' + esc(p.id + '|' + e.k) + '" style="margin-top:4px">Mandar ao depósito</button>';
+    return h;
   }
   function enviosHtml(p) {
     return p.envios.map(function (e) {
-      var pode = /^(pago|enviado)$/.test(p.status), falta = pode && e.modo !== 'retirada' && !e.rastreio && e.status === 'pendente', morta = etiquetaMorta(e);
-      return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px"><strong>' + esc(e.nome) + '</strong> · ' + esc(e.titulos.join(', ')) + (e.autor ? ' · ' + esc(e.autor) : '') + (e.modo === 'retirada' ? '' : saiDoCentro(e) ? ' <span class="badge b-ok">Sai do centro</span>' : ' <span class="badge b-gray">Sai do autor</span>') + (e.status === 'entregue' ? ' <span class="badge b-ok">Entregue</span>' : morta ? ' <span class="badge b-bad">Etiqueta cancelada</span>' : e.rastreio && !(e.prepostagem && e.status === 'pendente') ? ' <span class="badge b-purple">Enviado</span>' : '') +
-        (morta ? '<br><strong style="color:#b42318">⚠️ Os Correios cancelaram a etiqueta ' + esc(e.rastreio) + '. Não use.</strong>' + (pode ? '<br><button class="btn btn-navy btn-sm" type="button" data-etq-nova="' + esc(p.id + '|' + e.k) + '" style="margin-top:4px">Gerar nova etiqueta</button>' : '') : e.prepostagem && e.status === 'pendente' ? (e.prepostagem.codigo ? '<br>📮 Registrado nos Correios, aguardando postagem' : '<br><strong style="color:#b42318">Não registrado nos Correios: ' + esc(e.prepostagem.erro) + '</strong>') : '') +
+      var pode = /^(pago|enviado)$/.test(p.status), falta = pode && e.modo !== 'retirada' && !e.rastreio && e.status === 'pendente' && !noDeposito(e), dia = prazoEtiqueta(e), morta = etiquetaMorta(e);
+      return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px"><strong>' + esc(e.nome) + '</strong> · ' + esc(e.titulos.join(', ')) + (e.autor ? ' · ' + esc(e.autor) : '') + (e.modo === 'retirada' ? '' : saiDoCentro(e) ? ' <span class="badge b-ok">Sai do centro</span>' : ' <span class="badge b-gray">Sai do autor</span>') + (e.status === 'entregue' ? ' <span class="badge b-ok">Entregue</span>' : morta ? ' <span class="badge b-bad">Etiqueta cancelada</span>' : e.rastreio && !((e.prepostagem || e.deposito) && e.status === 'pendente') ? ' <span class="badge b-purple">Enviado</span>' : '') +
+        (morta ? '<br><strong style="color:#b42318">⚠️ Os Correios cancelaram a etiqueta ' + esc(e.rastreio) + '. Não use.</strong>' + (pode ? '<br><button class="btn btn-navy btn-sm" type="button" data-etq-nova="' + esc(p.id + '|' + e.k) + '" style="margin-top:4px">Gerar nova etiqueta</button>' : '') : e.prepostagem && e.status === 'pendente' ? (e.prepostagem.codigo ? '<br>📮 Registrado nos Correios, aguardando postagem' + (dia ? '. <strong' + (hojeBrasil(5) >= dia ? ' style="color:#b42318"' : '') + '>Postar até ' + dia.split('-').reverse().join('/') + '</strong>' : '') : '<br><strong style="color:#b42318">Não registrado nos Correios: ' + esc(e.prepostagem.erro) + '</strong>') : '') + depositoHtml(p, e, pode) +
         (falta ? '<br><strong style="color:#b42318">Falta o código de rastreio' + (e.modo === 'fixo' && !saiDoCentro(e) ? ' (o vendedor precisa informar)' : '') + '</strong>' : '') +
         (e.modo === 'retirada' ? '<br>' + esc(e.local || '') : (pode ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-env-cod="' + esc(p.id + '|' + e.k) + '" value="' + esc(e.rastreio) + '" aria-label="Código de rastreio" placeholder="Código de rastreio" maxlength="40" style="border:1.5px solid var(--line-2);border-radius:10px;padding:6px 10px;font:inherit;width:220px;max-width:100%;text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-env-salvar="' + esc(p.id + '|' + e.k) + '">Salvar código</button></div>' : (e.rastreio ? '<br>Rastreio: ' + esc(e.rastreio) : ''))) +
         (e.modo !== 'retirada' && /^(pago|enviado|entregue)$/.test(p.status) ? '<div style="margin-top:6px"><button class="btn btn-navy btn-sm" type="button" data-env-abrir="' + esc(p.id + '|' + e.k) + '">Rastreio, etiqueta e nota</button></div>' : '') +
@@ -2687,6 +2759,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       setTimeout(function () {
         var q = en.dataset.etqNova.split('|');
         if (!guard(function () { gerarEtiquetaNova(q[0], q.slice(1).join('|')); })) renderPedidos();
+      }, 30);
+      return;
+    }
+    var dm = ev.target.closest('[data-dep-mandar]');
+    if (dm) {
+      var dq = dm.dataset.depMandar.split('|'), dk = dq.slice(1).join('|'), de = pedidos().find(function (x) { return x.id === dq[0]; }).envios.find(function (x) { return x.k === dk; }), dd = de.deposito || {};
+      if (dm.disabled || !confirm(dd.incerto || dd.enviando ? 'Os Correios podem já ter recebido este pedido. Mandar de novo pode gerar um envio em dobro. Mandar mesmo assim?' :
+        'Mandar este pedido ao depósito dos Correios? Eles vão separar e despachar o livro.' + (de.rastreio ? ' Não mande se o pacote já foi entregue aos Correios com a etiqueta ' + de.rastreio + '.' : ''))) return;
+      dm.disabled = true; dm.textContent = 'Mandando...';
+      setTimeout(function () {
+        if (!guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + dq[0] + '/deposito', { envio: dk }); trocarPedido(r.pedido); toast(r.recusa || 'Pedido no depósito. Agora falta a nota fiscal.', !!r.recusa); })) renderPedidos();
       }, 30);
       return;
     }
@@ -2709,7 +2792,10 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }
     if (b) {
       var ref = b.dataset.envSalvar, id = ref.split('|')[0], inp = [].find.call(document.querySelectorAll('#pd-lista [data-env-cod]'), function (x) { return x.dataset.envCod === ref; });
-      if (guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + id + '/rastreio', { envio: ref.slice(id.length + 1), codigo: inp.value }); var p = pedidos().find(function (x) { return x.id === id; }); Object.keys(r.pedido).forEach(function (k) { p[k] = r.pedido[k]; }); })) { toast('Código salvo.'); renderPedidos(); renderLogistica(); }
+      guard(function () {
+        var r = rpCall('POST', '/api/admin/pedidos/' + id + '/rastreio', { envio: ref.slice(id.length + 1), codigo: inp.value }); trocarPedido(r.pedido);
+        toast(r.aguardando ? 'Este é o código da etiqueta criada pelo site, e os Correios ainda não receberam o pacote. O pedido passa para Enviado sozinho depois da postagem.' : 'Código salvo.');
+      });
     }
     if (av) {
       var d; if (!guard(function () { d = rpCall('POST', '/api/admin/pedidos/' + av.dataset.avaliar + '/avaliacao', {}); })) return;
@@ -2730,22 +2816,24 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     vez = m._vez = (m._vez || 0) + 1;
     var cep = function (c) { c = String(c || '').replace(/\D/g, ''); return c.length === 8 ? c.slice(0, 5) + '-' + c.slice(5) : c; };
     var doc = function (c) { return c.length === 11 ? c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : c.length === 14 ? c.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : c; };
-    var r = d.remetente, t = d.destinatario, falta = [];
+    var r = d.remetente, t = d.destinatario, falta = [], dep = d.deposito;
     if (!r.nome) falta.push('nome do remetente'); if (!r.doc) falta.push('CPF ou CNPJ do remetente'); if (!r.endereco || !r.cidade || !r.uf || !r.cep) falta.push('endereço completo do remetente'); var ajuda = falta.length ? ' ' + o.ondeCompletar : ''; if (!t.doc) falta.push('CPF do comprador, que não foi informado na compra');
     var nomeDoc = function (x) { return x.tipo === 'dce' ? 'DC-e' : 'Nota fiscal (NF-e)'; }, sec = 'border-top:1px solid #e3e7ee;margin-top:16px;padding-top:14px', cp = 'style="width:100%;box-sizing:border-box;border:1.5px solid #d3dbe7;border-radius:10px;padding:9px 11px;font:inherit;background:#fff"';
     m.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Envio e nota" style="background:#fff;color:#0b1f3a;border-radius:16px;max-width:600px;width:100%;max-height:90vh;overflow:auto;padding:22px;position:relative;font-size:14px;line-height:1.5">' +
       '<button type="button" data-x aria-label="Fechar" style="position:absolute;top:10px;right:12px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;width:36px;height:36px">×</button>' +
       '<h3 style="margin:0 34px 4px 0;font-size:19px">Envio e nota do pedido ' + esc(d.pedido) + '</h3><div style="color:#5b6779">' + esc(d.itens.map(function (i) { return i.qtd + '× ' + i.titulo; }).join(', ')) + '</div>' +
-      '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".</p>' +
+      '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">' + (dep ? 'A ficha traz os dados do pedido para emitir a nota.' : 'Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".') + '</p>' +
       (falta.length ? '<div style="background:#fff7dc;border-radius:10px;padding:9px 12px;margin-bottom:10px">Falta: ' + esc(falta.join(', ')) + '.' + esc(ajuda) + ' Os campos saem em branco para preencher à mão.</div>' : '') +
       '<div data-etq>' + etqHtml() + '</div><div data-etq-msg role="alert" style="color:#b42318;font-weight:700;margin-top:8px"></div></div>' +
-      '<div style="' + sec + '"><strong>2. Nota fiscal ou DC-e</strong><p style="margin:4px 0 10px">Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.</p>' +
+      (dep ? '<div style="' + sec + '"><strong>2. Nota fiscal para o depósito</strong><p style="margin:4px 0 10px">Emita a NF-e com o número <strong>' + esc(dep.numero) + '</strong> no campo do pedido de compra (xPed) e com os Correios como transportadora, CNPJ 34.028.316/0001-03. Depois envie aqui o arquivo XML da nota autorizada.</p><div data-nota>' + notaHtml() + '</div>' +
+        '<label>Arquivo XML da nota<input type="file" data-xml accept=".xml,text/xml,application/xml" ' + cp + '></label><button type="button" class="btn btn-navy btn-sm" data-nota-enviar style="margin-top:10px">Enviar nota ao depósito</button> <span data-nota-msg role="status"></span></div>' : '') +
+      '<div style="' + sec + '"><strong>' + (dep ? '3. Nota para o comprador (opcional)' : '2. Nota fiscal ou DC-e') + '</strong><p style="margin:4px 0 10px">' + (dep ? 'Salve o PDF da nota se quiser que o comprador receba por e-mail.' : 'Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.') + '</p>' +
       '<div data-doc>' + docHtml(d.doc) + '</div>' +
       '<div style="display:grid;gap:8px"><label>Tipo<select data-tipo ' + cp + '><option value="nfe">Nota fiscal (NF-e)</option><option value="dce">DC-e, declaração de conteúdo</option></select></label>' +
       '<label>Chave de acesso, 44 números<input data-chave inputmode="numeric" maxlength="60" ' + cp + '></label><label>PDF do documento, até 1 MB<input type="file" data-pdf accept="application/pdf" ' + cp + '></label>' +
       '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-avisar checked style="width:auto;height:auto">Mandar ao comprador por e-mail</label></div>' +
       '<button type="button" class="btn btn-navy btn-sm" data-salvar style="margin-top:10px">Salvar documento</button> <span data-msg role="status"></span></div>' +
-      '<div style="' + sec + '"><strong>3. Rastreamento</strong><div style="margin-top:4px">' + (d.rastreio ? 'Código: <strong>' + esc(d.rastreio) + '</strong><br><button type="button" class="btn btn-ghost btn-sm" data-rastrear style="margin-top:8px">Rastrear agora</button><div data-eventos style="margin-top:8px"></div>' : 'Ainda sem código. Digite o código do comprovante na lista de pedidos, no campo "Código de rastreio".') + '</div></div></div>';
+      '<div style="' + sec + '"><strong>' + (dep ? '4' : '3') + '. Rastreamento</strong><div style="margin-top:4px">' + (d.rastreio ? 'Código: <strong>' + esc(d.rastreio) + '</strong><br><button type="button" class="btn btn-ghost btn-sm" data-rastrear style="margin-top:8px">Rastrear agora</button><div data-eventos style="margin-top:8px"></div>' : dep ? 'Ainda sem código. Ele aparece aqui sozinho quando o depósito etiquetar o pacote.' : 'Ainda sem código. Digite o código do comprovante na lista de pedidos, no campo "Código de rastreio".') + '</div></div></div>';
     m.style.display = 'flex';
     var $q = function (s) { return m.querySelector(s); };
     if (d.doc) { $q('[data-tipo]').value = d.doc.tipo; $q('[data-chave]').value = d.doc.chave || ''; }
@@ -2753,11 +2841,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     // Etiqueta: registrada, cancelada pelos Correios (precisa de outra) ou só a ficha para imprimir.
     function etqHtml() {
       var ficha = '<button type="button" class="btn ' + (d.prepostagem ? 'btn-ghost' : 'btn-navy') + ' btn-sm" data-imprimir>' + (d.prepostagem ? 'Imprimir ficha com os dados' : 'Imprimir ou salvar em PDF') + '</button>';
+      if (dep) return '<div style="background:' + (dep.sit === 'C' ? '#fdecea;color:#b42318' : '#e9f7ef') + ';border-radius:10px;padding:9px 12px;margin-bottom:10px">' + (dep.sit === 'C' ? '⚠️ O depósito dos Correios cancelou o pedido <strong>' + esc(dep.numero) + '</strong>. Mande de novo na lista de pedidos.' : '🏬 O depósito dos Correios separa, embala, etiqueta e posta. Pedido no depósito: <strong>' + esc(dep.numero) + '</strong>' + (dep.situacao ? ' (' + esc(dep.situacao) + ')' : '') + '.') + '</div>' + ficha;
       if (!d.prepostagem) return ficha;
       if (d.etiquetaCancelada) return '<div style="background:#fdecea;color:#b42318;border-radius:10px;padding:9px 12px;margin-bottom:10px">⚠️ Os Correios cancelaram a etiqueta <strong>' + esc(d.prepostagem) + '</strong>. Não use no pacote. ' + (o.novaEtiqueta ? 'Gere outra no botão abaixo.' : 'Peça outra à equipe da Soluções Omega.') + '</div>' + (o.novaEtiqueta ? '<button type="button" class="btn btn-navy btn-sm" data-etiqueta-nova>Gerar nova etiqueta</button> ' : '') + ficha;
-      return '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px">✓ Envio registrado nos Correios. Código: <strong>' + esc(d.prepostagem) + '</strong>. Antes de postar, salve abaixo a chave da nota ou da DC-e e cole a etiqueta dos Correios no pacote.</div><button type="button" class="btn btn-navy btn-sm" data-etiqueta>Baixar etiqueta dos Correios</button> ' + ficha;
+      return '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px">✓ Envio registrado nos Correios. Código: <strong>' + esc(d.prepostagem) + '</strong>.' + (d.postarAte ? ' <strong>Poste até ' + esc(d.postarAte.split('-').reverse().join('/')) + '</strong>, senão os Correios cancelam a etiqueta.' : '') + ' Antes de postar, salve abaixo a chave da nota ou da DC-e e cole a etiqueta dos Correios no pacote.</div><button type="button" class="btn btn-navy btn-sm" data-etiqueta>Baixar etiqueta dos Correios</button> ' + ficha;
+    }
+    function notaHtml() {
+      var n = dep.nota || {}, cx = function (cor, txt) { return '<div style="background:' + cor + ';border-radius:10px;padding:9px 12px;margin-bottom:10px">' + txt + '</div>'; };
+      return n.ok ? cx('#e9f7ef', '✓ O depósito aceitou a nota.') : n.espera ? cx('#fff7dc', 'Nota salva. Ela vai para o depósito sozinha, em alguns minutos: os Correios pedem meia hora entre o pedido e a nota.' + (n.erro ? ' Última resposta deles: ' + esc(n.erro) : '')) : n.parou ? cx('#fdecea;color:#b42318', '⚠️ O depósito não aceitou a nota: ' + esc(n.erro)) : '';
     }
     m.onclick = function (e) {
+      if (e.target.closest('[data-nota-enviar]')) return enviarNota(e.target.closest('[data-nota-enviar]'));
       if (e.target === m || e.target.closest('[data-x]')) { m.style.display = 'none'; return; }
       if (e.target.closest('[data-imprimir]')) return imprimir();
       if (e.target.closest('[data-etiqueta]')) return etiqueta(e.target.closest('[data-etiqueta]'));
@@ -2766,6 +2860,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if (e.target.closest('[data-baixar]')) return baixar();
       if (e.target.closest('[data-rastrear]')) return rastrear();
     };
+    function enviarNota(b) {
+      var f = $q('[data-xml]').files[0], msg = $q('[data-nota-msg]'); if (b.disabled) return;
+      if (!f || f.size > 1048576) { msg.textContent = f ? 'O XML passa de 1 MB.' : 'Escolha o arquivo XML da nota.'; return; }
+      b.disabled = true; msg.textContent = 'Enviando...';
+      var L = new FileReader(); L.onerror = function () { b.disabled = false; msg.textContent = 'Não consegui ler o arquivo.'; };
+      L.onload = function () {
+        try { var r2 = o.chamar('POST', base + '/nota-deposito', { envio: o.envio || '', xml: String(L.result) }); d = o.chamar('GET', base + '/envio' + qk); dep = d.deposito; $q('[data-nota]').innerHTML = notaHtml(); $q('[data-doc]').innerHTML = docHtml(d.doc); $q('[data-xml]').value = ''; msg.textContent = r2.aviso || ''; if (o.aoMudar) o.aoMudar(r2.pedido); }
+        catch (e) { msg.textContent = e.message; } b.disabled = false;
+      };
+      L.readAsText(f);
+    }
     function salvar(b) {
       var f = $q('[data-pdf]').files[0], msg = $q('[data-msg]');
       function manda(pdf) {
@@ -2807,7 +2912,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       box.textContent = 'Consultando os Correios...';
       fetch('/api/correios/rastro/' + d.rastreio).then(function (x) { return x.json(); }).then(function (x) {
         if (!x.ok) throw new Error(x.erro || 'O rastreio dos Correios não está ligado no site.');
-        if (m._vez === vez && d.prepostagem && d.prepostagem === d.rastreio && !d.etiquetaCancelada && /^\s*etiqueta\b.*cancelad/i.test((x.eventos[0] || {}).descricao || '')) { d.etiquetaCancelada = true; $q('[data-etq]').innerHTML = etqHtml(); }
+        if (m._vez === vez && d.prepostagem && d.prepostagem === d.rastreio && !d.etiquetaCancelada && /^\s*etiqueta\b.*(cancelad|expirad)/i.test((x.eventos[0] || {}).descricao || '')) { d.etiquetaCancelada = true; $q('[data-etq]').innerHTML = etqHtml(); }
         box.innerHTML = x.eventos.length ? x.eventos.map(function (v) { var q = new Date(v.data); return '<div style="padding:7px 0;border-top:1px solid #eef1f5"><strong>' + esc(v.descricao) + '</strong><br><span style="color:#5b6779">' + (isNaN(q) ? '' : esc(q.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))) + (v.local ? ' · ' + esc(v.local) : '') + '</span></div>'; }).join('') : 'Ainda sem movimentação.';
       }).catch(function (e) { box.innerHTML = esc(e.message || 'Não consegui consultar agora.') + ' <a href="https://rastreamento.correios.com.br/app/index.php" target="_blank" rel="noopener">Abrir o site dos Correios</a>'; });
     }
@@ -2830,7 +2935,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-env-abrir]'); if (!b) return; var ref = b.dataset.envAbrir, i = ref.indexOf('|');
-    abrirEnvio({ base: '/api/admin/pedidos/', pedido: ref.slice(0, i), envio: ref.slice(i + 1), chamar: rpCall, novaEtiqueta: gerarEtiquetaNova, ondeCompletar: 'Se o livro sai do centro de distribuição, complete em Logística Correios. Se sai do autor, ele completa em Entregas, no painel dele.',
+    abrirEnvio({ base: '/api/admin/pedidos/', pedido: ref.slice(0, i), envio: ref.slice(i + 1), chamar: rpCall, novaEtiqueta: gerarEtiquetaNova, aoMudar: trocarPedido, ondeCompletar: 'Se o livro sai do centro de distribuição, complete em Logística Correios. Se sai do autor, ele completa em Entregas, no painel dele.',
       chave: function () { try { return sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (x) { return ''; } } });
   });
   // ---------- filtros por data, autor e livro ----------
@@ -2965,7 +3070,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     var sel = e.target.closest('[data-pd]'); if (!sel) return;
     var all = pedidos(), p = all.find(function (x) { return x.id === sel.dataset.pd; }); if (!p) return;
     var novo = sel.value;
-    if (novo === 'cancelado' && !confirm('Cancelar o pedido ' + p.id + '? Os livros voltam ao estoque.' + (p.pagamentoOnline && p.pagamentoOnline.pago && !p.pagamentoOnline.devolvido ? ' O dinheiro não volta sozinho: devolva o valor em ' + nomeGw(p.pagamentoOnline.gateway) + '.' : ''))) { sel.value = p.status; return; }
+    if (novo === 'cancelado' && !confirm('Cancelar o pedido ' + p.id + '? Os livros voltam ao estoque.' + (p.pagamentoOnline && p.pagamentoOnline.pago && !p.pagamentoOnline.devolvido ? ' O dinheiro não volta sozinho: devolva o valor em ' + nomeGw(p.pagamentoOnline.gateway) + '.' : '') + ((p.envios || []).some(noDeposito) ? ' O depósito dos Correios já tem este pedido: peça a eles para não despachar.' : ''))) { sel.value = p.status; return; }
     var era = p.status, cancel = novo === 'cancelado';
     if (cancel !== (era === 'cancelado')) {
       // Cancelar ou reativar: o servidor devolve (ou tira) o estoque uma única vez. A página recarrega para mostrar os números novos.

@@ -39,7 +39,7 @@ const PARTE = 1800 * 1024;           // D1 aceita até 2 MB por valor; arquivos 
 const SESSAO_DIAS = 30;
 const CONFIG_OK = ['banners_servicos', 'banners_livros', 'ocultos', 'catalogo', 'repasses', 'frete', 'google', 'pagamento', 'envios'];
 
-const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao + Baixar-ebook + Centro-por-livro + Catalogo-Google + Etiqueta-cancelada + Aviso-na-frente';
+const VERSAO_WORKER = '2026-12-23 Repasses-comissao + Rastreio-automatico + Teste-frete-autor + Cupons + Busca-vendas + Entregas-por-regiao + Avaliacoes-Google + Mercado-Pago + Categoria-do-prestador + Cancelamento-devolve-estoque + Cupom-por-autor-e-livro + Vale-na-loja + Envio-e-nota + Correios-DR + ADM-por-email + Aviso-remetente + Blog + Avaliacoes-na-pagina-do-livro + Pagarme + Operadora-no-ADM + Pix-cartao-boleto + Confere-MP + Avisos-do-pago + Pre-postagem + Excluir-nao-pagos + Confere-MP-2 + Centro-de-distribuicao + Baixar-ebook + Centro-por-livro + Catalogo-Google + Etiqueta-cancelada + Aviso-na-frente + Deposito-Correios';
 let schemaPronto = false;
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pwd TEXT, status TEXT, dados TEXT NOT NULL, criado TEXT, atualizado TEXT)',
@@ -112,7 +112,9 @@ export default {
       // A cada 10 minutos confere os pagamentos do Mercado Pago (o Pix não traz o comprador de volta à loja, e o aviso pode falhar).
       try { await garantirSchema(env); const r = await conferirPendentesMercadoPago(env); if (r.mudaram.length || r.erros.length) console.log('pendentes mercado pago', JSON.stringify(r)); } catch (e) { console.error('pendentes mercado pago', e && e.stack || e); }
       try { await avisarPagosPendentes(env); } catch (e) { console.error('avisos do pago', e && e.stack || e); }
+      try { await enviarNotasPendentes(env); } catch (e) { console.error('notas do depósito', e && e.stack || e); }
       if (evento.cron === CRON_PAGAMENTO) return;
+      try { const r = await atualizarDeposito(env, 20); if (r.vistos) console.log('depósito', JSON.stringify(r)); } catch (e) { console.error('depósito', e && e.stack || e); }
       try { await garantirSchema(env); const r = await atualizarRastreios(env, 10); console.log('rastreio automático', JSON.stringify(r)); }
       catch (e) { console.error('rastreio automático', e && e.stack || e); }
       try { await env.DB.prepare('DELETE FROM pedidos_excluidos WHERE excluido < ?').bind(new Date(Date.now() - 60 * 864e5).toISOString()).run(); } catch (e) { console.error('limpar excluídos', e); }
@@ -259,6 +261,8 @@ async function rotear(req, env, url) {
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/etiqueta$/)) && m === 'GET') return etiquetaCorreios(env, r[1], url.searchParams.get('k') || '', null);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/ebooks$/)) && m === 'POST') return json({ pedido: await reenviarEbooks(env, r[1]) });
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/etiqueta-nova$/)) && m === 'POST') return reemitirEtiqueta(req, env, r[1]);
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/deposito$/)) && m === 'POST') return pedirDeposito(req, env, r[1]);
+    if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/nota-deposito$/)) && m === 'POST') return salvarNotaDeposito(req, env, r[1]);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/avisos$/)) && m === 'POST') { const y = await avisarPago(env, r[1], true); if (!y) throw new Falha('Os avisos só saem para pedido pago.', 409); return json({ ok: true, pedido: y }); }
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/envio$/)) && m === 'GET') return dadosEnvio(env, r[1], url.searchParams.get('k') || '', null);
     if ((r = p.match(/^\/api\/admin\/pedidos\/(OM[\w]{5,20})\/documento$/))) { if (m === 'POST') return salvarDocEnvio(req, env, r[1], null); if (m === 'GET') { const k = url.searchParams.get('k') || ''; await envioDoPedido(env, r[1], k, null); return pdfDoEnvio(env, r[1], k); } }
@@ -282,10 +286,11 @@ async function rotear(req, env, url) {
     }
     if ((r = p.match(/^\/api\/admin\/config\/([\w-]+)$/)) && m === 'PUT') return salvarConfig(req, env, r[1]);
     if (p === '/api/admin/correios/teste' && m === 'POST') return correiosTeste(env);
-    if (p === '/api/admin/rastreio/atualizar' && m === 'POST') return json(Object.assign({ ok: true }, await atualizarRastreios(env, 10)));
+    if (p === '/api/admin/rastreio/atualizar' && m === 'POST') { const dep = await atualizarDeposito(env, 20), x = await atualizarRastreios(env, 10); return json(Object.assign({ ok: true }, x, { deposito: dep.vistos, erros: dep.erros.concat(x.erros) })); }
     if (p === '/api/admin/pagamento/conferir' && m === 'POST') return conferirPagamentosAgora(env);
     if (p === '/api/admin/mercadopago/teste' && m === 'POST') return mercadoPagoTeste(env);
     if (p === '/api/admin/envios' && m === 'GET') return json({ dados: await enviosSalvo(env), cepPadrao: soNum(env.CORREIOS_CEP_ORIGEM) });
+    if (p === '/api/admin/deposito/teste' && m === 'POST') return testarDeposito(req, env);
     if (p === '/api/admin/envios/teste' && m === 'POST') return testarAvisosEquipe(env);
     if (p === '/api/admin/pagamento' && m === 'GET') return json({ dados: await pagamentoSalvo(env), mercadopago: temMercadoPago(env), infinitepay: temInfinitePay(env), pagarme: temPagarme(env), pagarmeTeste: pagarmeDeTeste(env), prontas: operadorasProntas(env) });
     if (p === '/api/admin/pagarme/teste' && m === 'POST') return pagarmeTeste(env);
@@ -722,7 +727,7 @@ async function montarEnvio(env, id, k, autorId) {
   const u = donos.size === 1 ? contas[[...donos][0]] || {} : {}, c = u.cadastro || {}, r = (u.entrega && u.entrega.remetente) || {}, ent = p.entrega || {};
   const remetente = centro ? { nome: centro.nome, doc: centro.doc, endereco: centro.rua + ', ' + centro.num + ' - ' + centro.bairro, cidade: centro.cidade, uf: centro.uf, cep: centro.cep, centro } : { nome: r.nome || u.nome || '', doc: soNum(r.doc || c.cnpj || c.cpf), endereco: r.endereco || c.endereco || '', cidade: r.cidade || c.city || '', uf: r.uf || c.state || c.uf || '', cep: soNum((u.entrega && u.entrega.cep) || '') };
   const destinatario = { nome: p.cliente.nome, doc: soNum(p.cliente.cpf), whats: p.cliente.whats || '', rua: ent.rua || '', num: ent.num || '', comp: ent.comp || '', bairro: ent.bairro || '', cidade: ent.cidade || '', uf: ent.uf || '', cep: soNum(ent.cep) };
-  return { pedido: p.id, prepostagem: (e && e.prepostagem && e.prepostagem.codigo) || '', etiquetaCancelada: etiquetaMorta(e), data: p.data || '', status: p.status, forma: (e && e.nome) || (p.frete && p.frete.nome) || '', rastreio: (e ? e.rastreio : p.rastreio) || '', remetente, destinatario, itens, total: centavos(itens.reduce((a, i) => a + i.valor * i.qtd, 0)), doc: (e ? e.doc : p.docEnvio) || null };
+  return { pedido: p.id, prepostagem: (e && e.prepostagem && e.prepostagem.codigo) || '', etiquetaCancelada: etiquetaMorta(e), postarAte: e && e.status === 'pendente' ? prazoEtiqueta(e) : '', deposito: (autorId === null && e && e.deposito && e.deposito.numero && Object.assign({}, e.deposito, { situacao: LOG_SIT[e.deposito.sit] || '' })) || null, data: p.data || '', status: p.status, forma: (e && e.nome) || (p.frete && p.frete.nome) || '', rastreio: (e ? e.rastreio : p.rastreio) || '', remetente, destinatario, itens, total: centavos(itens.reduce((a, i) => a + i.valor * i.qtd, 0)), doc: (e ? e.doc : p.docEnvio) || null };
 }
 // Chave de 44 números: o último é um dígito verificador (módulo 11), então erro de digitação é percebido.
 function chaveFiscalOk(c) { if (!/^\d{44}$/.test(c)) return false; let s = 0; for (let i = 42, w = 2; i >= 0; i--, w = w === 9 ? 2 : w + 1) s += +c[i] * w; const r = s % 11; return +c[43] === (r < 2 ? 0 : 11 - r); }
@@ -2581,6 +2586,16 @@ async function informarRastreio(req, env, pedidoId, autorId) {
   if (e.modo === 'retirada') throw new Falha('Este pedido é para retirada no local: não tem rastreio.');
   if (!['pago', 'enviado', 'entregue'].includes(p.status)) throw new Falha(p.status === 'cancelado' ? 'Este pedido foi cancelado.' : 'O pagamento deste pedido ainda não foi confirmado.', 409);
   if (e.status === 'entregue') throw new Falha('Este envio já foi entregue.', 409);
+  // O código da etiqueta criada pelo site não prova a postagem: quem muda para "Enviado" é o rastreio dos Correios.
+  if (e.prepostagem && e.prepostagem.codigo === cod) {
+    if (e.rastreio !== cod) await mudarPedido(env, p.id, (x) => {
+      const y = x.envios.find((z) => z.k === e.k); LIMPAR_RASTREIO.concat('informadoEm', 'informadoPor').forEach((k) => delete y[k]);
+      y.rastreio = cod; y.status = 'pendente'; if (x.status === 'enviado' && !statusDosEnvios(x)) x.status = 'pago';
+    });
+    await atualizarRastreios(env, 1, p.id);
+    const novo = JSON.parse((await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(p.id).first()).dados), y = novo.envios.find((z) => z.k === e.k);
+    return json({ ok: true, pedido: autorId === null ? novo : undefined, status: novo.status, rastreio: cod, aguardando: y.status === 'pendente', postarAte: prazoEtiqueta(y) });
+  }
   if (e.rastreio !== cod || e.status === 'pendente') {
     LIMPAR_RASTREIO.forEach((k) => delete e[k]);
     e.rastreio = cod; e.status = 'enviado'; e.informadoEm = agora(); e.informadoPor = autorId === null ? 'equipe' : 'vendedor';
@@ -2725,22 +2740,31 @@ async function rastrearCorreiosPedido(env, p) {
   if (entregue) return { novo: 'entregue', motivo: 'Correios: ' + entregue.descricao };
   // "Etiqueta emitida" e "Etiqueta cancelada" são registros da pré-postagem: o pacote ainda não foi postado.
   const postado = ev.filter((e) => !eventoDeEtiqueta(e));
-  p.etiquetaCancelada = !postado.length && ev.some((e) => /cancelad/i.test(e.descricao || ''));
+  p.etiquetaCancelada = !postado.length && ev.some((e) => /cancelad|expirad/i.test(e.descricao || ''));
   if (postado.length) return { novo: 'enviado', motivo: 'Correios: ' + (postado[0].descricao || 'objeto postado') };
   return ev.length ? { soEtiqueta: true } : {};
 }
-// A etiqueta criada pelo site foi cancelada pelos Correios e ainda não foi trocada por outra.
+// Último dia para postar a etiqueta criada pelo site (AAAA-MM-DD). Os Correios cancelam a que não é postada em 15 dias corridos.
+function prazoEtiqueta(e) {
+  const pre = e && e.prepostagem; if (!pre || !pre.codigo || pre.codigo !== e.rastreio) return '';
+  const a = /^(\d{4}-\d{2}-\d{2})/.exec(pre.prazo || ''), b = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(pre.prazo || ''), lido = a ? a[1] : b ? b[3] + '-' + b[2] + '-' + b[1] : '';
+  const em = Date.parse(pre.em || ''), dia = (n) => new Date(em - 108e5 + n * 864e5).toISOString().slice(0, 10);
+  return isNaN(em) || (lido >= dia(0) && lido <= dia(60)) ? lido : dia(15);
+}
+// A etiqueta criada pelo site foi cancelada pelos Correios (ou venceu sem postagem) e ainda não foi trocada por outra.
 function etiquetaMorta(e) {
   const pre = e && e.prepostagem;
   if (!pre || !pre.codigo || pre.codigo !== e.rastreio || e.status === 'entregue') return false;
-  return e.etiquetaCancelada === undefined ? /^\s*etiqueta\b.*cancelad/i.test((e.rastreioUltimo && e.rastreioUltimo.descricao) || '') : !!e.etiquetaCancelada;
+  if (e.status === 'pendente' && prazoEtiqueta(e) && hojeBrasil() > prazoEtiqueta(e)) return true;
+  return e.etiquetaCancelada === undefined ? /^\s*etiqueta\b.*(cancelad|expirad)/i.test((e.rastreioUltimo && e.rastreioUltimo.descricao) || '') : !!e.etiquetaCancelada;
 }
-// Versões antigas marcavam "Enviado" só porque a etiqueta foi emitida ou cancelada: volta para "aguardando postagem".
+// Envio marcado como "Enviado" (por versões antigas ou pelo botão "Salvar código"), mas o rastreio só mostra a etiqueta do
+// próprio site: o pacote não foi postado, então volta para "aguardando postagem".
 function desfazerEnviado(p, e) {
   const morta = etiquetaMorta(e);
-  if (!e.prepostagem || e.status !== 'enviado' || (e.informadoPor && !morta)) return;
-  e.status = 'pendente';
-  if (p.status === 'enviado' && (morta || /etiqueta (emitida|cancelada)/i.test((p.statusAuto && p.statusAuto.motivo) || ''))) {
+  if (!e.prepostagem || e.prepostagem.codigo !== e.rastreio || e.status !== 'enviado') return;
+  e.status = 'pendente'; delete e.informadoPor; delete e.informadoEm;
+  if (p.status === 'enviado' && !statusDosEnvios(p)) {
     p.status = 'pago'; p.statusAuto = { status: 'pago', motivo: morta ? 'Etiqueta cancelada pelos Correios' : 'Etiqueta ainda não postada nos Correios', em: agora() };
   }
 }
@@ -2782,11 +2806,11 @@ async function consultarRastreio(env, alvo) {
     return { erro: ehCodigoCorreios(alvo.rastreio) ? 'Correios não configurado.' : 'Código do Melhor Envio: configure MELHOR_ENVIO_TOKEN.' };
   } catch (e) { return { erro: String(e && e.message || e) }; }
 }
-async function atualizarRastreios(env, limite) {
+async function atualizarRastreios(env, limite, so) {
   const rows = (await env.DB.prepare('SELECT id, dados FROM pedidos').all()).results || [];
   const res = { verificados: 0, mudaram: [], erros: [], canceladas: [] };
   const fila = rows.map((r) => { try { return JSON.parse(r.dados); } catch (e) { return null; } })
-    .filter((p) => p && ['pago', 'enviado'].includes(p.status) && alvosRastreio(p).length)
+    .filter((p) => p && (!so || p.id === so) && ['pago', 'enviado'].includes(p.status) && alvosRastreio(p).length)
     .sort((a, b) => String(a.rastreioConsultado || '').localeCompare(String(b.rastreioConsultado || '')))
     .slice(0, limite || 10);
   for (const lido of fila) {
@@ -2801,7 +2825,7 @@ async function atualizarRastreios(env, limite) {
       const e = Array.isArray(p.envios) ? p.envios.find((x) => x.k === alvo.k) : p;
       if (!e || String(e.rastreio || '') !== String(alvo.rastreio)) continue;
       ['rastreioEventos', 'rastreioUltimo', 'rastreioAlerta', 'melhorEnvio', 'etiquetaCancelada'].forEach((k) => { if (alvo[k] !== undefined) e[k] = alvo[k]; });
-      if (r.erro && e.prepostagem && e.status === 'pendente') continue;   // registrado, mas ainda não postado
+      if (r.erro && (e.prepostagem || e.deposito) && e.status === 'pendente') continue;   // registrado, mas ainda não postado
       if (r.erro) { e.rastreioErro = r.erro; res.erros.push(p.id + ': ' + r.erro); } else delete e.rastreioErro;
       await aplicarStatusRastreio(env, p, e, r);
     }
@@ -2819,8 +2843,8 @@ async function aplicarStatusRastreio(env, p, e, r) {
   if (e === p) { await mudarStatusAuto(env, p, r.novo, r.motivo); return; }
   const era = e.status;
   if (e.status !== 'entregue') e.status = r.novo;
-  // Código criado pela pré-postagem: o comprador só é avisado quando o pacote é postado de verdade.
-  if (e.prepostagem && era === 'pendente' && e.status === 'enviado') { try { await emailRastreio(env, p, e); } catch (x) { console.error('email rastreio', x); } }
+  // Código criado pela pré-postagem ou pelo depósito: o comprador só é avisado quando o pacote é postado de verdade.
+  if ((e.prepostagem || e.deposito) && era === 'pendente' && e.status === 'enviado') { try { await emailRastreio(env, p, e); } catch (x) { console.error('email rastreio', x); } }
   await mudarStatusAuto(env, p, statusDosEnvios(p), r.motivo);
 }
 
@@ -3222,7 +3246,8 @@ const EMAIL_PLATAFORMA = 'contato@solucoesomega.com.br';
 // ADM > Logística Correios: de onde os livros saem (centro de distribuição) e quem da equipe recebe os avisos de venda.
 async function enviosSalvo(env) {
   const row = await env.DB.prepare("SELECT dados FROM config WHERE chave = 'envios'").first(); let d = {}; try { d = JSON.parse(row.dados) || {}; } catch (e) {}
-  return { centro: Object.assign({ ligado: false, nome: '', doc: '', cep: '', rua: '', num: '', bairro: '', cidade: '', uf: '' }, d.centro), avisos: Array.isArray(d.avisos) && d.avisos.length ? d.avisos : [EMAIL_PLATAFORMA] };
+  const centro = Object.assign({ ligado: false, nome: '', doc: '', cep: '', rua: '', num: '', bairro: '', cidade: '', uf: '' }, d.centro); centro.log = Object.assign({}, LOG_PADRAO, centro.log);
+  return { centro, avisos: Array.isArray(d.avisos) && d.avisos.length ? d.avisos : [EMAIL_PLATAFORMA] };
 }
 async function centroEnvio(env) { const c = (await enviosSalvo(env)).centro; return c.ligado ? c : null; }
 // "livros" traz os ids marcados no ADM. Sem a lista (cadastro salvo antes desta opção), vale para todos.
@@ -3230,6 +3255,14 @@ function noCentro(centro, livroId) { return !!centro && (!Array.isArray(centro.l
 async function salvarEnvios(req, env) {
   const b = (await corpo(req)).dados || {}, x = b.centro || {}, t = (v, n) => texto(v, n).trim();
   const centro = { ligado: x.ligado === true, nome: t(x.nome, 50), doc: soNum(x.doc).slice(0, 14), cep: soNum(x.cep).slice(0, 8), rua: t(x.rua, 50), num: t(x.num, 6), bairro: t(x.bairro, 30), cidade: t(x.cidade, 30), uf: t(x.uf, 2).toUpperCase(), livros: [...new Set((Array.isArray(x.livros) ? x.livros : []).map((l) => t(l, 80)).filter(Boolean))].slice(0, 5000) };
+  const g = x.log || (await enviosSalvo(env)).centro.log, sku = {};
+  Object.keys(g.sku && typeof g.sku === 'object' ? g.sku : {}).slice(0, 5000).forEach((l) => { const c = codigosDeposito(t(g.sku[l], 200)).join(' + '); if (c) sku[t(l, 80)] = c; });
+  centro.log = { ligado: g.ligado === true, armazem: soNum(g.armazem).slice(0, 12) || LOG_PADRAO.armazem, sedex: soNum(g.sedex).slice(0, 15) || LOG_PADRAO.sedex, pac: soNum(g.pac).slice(0, 15) || LOG_PADRAO.pac, host: g.host === 1 ? 1 : 0, sku };
+  if (centro.log.ligado) {
+    const sem = centro.livros.filter((l) => !sku[l]).length;
+    if (!centro.ligado) throw new Falha('Para mandar pedidos ao depósito, ligue também o centro de distribuição.');
+    if (sem) throw new Falha('Falta o código no depósito (SKU) de ' + sem + (sem > 1 ? ' livros marcados' : ' livro marcado') + ' no centro de distribuição.');
+  }
   if (centro.ligado) {
     const falta = []; if (!centro.nome) falta.push('nome'); if (![11, 14].includes(centro.doc.length)) falta.push('CNPJ ou CPF completo'); if (centro.cep.length !== 8) falta.push('CEP com 8 números');
     if (!centro.rua) falta.push('rua'); if (!centro.num) falta.push('número (ou S/N)'); if (!centro.bairro) falta.push('bairro'); if (!centro.cidade) falta.push('cidade'); if (!UFS.includes(centro.uf)) falta.push('UF');
@@ -3273,9 +3306,14 @@ async function avisarPago(env, id, deNovo) {
     x.avisosPago = Object.assign({ autores: {} }, x.avisosPago, { em: agora() });
   });
   if (!p) return null;
-  const pre = {}, centro = await centroEnvio(env);
+  const pre = {}, centro = await centroEnvio(env), noLog = (e) => !!centro && centro.log.ligado && e.modo !== 'retirada' && !!doCentro(centro, p, e);
+  // Livro guardado com os Correios: o pedido vai para o depósito, que cria a própria etiqueta.
+  for (const k of (p.envios || []).filter((e) => noLog(e) && !e.rastreio && e.status === 'pendente').map((e) => e.k)) {
+    const d = p.envios.find((e) => e.k === k).deposito; if (d && (d.numero || d.incerto || d.enviando || d.vez === p.avisosPago.em)) continue;
+    try { p = await mandarAoDeposito(env, id, k) || p; } catch (x) { console.error('depósito', id, x && x.message || x); p = JSON.parse((await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first()).dados); }
+  }
   for (const e of (p.envios || [])) {
-    if (pre[e.k] || e.modo !== 'correios' || e.rastreio || e.status !== 'pendente') continue;
+    if (pre[e.k] || e.modo !== 'correios' || e.rastreio || e.status !== 'pendente' || noLog(e)) continue;
     // No centro de distribuição, livros de autores diferentes seguem no mesmo pacote, com um código só.
     const levar = (r) => { for (const x of (doCentro(centro, p, e) ? mesmoPacote(centro, p, e) : [e])) pre[x.k] = r; };
     try { levar(await criarPrePostagem(env, p, e)); } catch (x) { levar({ erro: String(x && x.message || x).slice(0, 300), em: agora() }); console.error('pré-postagem', id, pre[e.k].erro); }
@@ -3318,15 +3356,16 @@ async function emailPagoAutor(env, p, aid) {
   const row = await env.DB.prepare('SELECT dados FROM contas WHERE id = ?').bind(aid).first(), u = row && JSON.parse(row.dados); if (!u || !u.email) return false;
   const meus = (p.itens || []).filter((i) => i && String(i.autorId) === aid && i.tipo !== 'vale'), env2 = (p.envios || []).filter((e) => e.autorId === aid), centro = await centroEnvio(env);
   const envio = env2.map((e) => envioEmail(e) + (e.modo === 'retirada' ? '' : doCentro(centro, p, e) ? '<p>O livro sai do centro de distribuição da Soluções Omega. Você não precisa postar nada.</p>' : e.prepostagem && e.prepostagem.codigo
-    ? '<p>O envio já está registrado nos Correios com o código <strong>' + escHtml(e.prepostagem.codigo) + '</strong>. No painel, informe a nota fiscal ou a DC-e, baixe a etiqueta, cole no pacote e poste em uma agência.</p>'
+    ? '<p>O envio já está registrado nos Correios com o código <strong>' + escHtml(e.prepostagem.codigo) + '</strong>. No painel, informe a nota fiscal ou a DC-e, baixe a etiqueta, cole no pacote e poste em uma agência' + (e.rastreio === e.prepostagem.codigo ? ' até <strong>' + diaBr(prazoEtiqueta(e)) + '</strong>' : '') + '.</p>'
     : '<p>Prepare o pacote com a nota fiscal ou a DC-e, poste e informe o código de rastreio no painel.</p>')).join('');
   return enviarEmail(env, u.email, 'Você vendeu! Pedido ' + p.id + ' pago', emailPadrao(env, 'Você tem uma venda paga',
     '<p>Olá, ' + escHtml(String(u.nome || '').split(' ')[0]) + '! O pagamento do pedido <strong>' + escHtml(p.id) + '</strong> foi confirmado.</p>' + listaItensEmail(meus) + (envio || (meus.some(ehFisico) ? '<p>Veja no painel os dados para o envio.</p>' : '<p>É um livro digital: o leitor já recebeu o acesso e você não precisa enviar nada.</p>')),
     { texto: 'Abrir o painel', link: siteLivros(env) + '/painel-prestador.html' }));
 }
 async function emailPagoPlataforma(env, p, feito) {
-  const c = p.cliente || {}, o = p.pagamentoOnline || {}, falhas = Object.keys(feito.autores).filter((k) => !feito.autores[k]).length;
-  const envios = (p.envios || []).map((e) => '<li>' + escHtml(e.nome) + ' · ' + escHtml(e.titulos.join(', ')) + (e.autor ? ' · ' + escHtml(e.autor) : '') + (e.modo !== 'correios' || !e.prepostagem ? '' : e.prepostagem.codigo ? ' · registrado nos Correios: <strong>' + escHtml(e.prepostagem.codigo) + '</strong>' : ' · <strong style="color:#b42318">não registrado nos Correios: ' + escHtml(e.prepostagem.erro) + '</strong>') + '</li>').join('');
+  const c = p.cliente || {}, o = p.pagamentoOnline || {}, falhas = Object.keys(feito.autores).filter((k) => !feito.autores[k]).length, centro = await centroEnvio(env);
+  const envios = (p.envios || []).map((e) => '<li>' + escHtml(e.nome) + ' · ' + escHtml(e.titulos.join(', ')) + (e.autor ? ' · ' + escHtml(e.autor) : '') + (e.deposito ? e.deposito.numero ? ' · enviado ao depósito dos Correios com o número <strong>' + escHtml(e.deposito.numero) + '</strong>. Emita a NF-e com esse número no campo do pedido de compra (xPed) e envie o XML no ADM, em Rastreio, etiqueta e nota.' : ' · <strong style="color:#b42318">não chegou ao depósito: ' + escHtml(e.deposito.erro || 'sem confirmação dos Correios') + '</strong>' : e.modo !== 'correios' || !e.prepostagem ? '' : e.prepostagem.codigo ? ' · registrado nos Correios: <strong>' + escHtml(e.prepostagem.codigo) + '</strong>' + (e.rastreio === e.prepostagem.codigo ? ', para postar até ' + diaBr(prazoEtiqueta(e)) : '') : ' · <strong style="color:#b42318">não registrado nos Correios: ' + escHtml(e.prepostagem.erro) + '</strong>') +
+    (!e.deposito && e.modo !== 'retirada' && e.status === 'pendente' && doCentro(centro, p, e) ? '. <strong>Se este livro está guardado no depósito dos Correios, peça a eles para despachar:</strong> o envio automático ao depósito está desligado no ADM.' : '') + '</li>').join('');
   return avisarEquipe(env, 'Pedido pago: ' + p.id + ' (' + reaisTxt(valorPago(p)) + ')', emailPadrao(env, 'Pedido pago',
     '<p>Pedido <strong>' + escHtml(p.id) + '</strong>, ' + reaisTxt(valorPago(p)) + (o.pago ? ', pago por ' + escHtml(OPERADORAS[o.gateway] || 'pagamento online') + (o.metodo ? ' (' + escHtml(o.metodo) + ')' : '') : '') + '.</p><p>Comprador: ' + escHtml(c.nome || '') + ' · ' + escHtml(c.email || p.leitorEmail || '') + '</p>' +
     listaItensEmail((p.itens || []).filter(Boolean)) + (envios ? '<p>Envios:</p><ul style="padding-left:18px">' + envios + '</ul>' : '') + (falhas ? '<p><strong style="color:#b42318">O e-mail para ' + falhas + ' autor(es) não saiu.</strong></p>' : ''),
@@ -3348,6 +3387,176 @@ function textoCorreios(v, n) {
   return String(v == null ? '' : v).normalize('NFC').replace(/[\u2010-\u2015\u2212|]/g, '-').replace(/[\u2018\u2019\u201A\u2032]/g, "'").replace(/[\u201C-\u201E\u2033]/g, '"').replace(/\u2026/g, '...').replace(/[\u2022\u00B7]/g, '-')
     .replace(/[^\x20-\x7E\u00C0-\u00FF\u00AA\u00BA]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n).trim();
 }
+// ---------------------------------------------------------------- depósito dos Correios (Log+)
+// Os livros do centro podem ficar guardados com os Correios. O pedido pago vai para o depósito, que separa, embala, etiqueta e
+// posta; o código de rastreio volta pela consulta do pedido. Usa o mesmo usuário e a mesma chave das outras APIs dos Correios.
+// Manual: https://www.correios.com.br/atendimento/developers/manuais/manual-correios-log
+const LOG_PADRAO = { ligado: false, armazem: '00425009', sedex: '39888', pac: '39870', host: 0, sku: {} };
+const LOG_HOSTS = ['https://apps.correios.com.br', 'https://cws.correios.com.br'];   // o segundo está no manual antigo
+const LOG_SIT = { S: 'Solicitado', V: 'Validado', A: 'Aprovado', EA: 'Em atendimento', EE: 'Em expedição', E: 'Expedido', EO: 'Expedido por outra transportadora', EI: 'Entregue', X: 'Concluído', C: 'Cancelado' };
+const LOG_ESPERA_NOTA = 30 * 60e3;   // o manual pede meia hora entre o pedido e a nota
+// Um combo usa os códigos dos livros que o formam, separados por "+". Cada um sai do estoque na quantidade comprada.
+function codigosDeposito(c) { return String(c || '').split('+').map((x) => x.trim()).filter(Boolean); }
+function diaBr(d) { return String(d || '').split('-').reverse().join('/'); }
+function cartaoLog(env) { return soNum(env.CORREIOS_CARTAO).padStart(10, '0'); }
+async function logFetch(env, g, metodo, caminho, corpoReq, cab) {
+  if (!correiosLigado(env)) throw new Falha('Correios ainda não configurado no Worker.', 503);
+  const base = /^hom/i.test(String(env.CORREIOS_AMBIENTE || '')) ? 'https://apphom.correios.com.br' : LOG_HOSTS[g.host] || LOG_HOSTS[0];
+  const res = await fetch(base + '/efulfillment' + caminho, {
+    method: metodo, redirect: 'manual', signal: AbortSignal.timeout(12000), body: corpoReq,
+    headers: Object.assign({ Authorization: 'Basic ' + btoa(String(env.CORREIOS_USUARIO).trim() + ':' + String(env.CORREIOS_SENHA_API).trim()), Accept: 'application/json', numeroCartaoPostagem: cartaoLog(env) }, cab)
+  });
+  const t = await res.text(); let d = null; try { d = JSON.parse(t); } catch (e) {}
+  return { ok: res.ok, status: res.status, d, local: res.headers.get('Location') || '', msg: correiosMsg(d, 'erro ' + res.status) };
+}
+// Os dois manuais dos Correios escrevem os campos com maiúsculas diferentes.
+function campoLog(o, nome) { const k = o && typeof o === 'object' && Object.keys(o).find((x) => x.toLowerCase() === nome); return k ? o[k] : undefined; }
+
+async function pedidoParaDeposito(env, centro, p, e, refeitos) {
+  const g = centro.log, pacote = mesmoPacote(centro, p, e), m = await montarEnvio(env, p.id, e.k, null), t = m.destinatario, lim = textoCorreios, qtd = {}, sem = [];
+  (p.itens || []).filter((i) => ehFisico(i) && pacote.some((x) => String(i.autorId) === x.autorId && x.livros.includes(i.livroId))).forEach((i) => {
+    const cs = codigosDeposito(g.sku[String(i.livroId)]); if (!cs.length) sem.push(i.titulo); cs.forEach((c) => { qtd[c] = (qtd[c] || 0) + qtdItem(i); });
+  });
+  if (sem.length) throw new Falha('Falta o código no depósito (SKU) de: ' + sem.join(', ') + '. Preencha em Logística Correios > Depósito dos Correios.', 409);
+  const f = foneCorreios(t.whats), h = new Date(Date.now() - 108e5).toISOString();
+  const seq = [...new Set(p.envios.map((x) => x.k.split('~')[0]))].indexOf(e.k.split('~')[0]) * 10 + refeitos;   // número próprio para cada pacote do pedido
+  return {
+    codigoArmazem: g.armazem, numero: soNum(p.id) + (seq ? String(seq).padStart(2, '0') : ''), dataSolicitacao: diaBr(h.slice(0, 10)) + ' ' + h.slice(11, 19),
+    valordeclarado: m.total.toFixed(2).replace('.', ','), cartaoPostagem: cartaoLog(env), codigoservico: /sedex/i.test(e.nome || '') ? g.sedex : g.pac,
+    numeroPLP: '', numeroSerie: '', servicosAdicionais: [], cnpjTransportadora: '34028316000103',
+    destinatario: {
+      nome: lim(t.nome, 60), logradouro: lim(t.rua, 72), numeroEndereco: lim(t.num, 6) || 'S/N', complemento: lim(t.comp, 60), bairro: lim(t.bairro, 72) || 'Centro', cep: t.cep, cidade: lim(t.cidade, 40), uf: String(t.uf).toUpperCase(),
+      ddd: f.dddCelular || f.dddTelefone || '', telefone: f.celular || f.telefone || '', email: texto(p.cliente.email, 200).trim(), cpf: t.doc.length === 11 ? t.doc : '', cnpj: t.doc.length === 14 ? t.doc : ''
+    },
+    itensPedido: Object.keys(qtd).map((c) => ({ codigo: c, quantidade: String(qtd[c]) }))
+  };
+}
+function noDeposito(e) { return !!(e.deposito && e.deposito.numero && e.deposito.sit !== 'C'); }
+// "manual" é o clique no ADM. Sozinho, o site nunca repete um envio que ficou sem confirmação: poderia sair livro em dobro.
+async function mandarAoDeposito(env, id, k, manual) {
+  const { p, e } = await envioDoPedido(env, id, k, null), centro = await centroEnvio(env);
+  if (!e || !doCentro(centro, p, e)) throw new Falha('Este envio não sai do centro de distribuição.', 409);
+  if (!['pago', 'enviado'].includes(p.status) || e.status !== 'pendente') throw new Falha('Este pedido não está aguardando envio.', 409);
+  if (noDeposito(e)) throw new Falha('O depósito já tem este pedido, com o número ' + e.deposito.numero + '.', 409);
+  const pacote = mesmoPacote(centro, p, e).map((x) => x.k), d = e.deposito || {}, antigos = (d.antigos || []).concat(d.sit === 'C' && d.numero ? d.numero : []), vez = agora();
+  const grava = (novo) => mudarPedido(env, id, (x) => { (x.envios || []).forEach((y) => { if (pacote.includes(y.k)) y.deposito = Object.assign({ em: vez, antigos }, novo); }); });
+  let pedido;
+  try { pedido = await pedidoParaDeposito(env, centro, p, e, antigos.length); }
+  catch (x) { await grava({ erro: String(x && x.message || x), vez: p.avisosPago && p.avisosPago.em }); throw x; }
+  // Trava: dois cliques, duas telas ou a rotina automática não mandam o mesmo pedido duas vezes.
+  const preso = await mudarPedido(env, id, (x) => {
+    const y = (x.envios || []).find((z) => z.k === k), a = y && y.deposito;
+    if (!y || y.status !== 'pendente' || noDeposito(y) || (a && a.enviando && (!manual || Date.now() - Date.parse(a.enviando) < 60000)) || (a && a.incerto && !manual)) return false;
+    x.envios.forEach((z) => { if (pacote.includes(z.k)) z.deposito = { enviando: vez, antigos }; });
+  });
+  if (!preso) throw new Falha('Este pedido já está sendo mandado ao depósito. Atualize a tela em um minuto.', 409);
+  let q = null; try { q = await logFetch(env, centro.log, 'POST', '/v1/pedidos', JSON.stringify(pedido), { 'Content-Type': 'application/json' }); } catch (x) { console.error('depósito', id, x && x.message || x); }
+  const numero = q && q.ok ? (/(\d+)\/?$/.exec(q.local) || [])[1] || soNum(q.d && typeof q.d === 'object' ? campoLog(q.d, 'numeropedido') : q.d) : '';
+  if (!numero) {
+    const incerto = !q || q.ok || q.status >= 500;
+    const erro = incerto ? 'Os Correios não confirmaram se receberam o pedido' + (q && !q.ok ? ' (' + q.msg + ')' : '') + '. Antes de mandar de novo, pergunte a eles pelo pedido número ' + pedido.numero + '.'
+      : [401, 403].includes(q.status) ? 'Os Correios não liberaram o Log+ para o acesso deste site (' + q.msg + ').' : 'O depósito recusou o pedido: ' + q.msg;
+    await grava({ erro, incerto, vez: p.avisosPago && p.avisosPago.em }); throw new Falha(erro, 502);
+  }
+  const novo = await mudarPedido(env, id, (x) => {
+    (x.envios || []).forEach((y) => {
+      if (!pacote.includes(y.k)) return;
+      y.deposito = { numero, nosso: pedido.numero, sit: 'S', em: agora(), antigos };
+      // O depósito cria a própria etiqueta. A que o site tinha criado não é usada e vence sozinha nos Correios.
+      if (y.rastreio) { y.deposito.etiquetaSemUso = y.rastreio; y.rastreio = ''; LIMPAR_RASTREIO.forEach((c) => delete y[c]); }
+      delete y.prepostagem;
+    });
+  });
+  try { await espelharEnvios(env, novo); } catch (x) { console.error('espelhar envios', x); }
+  return novo;
+}
+// Botão do ADM. O motivo de uma recusa fica gravado no pedido, então a tela recebe o pedido de volta também quando não deu certo.
+async function pedirDeposito(req, env, id) {
+  const k = String((await corpo(req)).envio || ''); let recusa = '';
+  try { await mandarAoDeposito(env, id, k, true); } catch (x) { if (!(x instanceof Falha)) throw x; recusa = x.message; }
+  const r = await env.DB.prepare('SELECT dados FROM pedidos WHERE id = ?').bind(id).first();
+  return json({ ok: !recusa, recusa, pedido: r ? JSON.parse(r.dados) : null });
+}
+// Consulta os pedidos que estão no depósito. Quando o código de rastreio aparece, o rastreio normal dos Correios assume.
+async function atualizarDeposito(env, limite) {
+  const res = { vistos: 0, erros: [] }, centro = await centroEnvio(env), espera = (e) => noDeposito(e) && !e.rastreio && e.status === 'pendente'; if (!centro) return res;
+  const rows = (await env.DB.prepare("SELECT dados FROM pedidos WHERE dados LIKE '%\"deposito\":{%'").all()).results || [], fila = [];
+  rows.map((r) => JSON.parse(r.dados)).filter((p) => ['pago', 'enviado'].includes(p.status)).forEach((p) => { const vi = {}; (p.envios || []).filter(espera).forEach((e) => { const n = e.deposito.numero; if (!vi[n]) { vi[n] = 1; fila.push({ id: p.id, n, visto: e.deposito.visto || '' }); } }); });
+  for (const { id, n } of fila.sort((a, b) => a.visto.localeCompare(b.visto)).slice(0, limite)) {
+    let q; try { q = await logFetch(env, centro.log, 'GET', '/v1/pedidos/' + n); } catch (x) { q = { ok: false, msg: 'sem resposta' }; }
+    const bom = q.ok && !!q.d, sit = bom && String(campoLog(campoLog(q.d, 'situacao'), 'codigosituacao') || '').toUpperCase(), ras = bom && [].concat(campoLog(q.d, 'rastreio') || [])[0];
+    const cod = String(campoLog(ras, 'codigoobjeto') || '').toUpperCase().replace(/\s/g, '');
+    res.vistos++; if (!bom) res.erros.push(id + ': depósito: ' + q.msg);
+    const novo = await mudarPedido(env, id, (x) => { x.envios.filter((e) => espera(e) && e.deposito.numero === n).forEach((e) => { e.deposito.visto = agora(); if (sit) e.deposito.sit = sit; if (cod) e.rastreio = cod; }); });
+    if (cod) try { await espelharEnvios(env, novo); } catch (x) { console.error('espelhar envios', x); }
+  }
+  return res;
+}
+// Nota fiscal do pedido que está no depósito. Ela precisa trazer, em <compra><xPed>, o número que os Correios deram ao pedido.
+async function salvarNotaDeposito(req, env, id) {
+  const b = await corpo(req), k = String(b.envio || ''), xml = String(b.xml || '').replace(/^\uFEFF/, '').trim(), { p, e } = await envioDoPedido(env, id, k, null), n = e && noDeposito(e) && e.deposito.numero;
+  if (!n) throw new Falha('Mande o pedido ao depósito antes da nota: ela precisa levar o número que os Correios devolvem.', 409);
+  if (xml.length > 1048576) throw new Falha('O XML passa de 1 MB.', 413);
+  const chave = (/<infNFe\b[^>]*\bId\s*=\s*["']NFe(\d{44})["']/.exec(xml) || [])[1] || '', compra = (/<compra>([\s\S]*?)<\/compra>/.exec(xml) || [])[1] || '', ped = ((/<xPed>([^<]*)<\/xPed>/.exec(compra) || [])[1] || '').trim();
+  if (!chaveFiscalOk(chave)) throw new Falha('Este arquivo não é o XML de uma NF-e. Baixe o arquivo XML no sistema que emitiu a nota.');
+  if (!/<protNFe\b/.test(xml)) throw new Falha('Este XML ainda não tem a autorização da Sefaz. Baixe o XML da nota já autorizada.');
+  if (ped !== n) throw new Falha('A nota precisa ter o número ' + n + ' no campo do pedido de compra (xPed). ' + (ped ? 'Nesta nota está "' + ped + '".' : 'Nesta nota ele está vazio.') + ' Corrija no sistema que emite a nota e emita outra.');
+  await env.DB.prepare('INSERT INTO docs_envio (id, pdf, criado) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET pdf = excluded.pdf').bind(id + '|xml|' + n, xml, agora()).run();
+  let novo = await mudarPedido(env, id, (x) => { x.envios.filter((y) => y.deposito && y.deposito.numero === n).forEach((y) => { y.deposito.nota = { espera: true, chave, tentativas: 0, em: agora() }; y.doc = { tipo: 'nfe', chave, pdf: !!(y.doc && y.doc.pdf && y.doc.chave === chave), em: agora() }; }); });
+  if (Date.now() - Date.parse(e.deposito.em) >= LOG_ESPERA_NOTA) novo = await mandarNota(env, id, n) || novo;
+  return json({ ok: true, pedido: novo, aviso: /<transporta>[\s\S]*?34028316000103[\s\S]*?<\/transporta>/.test(xml) ? '' : 'Nesta nota os Correios não aparecem como transportadora (CNPJ 34.028.316/0001-03). Se eles recusarem, este pode ser o motivo.' });
+}
+// O manual pede o XML em formulário, sem dizer o nome do campo. O validador dos Correios, que não grava nada, mostra qual formato ele lê.
+async function xmlAoDeposito(env, g, xml) {
+  const cab = { 'Content-Type': 'application/x-www-form-urlencoded', codigoArmazem: g.armazem }, jeitos = ['xml=' + encodeURIComponent(xml), xml]; let ruim = null, usar = null;
+  for (const c of jeitos) { const r = await logFetch(env, g, 'POST', '/v1/xmldanfepedido/verifica/schema/xml', c, cab); if (r.ok) { usar = c; break; } if (!ruim || (r.d && !ruim.d)) ruim = r; }
+  if (usar === null && ruim.status < 500 && ![404, 405].includes(ruim.status)) return ruim;
+  return logFetch(env, g, 'POST', '/v1/xmldanfepedido/xml', usar === null ? jeitos[0] : usar, cab);
+}
+async function mandarNota(env, id, n) {
+  const centro = await centroEnvio(env), row = await env.DB.prepare('SELECT pdf FROM docs_envio WHERE id = ?').bind(id + '|xml|' + n).first(); if (!centro || !row) return null;
+  let q; try { q = await xmlAoDeposito(env, centro.log, row.pdf); } catch (x) { q = { ok: false, status: 503, msg: 'sem resposta dos Correios' }; }
+  let parou = false;
+  const novo = await mudarPedido(env, id, (x) => {
+    x.envios.filter((y) => y.deposito && y.deposito.numero === n && y.deposito.nota && y.deposito.nota.espera).forEach((y) => {
+      const a = y.deposito.nota, vezes = a.tentativas + 1;
+      if (q.ok) { y.deposito.nota = { ok: agora(), chave: a.chave }; return; }
+      // Estes motivos passam sozinhos, enquanto o depósito prepara o pedido. O manual pede até 7 tentativas; os outros precisam de conserto na nota.
+      parou = vezes >= 7 || !(q.status >= 500 || /pedido n[ãa]o (localizado|convertido)|pasta inexistente|falha/i.test(q.msg));
+      y.deposito.nota = Object.assign(parou ? { parou: true } : { espera: true }, { chave: a.chave, tentativas: vezes, erro: q.msg, em: a.em });
+    });
+  });
+  if (parou) try { await avisarEquipe(env, 'O depósito não aceitou a nota do pedido ' + id, emailPadrao(env, 'Nota não aceita pelo depósito', '<p>Pedido <strong>' + escHtml(id) + '</strong>, número ' + escHtml(n) + ' no depósito dos Correios.</p><p>Motivo: ' + escHtml(q.msg) + '</p><p>Corrija a nota e envie o XML de novo no ADM.</p>', { texto: 'Abrir os pedidos', link: siteLivros(env) + '/admin#pedidos' })); } catch (x) { console.error('aviso da nota', x); }
+  return novo;
+}
+async function enviarNotasPendentes(env) {
+  const rows = (await env.DB.prepare("SELECT dados FROM pedidos WHERE dados LIKE '%\"nota\":{\"espera\":true%'").all()).results || []; let n = 0;
+  for (const p of rows.map((r) => JSON.parse(r.dados))) {
+    if (!['pago', 'enviado'].includes(p.status)) continue;
+    for (const x of new Set(p.envios.filter((e) => noDeposito(e) && e.deposito.nota && e.deposito.nota.espera && Date.now() - Date.parse(e.deposito.em) >= LOG_ESPERA_NOTA).map((e) => e.deposito.numero))) { if (n++ < 5) await mandarNota(env, p.id, x); }
+  }
+}
+// Botão do ADM: só consulta. Mostra se o Log+ aceita o acesso deste site e procura cada livro no estoque.
+async function testarDeposito(req, env) {
+  if (!correiosLigado(env)) return json({ ok: false, erro: 'Os Correios ainda não estão configurados no Cloudflare.' });
+  const b = await corpo(req), cfg = await enviosSalvo(env), g = cfg.centro.log, itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, 30).map((i) => ({ id: texto(i && i.id, 80), codigo: codigosDeposito(texto(i && i.codigo, 200)).join(' + ') }));
+  const ver = (c) => logFetch(env, g, 'GET', '/v1/produtos/' + encodeURIComponent(c) + '/estoque?armazem=' + g.armazem), com = itens.filter((i) => i.codigo), todos = [...new Set(com.flatMap((i) => codigosDeposito(i.codigo)))].slice(0, 40);
+  let q = null, era = g.host;
+  for (const h of [era, 1 - era]) { g.host = h; try { q = await ver(todos[0] || 'TESTE'); } catch (e) { q = null; } if (q && (q.d || [401, 403].includes(q.status))) break; }
+  if (!q || !(q.d || [401, 403].includes(q.status))) return json({ ok: false, erro: 'O Log+ não respondeu como o manual descreve (' + (q ? q.msg : 'sem resposta') + ').' });
+  if ([401, 403].includes(q.status)) return json({ ok: false, erro: 'Os Correios não liberaram o Log+ para o acesso deste site (' + q.msg + '). Peça ao seu contato comercial para incluir o Log+ no contrato e na chave da API.' });
+  if (!q.ok && /cart[ãa]o|armaz[ée]m/i.test(q.msg)) return json({ ok: false, erro: 'O Log+ respondeu: ' + q.msg + '. Confira o código do armazém e se o cartão de postagem tem o Log+.' });
+  if (!q.ok && !/produto|estoque/i.test(q.msg)) return json({ ok: false, erro: 'O Log+ respondeu: ' + q.msg });
+  if (g.host !== era) await gravarConfigObj(env, 'envios', cfg);
+  const visto = {};
+  await Promise.all(todos.map(async (c, n) => { let r; try { r = n ? await ver(c) : q; } catch (e) { r = { ok: false, msg: 'sem resposta' }; } visto[c] = r.ok ? { tem: Number(campoLog(r.d, 'disponivel')) || 0 } : { msg: r.msg }; }));
+  const livros = com.map((i) => { const cs = codigosDeposito(i.codigo), falta = cs.find((c) => !visto[c] || visto[c].msg); return { id: i.id, codigo: i.codigo, ok: !falta, falta: falta || '', tem: falta ? 0 : Math.min(...cs.map((c) => visto[c].tem)), msg: falta ? (visto[falta] || { msg: 'não conferido' }).msg : '' }; });
+  // A lista completa não está descrita no manual. Se os Correios devolverem, ajuda a achar os códigos que faltam.
+  let codigos = [];
+  if (livros.length < itens.length || livros.some((i) => !i.ok)) try { const l = await logFetch(env, g, 'GET', '/v1/produtos/estoque?armazem=' + g.armazem); if (l.ok && Array.isArray(l.d)) codigos = l.d.map((x) => String(campoLog(x, 'codigo') || campoLog(x, 'sku') || campoLog(x, 'produto') || '')).filter(Boolean).slice(0, 60); } catch (e) {}
+  return json({ ok: true, livros, codigos });
+}
+
 // Etiqueta nova no lugar da que os Correios cancelaram. Só sai com clique no ADM e depois de conferir o cancelamento.
 async function reemitirEtiqueta(req, env, id) {
   const k = String((await corpo(req)).envio || ''), { p, e } = await envioDoPedido(env, id, k, null);
@@ -3355,7 +3564,8 @@ async function reemitirEtiqueta(req, env, id) {
   if (!['pago', 'enviado'].includes(p.status) || e.status === 'entregue') throw new Falha('Este pedido não está aguardando envio.', 409);
   const velho = e.rastreio, visto = { rastreio: velho }, r = await rastrearCorreiosPedido(env, visto);
   if (r.erro) throw new Falha('Não consegui conferir a etiqueta nos Correios agora: ' + r.erro, 503);
-  if (!visto.etiquetaCancelada) throw new Falha('A etiqueta ' + velho + ' não está cancelada nos Correios. Use a que já existe.', 409);
+  if (r.novo) throw new Falha('Os Correios já receberam o pacote com a etiqueta ' + velho + '. Clique em "Atualizar rastreios agora".', 409);
+  if (!visto.etiquetaCancelada && !etiquetaMorta(e)) throw new Falha('A etiqueta ' + velho + ' não está cancelada nos Correios. Use a que já existe.', 409);
   const centro = await centroEnvio(env), pacote = (doCentro(centro, p, e) ? mesmoPacote(centro, p, e) : [e]).map((x) => x.k), vez = agora();
   // Trava curta: dois cliques ou duas telas não criam duas etiquetas.
   const preso = await mudarPedido(env, id, (x) => {

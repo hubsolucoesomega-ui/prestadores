@@ -1867,7 +1867,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     try {
       var r = S.call('POST', '/api/me/pedidos/' + p.pedidoId + '/rastreio', { envio: p.envio.k, codigo: inp.value }, S.token());
       user.pedidos.forEach(function (x) { if (x.pedidoId === p.pedidoId && x.envio && x.envio.k === p.envio.k) x.rastreio = r.rastreio; });
-      toast('Código de rastreio salvo.'); renderPedidos(); renderInicio();
+      toast(r.aguardando ? 'Este é o código da etiqueta criada pelo site, e os Correios ainda não receberam o pacote. O comprador é avisado sozinho depois da postagem.' : 'Código de rastreio salvo.'); renderPedidos(); renderInicio();
     } catch (e) { toast(e.message, true); }
   });
   // ---------- envio e nota (rastreio, etiqueta, ficha e nota fiscal de um envio) ----------
@@ -1883,22 +1883,24 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     vez = m._vez = (m._vez || 0) + 1;
     var cep = function (c) { c = String(c || '').replace(/\D/g, ''); return c.length === 8 ? c.slice(0, 5) + '-' + c.slice(5) : c; };
     var doc = function (c) { return c.length === 11 ? c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : c.length === 14 ? c.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : c; };
-    var r = d.remetente, t = d.destinatario, falta = [];
+    var r = d.remetente, t = d.destinatario, falta = [], dep = d.deposito;
     if (!r.nome) falta.push('nome do remetente'); if (!r.doc) falta.push('CPF ou CNPJ do remetente'); if (!r.endereco || !r.cidade || !r.uf || !r.cep) falta.push('endereço completo do remetente'); var ajuda = falta.length ? ' ' + o.ondeCompletar : ''; if (!t.doc) falta.push('CPF do comprador, que não foi informado na compra');
     var nomeDoc = function (x) { return x.tipo === 'dce' ? 'DC-e' : 'Nota fiscal (NF-e)'; }, sec = 'border-top:1px solid #e3e7ee;margin-top:16px;padding-top:14px', cp = 'style="width:100%;box-sizing:border-box;border:1.5px solid #d3dbe7;border-radius:10px;padding:9px 11px;font:inherit;background:#fff"';
     m.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Envio e nota" style="background:#fff;color:#0b1f3a;border-radius:16px;max-width:600px;width:100%;max-height:90vh;overflow:auto;padding:22px;position:relative;font-size:14px;line-height:1.5">' +
       '<button type="button" data-x aria-label="Fechar" style="position:absolute;top:10px;right:12px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;width:36px;height:36px">×</button>' +
       '<h3 style="margin:0 34px 4px 0;font-size:19px">Envio e nota do pedido ' + esc(d.pedido) + '</h3><div style="color:#5b6779">' + esc(d.itens.map(function (i) { return i.qtd + '× ' + i.titulo; }).join(', ')) + '</div>' +
-      '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".</p>' +
+      '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">' + (dep ? 'A ficha traz os dados do pedido para emitir a nota.' : 'Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".') + '</p>' +
       (falta.length ? '<div style="background:#fff7dc;border-radius:10px;padding:9px 12px;margin-bottom:10px">Falta: ' + esc(falta.join(', ')) + '.' + esc(ajuda) + ' Os campos saem em branco para preencher à mão.</div>' : '') +
       '<div data-etq>' + etqHtml() + '</div><div data-etq-msg role="alert" style="color:#b42318;font-weight:700;margin-top:8px"></div></div>' +
-      '<div style="' + sec + '"><strong>2. Nota fiscal ou DC-e</strong><p style="margin:4px 0 10px">Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.</p>' +
+      (dep ? '<div style="' + sec + '"><strong>2. Nota fiscal para o depósito</strong><p style="margin:4px 0 10px">Emita a NF-e com o número <strong>' + esc(dep.numero) + '</strong> no campo do pedido de compra (xPed) e com os Correios como transportadora, CNPJ 34.028.316/0001-03. Depois envie aqui o arquivo XML da nota autorizada.</p><div data-nota>' + notaHtml() + '</div>' +
+        '<label>Arquivo XML da nota<input type="file" data-xml accept=".xml,text/xml,application/xml" ' + cp + '></label><button type="button" class="btn btn-navy btn-sm" data-nota-enviar style="margin-top:10px">Enviar nota ao depósito</button> <span data-nota-msg role="status"></span></div>' : '') +
+      '<div style="' + sec + '"><strong>' + (dep ? '3. Nota para o comprador (opcional)' : '2. Nota fiscal ou DC-e') + '</strong><p style="margin:4px 0 10px">' + (dep ? 'Salve o PDF da nota se quiser que o comprador receba por e-mail.' : 'Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.') + '</p>' +
       '<div data-doc>' + docHtml(d.doc) + '</div>' +
       '<div style="display:grid;gap:8px"><label>Tipo<select data-tipo ' + cp + '><option value="nfe">Nota fiscal (NF-e)</option><option value="dce">DC-e, declaração de conteúdo</option></select></label>' +
       '<label>Chave de acesso, 44 números<input data-chave inputmode="numeric" maxlength="60" ' + cp + '></label><label>PDF do documento, até 1 MB<input type="file" data-pdf accept="application/pdf" ' + cp + '></label>' +
       '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-avisar checked style="width:auto;height:auto">Mandar ao comprador por e-mail</label></div>' +
       '<button type="button" class="btn btn-navy btn-sm" data-salvar style="margin-top:10px">Salvar documento</button> <span data-msg role="status"></span></div>' +
-      '<div style="' + sec + '"><strong>3. Rastreamento</strong><div style="margin-top:4px">' + (d.rastreio ? 'Código: <strong>' + esc(d.rastreio) + '</strong><br><button type="button" class="btn btn-ghost btn-sm" data-rastrear style="margin-top:8px">Rastrear agora</button><div data-eventos style="margin-top:8px"></div>' : 'Ainda sem código. Digite o código do comprovante na lista de pedidos, no campo "Código de rastreio".') + '</div></div></div>';
+      '<div style="' + sec + '"><strong>' + (dep ? '4' : '3') + '. Rastreamento</strong><div style="margin-top:4px">' + (d.rastreio ? 'Código: <strong>' + esc(d.rastreio) + '</strong><br><button type="button" class="btn btn-ghost btn-sm" data-rastrear style="margin-top:8px">Rastrear agora</button><div data-eventos style="margin-top:8px"></div>' : dep ? 'Ainda sem código. Ele aparece aqui sozinho quando o depósito etiquetar o pacote.' : 'Ainda sem código. Digite o código do comprovante na lista de pedidos, no campo "Código de rastreio".') + '</div></div></div>';
     m.style.display = 'flex';
     var $q = function (s) { return m.querySelector(s); };
     if (d.doc) { $q('[data-tipo]').value = d.doc.tipo; $q('[data-chave]').value = d.doc.chave || ''; }
@@ -1906,11 +1908,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     // Etiqueta: registrada, cancelada pelos Correios (precisa de outra) ou só a ficha para imprimir.
     function etqHtml() {
       var ficha = '<button type="button" class="btn ' + (d.prepostagem ? 'btn-ghost' : 'btn-navy') + ' btn-sm" data-imprimir>' + (d.prepostagem ? 'Imprimir ficha com os dados' : 'Imprimir ou salvar em PDF') + '</button>';
+      if (dep) return '<div style="background:' + (dep.sit === 'C' ? '#fdecea;color:#b42318' : '#e9f7ef') + ';border-radius:10px;padding:9px 12px;margin-bottom:10px">' + (dep.sit === 'C' ? '⚠️ O depósito dos Correios cancelou o pedido <strong>' + esc(dep.numero) + '</strong>. Mande de novo na lista de pedidos.' : '🏬 O depósito dos Correios separa, embala, etiqueta e posta. Pedido no depósito: <strong>' + esc(dep.numero) + '</strong>' + (dep.situacao ? ' (' + esc(dep.situacao) + ')' : '') + '.') + '</div>' + ficha;
       if (!d.prepostagem) return ficha;
       if (d.etiquetaCancelada) return '<div style="background:#fdecea;color:#b42318;border-radius:10px;padding:9px 12px;margin-bottom:10px">⚠️ Os Correios cancelaram a etiqueta <strong>' + esc(d.prepostagem) + '</strong>. Não use no pacote. ' + (o.novaEtiqueta ? 'Gere outra no botão abaixo.' : 'Peça outra à equipe da Soluções Omega.') + '</div>' + (o.novaEtiqueta ? '<button type="button" class="btn btn-navy btn-sm" data-etiqueta-nova>Gerar nova etiqueta</button> ' : '') + ficha;
-      return '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px">✓ Envio registrado nos Correios. Código: <strong>' + esc(d.prepostagem) + '</strong>. Antes de postar, salve abaixo a chave da nota ou da DC-e e cole a etiqueta dos Correios no pacote.</div><button type="button" class="btn btn-navy btn-sm" data-etiqueta>Baixar etiqueta dos Correios</button> ' + ficha;
+      return '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px">✓ Envio registrado nos Correios. Código: <strong>' + esc(d.prepostagem) + '</strong>.' + (d.postarAte ? ' <strong>Poste até ' + esc(d.postarAte.split('-').reverse().join('/')) + '</strong>, senão os Correios cancelam a etiqueta.' : '') + ' Antes de postar, salve abaixo a chave da nota ou da DC-e e cole a etiqueta dos Correios no pacote.</div><button type="button" class="btn btn-navy btn-sm" data-etiqueta>Baixar etiqueta dos Correios</button> ' + ficha;
+    }
+    function notaHtml() {
+      var n = dep.nota || {}, cx = function (cor, txt) { return '<div style="background:' + cor + ';border-radius:10px;padding:9px 12px;margin-bottom:10px">' + txt + '</div>'; };
+      return n.ok ? cx('#e9f7ef', '✓ O depósito aceitou a nota.') : n.espera ? cx('#fff7dc', 'Nota salva. Ela vai para o depósito sozinha, em alguns minutos: os Correios pedem meia hora entre o pedido e a nota.' + (n.erro ? ' Última resposta deles: ' + esc(n.erro) : '')) : n.parou ? cx('#fdecea;color:#b42318', '⚠️ O depósito não aceitou a nota: ' + esc(n.erro)) : '';
     }
     m.onclick = function (e) {
+      if (e.target.closest('[data-nota-enviar]')) return enviarNota(e.target.closest('[data-nota-enviar]'));
       if (e.target === m || e.target.closest('[data-x]')) { m.style.display = 'none'; return; }
       if (e.target.closest('[data-imprimir]')) return imprimir();
       if (e.target.closest('[data-etiqueta]')) return etiqueta(e.target.closest('[data-etiqueta]'));
@@ -1919,6 +1927,17 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if (e.target.closest('[data-baixar]')) return baixar();
       if (e.target.closest('[data-rastrear]')) return rastrear();
     };
+    function enviarNota(b) {
+      var f = $q('[data-xml]').files[0], msg = $q('[data-nota-msg]'); if (b.disabled) return;
+      if (!f || f.size > 1048576) { msg.textContent = f ? 'O XML passa de 1 MB.' : 'Escolha o arquivo XML da nota.'; return; }
+      b.disabled = true; msg.textContent = 'Enviando...';
+      var L = new FileReader(); L.onerror = function () { b.disabled = false; msg.textContent = 'Não consegui ler o arquivo.'; };
+      L.onload = function () {
+        try { var r2 = o.chamar('POST', base + '/nota-deposito', { envio: o.envio || '', xml: String(L.result) }); d = o.chamar('GET', base + '/envio' + qk); dep = d.deposito; $q('[data-nota]').innerHTML = notaHtml(); $q('[data-doc]').innerHTML = docHtml(d.doc); $q('[data-xml]').value = ''; msg.textContent = r2.aviso || ''; if (o.aoMudar) o.aoMudar(r2.pedido); }
+        catch (e) { msg.textContent = e.message; } b.disabled = false;
+      };
+      L.readAsText(f);
+    }
     function salvar(b) {
       var f = $q('[data-pdf]').files[0], msg = $q('[data-msg]');
       function manda(pdf) {
@@ -1960,7 +1979,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       box.textContent = 'Consultando os Correios...';
       fetch('/api/correios/rastro/' + d.rastreio).then(function (x) { return x.json(); }).then(function (x) {
         if (!x.ok) throw new Error(x.erro || 'O rastreio dos Correios não está ligado no site.');
-        if (m._vez === vez && d.prepostagem && d.prepostagem === d.rastreio && !d.etiquetaCancelada && /^\s*etiqueta\b.*cancelad/i.test((x.eventos[0] || {}).descricao || '')) { d.etiquetaCancelada = true; $q('[data-etq]').innerHTML = etqHtml(); }
+        if (m._vez === vez && d.prepostagem && d.prepostagem === d.rastreio && !d.etiquetaCancelada && /^\s*etiqueta\b.*(cancelad|expirad)/i.test((x.eventos[0] || {}).descricao || '')) { d.etiquetaCancelada = true; $q('[data-etq]').innerHTML = etqHtml(); }
         box.innerHTML = x.eventos.length ? x.eventos.map(function (v) { var q = new Date(v.data); return '<div style="padding:7px 0;border-top:1px solid #eef1f5"><strong>' + esc(v.descricao) + '</strong><br><span style="color:#5b6779">' + (isNaN(q) ? '' : esc(q.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))) + (v.local ? ' · ' + esc(v.local) : '') + '</span></div>'; }).join('') : 'Ainda sem movimentação.';
       }).catch(function (e) { box.innerHTML = esc(e.message || 'Não consegui consultar agora.') + ' <a href="https://rastreamento.correios.com.br/app/index.php" target="_blank" rel="noopener">Abrir o site dos Correios</a>'; });
     }
