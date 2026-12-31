@@ -620,8 +620,61 @@ function FreteForm(host, opts) {
             <div class="field"><label for="dep-pac">Serviço PAC</label><input id="dep-pac" inputmode="numeric" maxlength="15"></div>
           </div>
           <label style="display:flex;gap:8px;align-items:center;margin:14px 0 0;font-weight:600"><input type="checkbox" id="dep-ligado" style="width:auto;height:auto">Mandar os próximos pedidos pagos para o depósito, sozinho</label>
+          <div class="hint" style="margin:4px 0 0">Ligue só depois que o teste mostrar estoque para todos os livros.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-ghost" type="button" id="dep-testar">Testar acesso e procurar livros</button><button class="btn btn-navy" type="button" id="dep-salvar">Salvar</button></div>
           <div id="dep-res" class="notice" style="margin:12px 0 0;display:block" hidden></div>
+            </div>
+          </details>
+          <details class="cx" data-cx="nfe">
+            <summary><span><strong>Nota fiscal automática (NF-e)</strong><small>O site emite a nota quando o pedido entra no depósito</small></span></summary>
+            <div class="cx-c">
+          <p class="meta" style="margin:0 0 12px">Vale para os livros que saem do depósito dos Correios. O site emite a nota pela Focus NFe, manda ao comprador por e-mail e ao depósito pelo sistema.</p>
+          <div id="nf-falta" class="notice" style="margin:0 0 12px;display:block">Carregando...</div>
+          <details class="cx" data-cx="nfe-passos">
+            <summary><span><strong>Passo a passo para ligar</strong><small>Conta, certificado, Receita e tokens</small></span></summary>
+            <div class="cx-c"><ol style="margin:0;padding-left:20px;display:grid;gap:9px;font-size:14px">
+              <li><strong>Contador.</strong> Clique em "Copiar mensagem para o contador", mande para ele e preencha os códigos abaixo com a resposta.</li>
+              <li><strong>Focus NFe.</strong> Crie a conta em <a href="https://focusnfe.com.br/precos/" target="_blank" rel="noopener">focusnfe.com.br</a>. No painel dela, em Empresas, cadastre a empresa que emite a nota e envie o certificado A1 com a senha. Use a série 2, começando no número 1.</li>
+              <li><strong>Receita do Paraná.</strong> O sócio ou o contador entra em <a href="https://receita.pr.gov.br/login" target="_blank" rel="noopener">receita.pr.gov.br</a> e abre UPD, Autorização de Uso, Cadastro de Autorização de Uso. O fornecedor é o CNPJ 07.504.505/0001-32 e o sistema é o 54078. Depois, mande o documento gerado para suporte@focusnfe.com.br.</li>
+              <li><strong>Cloudflare.</strong> No painel da Focus, em Painel API, Tokens, copie os dois tokens. No Cloudflare, crie dois Secrets no Worker: FOCUS_NFE_TOKEN_TESTE, com o token de homologação, e FOCUS_NFE_TOKEN, com o de produção.</li>
+              <li><strong>Teste.</strong> Clique em "Emitir nota de teste", baixe os PDFs e mostre ao contador.</li>
+              <li><strong>Primeira nota.</strong> No pedido que já está no depósito, clique em "Emitir nota pelo site". Se der certo, volte aqui e ligue a emissão automática.</li>
+            </ol><p class="meta" style="margin:12px 0 0">O certificado, a senha e os tokens ficam só no site da Focus e no Cloudflare. Não mande por mensagem.</p></div>
+          </details>
+          <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:14px">
+            <div class="field"><label for="nf-natureza">Natureza da operação</label><input id="nf-natureza" maxlength="60"></div>
+            <div class="field"><label for="nf-ncm">NCM do livro</label><input id="nf-ncm" inputmode="numeric" maxlength="10"></div>
+            <div class="field"><label for="nf-origem">Origem</label><select id="nf-origem"><option value="0">0, nacional</option><option value="1">1, importado pela empresa</option><option value="2">2, importado, comprado no Brasil</option><option value="3">3, nacional com mais de 40% importado</option><option value="4">4, nacional, processo produtivo básico</option><option value="5">5, nacional com até 40% importado</option><option value="6">6, importado pela empresa, sem similar</option><option value="7">7, importado, comprado no Brasil, sem similar</option><option value="8">8, nacional com mais de 70% importado</option></select></div>
+            <div class="field"><label for="nf-icms">ICMS</label><select id="nf-icms"><option value="102">102, Simples Nacional, sem crédito</option><option value="103">103, Simples Nacional, isento</option><option value="300">300, Simples Nacional, imune</option><option value="400">400, Simples Nacional, não tributado</option><option value="40">40, regime normal, isento</option><option value="41">41, regime normal, não tributado</option></select></div>
+            <div class="field"><label for="nf-cfopDentro">CFOP dentro do estado</label><input id="nf-cfopDentro" inputmode="numeric" maxlength="5" placeholder="Começa com 5"></div>
+            <div class="field"><label for="nf-cfopFora">CFOP para outros estados</label><input id="nf-cfopFora" inputmode="numeric" maxlength="5" placeholder="Começa com 6"></div>
+            <div class="field"><label for="nf-pis">PIS</label><select id="nf-pis"></select></div>
+            <div class="field"><label for="nf-cofins">COFINS</label><select id="nf-cofins"></select></div>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;margin:14px 0 0;font-weight:500"><input type="checkbox" id="nf-frete" style="width:auto;height:auto;flex:none">Incluir na nota o frete pago pelo comprador</label>
+          <label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;font-weight:500"><input type="checkbox" id="nf-retirada" style="width:auto;height:auto;flex:none">Informar que o livro sai do depósito dos Correios (local de retirada)</label>
+          <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px">
+            <div class="field"><label for="nf-retCnpj">CNPJ do depósito dos Correios</label><input id="nf-retCnpj" inputmode="numeric" maxlength="18"></div>
+            <div class="field"><label for="nf-retIe">Inscrição estadual do depósito</label><input id="nf-retIe" maxlength="18"></div>
+          </div>
+          <div class="field" style="margin:14px 0 0"><label for="nf-obs">Informações complementares (opcional)</label><textarea id="nf-obs" rows="2" maxlength="2000"></textarea><div class="hint">O número do pedido entra sozinho.</div></div>
+          <details class="cx" data-cx="nfe-mais" style="margin-top:14px">
+            <summary><span><strong>Só se o contador pedir</strong><small>IBS e CBS, intermediador e campos extras</small></span></summary>
+            <div class="cx-c">
+          <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+            <div class="field"><label for="nf-ibs">IBS e CBS: CST</label><input id="nf-ibs" inputmode="numeric" maxlength="3" placeholder="3 números"></div>
+            <div class="field"><label for="nf-classIbs">IBS e CBS: cClassTrib</label><input id="nf-classIbs" inputmode="numeric" maxlength="6" placeholder="6 números"></div>
+            <div class="field"><label for="nf-intermed">CNPJ do intermediador</label><input id="nf-intermed" inputmode="numeric" maxlength="18"></div>
+            <div class="field"><label for="nf-intermedId">Cadastro no intermediador</label><input id="nf-intermedId" maxlength="60"></div>
+          </div>
+          <div class="field" style="margin:12px 0 0"><label for="nf-extraNota">Campos extras da nota</label><textarea id="nf-extraNota" rows="2" placeholder="campo=valor, um por linha"></textarea></div>
+          <div class="field" style="margin:12px 0 0"><label for="nf-extraItem">Campos extras de cada produto</label><textarea id="nf-extraItem" rows="2" placeholder="campo=valor, um por linha"></textarea><div class="hint">Use os nomes de campo da documentação da Focus NFe.</div></div>
+            </div>
+          </details>
+          <label style="display:flex;gap:8px;align-items:center;margin:14px 0 0;font-weight:600"><input type="checkbox" id="nf-ligado" style="width:auto;height:auto;flex:none">Emitir a nota sozinho quando o pedido entrar no depósito</label>
+          <div class="hint" style="margin:4px 0 0">Desligado, o autor continua enviando a nota pelo painel dele. Pedidos que já estão no depósito não mudam sozinhos.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-ghost" type="button" id="nf-contador">Copiar mensagem para o contador</button><button class="btn btn-ghost" type="button" id="nf-testar">Emitir nota de teste</button><button class="btn btn-navy" type="button" id="nf-salvar">Salvar</button></div>
+          <div id="nf-res" class="notice" style="margin:12px 0 0;display:block" hidden></div>
             </div>
           </details>
           <details class="cx" data-cx="exp">
@@ -1571,7 +1624,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     });
   })();
   function carregarConfigLogistica() {
-    carregarPagamento(); carregarEnvios();
+    carregarPagamento(); carregarEnvios(); carregarNfe();
     var box = $('lg-config'); box.className = 'notice';
     try {
       var r = S.call('GET', '/api/correios/estado', null, '');
@@ -1584,14 +1637,14 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   function testeAdmin(btn, box, path, mostrar, dados) {
     if (btn.disabled) return;
     var txt = btn.textContent; btn.disabled = true; btn.textContent = 'Testando...';
-    box.className = box.className.replace(/\s*\b(ok|bad)\b/g, '');
+    box.className = box.className.replace(/\s*\b(ok|bad|warn)\b/g, '');
     box.innerHTML = '⏳ Testando agora (' + hora() + ')... aguarde até 30 segundos.';
     var k = ''; try { k = sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (e) {}
     var x = new XMLHttpRequest(), fim = false;
     function acabar(html, bom) {
       if (fim) return; fim = true; btn.disabled = false; btn.textContent = txt;
       box.innerHTML = html + ' <span style="opacity:.65">(teste das ' + hora() + ')</span>';
-      if (/\bnotice\b/.test(box.className)) box.className += bom ? ' ok' : ' bad';
+      if (/\bnotice\b/.test(box.className)) box.className += bom === null ? ' warn' : bom ? ' ok' : ' bad';
     }
     try {
       x.open('POST', path, true); x.timeout = 30000;
@@ -1662,9 +1715,10 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }).catch(function () {});
   }
   $('cd-cep').onchange = cdBuscaCep;
-  function cdSalvar() {
+  // Só o botão Salvar da caixa do depósito liga o envio automático. O teste e os outros botões guardam o resto.
+  function cdSalvar(podeLigar) {
     var c = { ligado: $('cd-ligado').checked, livros: cdFisicos().filter(function (x) { return CD_SEL[x.id]; }).map(function (x) { return x.id; }) }; CD_CAMPOS.forEach(function (x) { c[x] = $('cd-' + x).value.trim(); });
-    c.log = { ligado: $('dep-ligado').checked, armazem: $('dep-armazem').value, sedex: $('dep-sedex').value, pac: $('dep-pac').value, host: DEP_HOST, sku: DEP_SKU };
+    c.log = { ligado: $('dep-ligado').checked && (podeLigar === true || !!((CD_CENTRO || {}).log || {}).ligado), armazem: $('dep-armazem').value, sedex: $('dep-sedex').value, pac: $('dep-pac').value, host: DEP_HOST, sku: DEP_SKU };
     return guard(function () { mostrarEnvios(rpCall('PUT', '/api/admin/config/envios', { dados: { centro: c, avisos: $('cd-avisos').value.split(/[\s,;]+/).filter(Boolean) } }).dados); });
   }
   $('cd-salvar').onclick = function () { if (!cdSalvar()) return; renderPedidos(); var vazio = CD_CENTRO.ligado && !CD_CENTRO.livros.length; toast(vazio ? 'Salvo, mas nenhum livro está marcado: todos continuam saindo do autor.' : 'Centro de distribuição e avisos salvos.', vazio); };
@@ -1676,25 +1730,114 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   function depLista() {
     $('dep-livros').innerHTML = depMarcados().map(function (x) {
       var r = DEP_RES[x.id];
-      return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 0;border-bottom:1px solid var(--line-2)"><span style="flex:1 1 200px">' + esc(x.t) + ' <span class="meta">· ' + esc(x.a) + '</span>' + (r ? '<br><strong style="font-size:12.5px;color:' + (r.ok ? '#0f5132' : '#b42318') + '">' + (r.ok ? '✓ No depósito, ' + r.tem + ' disponível(is)' : '✗ ' + esc(r.falta) + ': ' + esc(r.msg)) + '</strong>' : '') +
+      return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 0;border-bottom:1px solid var(--line-2)"><span style="flex:1 1 200px">' + esc(x.t) + ' <span class="meta">· ' + esc(x.a) + '</span>' + (r ? '<br><strong style="font-size:12.5px;color:' + (!r.ok ? '#b42318' : r.tem ? '#0f5132' : '#8a5a00') + '">' + (!r.ok ? '✗ ' + esc(r.falta) + ': ' + esc(r.msg) : r.tem ? '✓ No depósito, ' + r.tem + ' disponível(is)' : r.semProva ? '⚠️ Zero no depósito. Confirme o código com os Correios' : '⚠️ Cadastrado no depósito, mas com estoque zero') + '</strong>' : '') +
         '</span><input data-dep="' + esc(x.id) + '" value="' + esc(DEP_SKU[x.id] || '') + '" maxlength="200" aria-label="Código no depósito de ' + esc(x.t) + '" placeholder="' + (x.isbn ? 'ISBN ' + esc(x.isbn) : 'Código (SKU)') + '" style="width:210px;max-width:100%"></div>';
     }).join('') || '<p class="meta" style="margin:10px 0">Marque os livros em Centro de distribuição, logo acima.</p>';
   }
   $('dep-livros').oninput = function (ev) { var id = ev.target.dataset.dep; if (!id) return; DEP_SKU[id] = ev.target.value.trim(); delete DEP_RES[id]; };
-  $('dep-salvar').onclick = function () { if (!cdSalvar()) return; renderPedidos(); toast((CD_CENTRO.log || {}).ligado ? 'Salvo. Os próximos pedidos pagos vão para o depósito.' : 'Salvo. O envio automático ao depósito está desligado.'); };
+  $('dep-salvar').onclick = function () {
+    var duvida = depMarcados().filter(function (x) { var r = DEP_RES[x.id]; return !(r && r.ok && r.tem); });
+    if ($('dep-ligado').checked && !((CD_CENTRO || {}).log || {}).ligado && duvida.length && !confirm('O teste ainda não mostrou estoque no depósito para: ' + duvida.map(function (x) { return x.t; }).join(', ') + '.\n\nSe ligar agora, os próximos pedidos podem ser recusados pelos Correios. Ligar mesmo assim?')) $('dep-ligado').checked = false;
+    if (!cdSalvar(true)) return; renderPedidos(); toast((CD_CENTRO.log || {}).ligado ? 'Salvo. Os próximos pedidos pagos vão para o depósito.' : 'Salvo. O envio automático ao depósito está desligado.');
+  };
   $('dep-testar').onclick = function () {
     if (!cdSalvar()) return;
     var box = $('dep-res'), itens = depMarcados().map(function (x) { return { id: x.id, codigo: DEP_SKU[x.id] || x.isbn }; }); box.hidden = false;
     testeAdmin(this, box, '/api/admin/deposito/teste', function (r) {
       if (!r.ok) return ['❌ ' + esc(r.erro || 'Não consegui testar.'), false];
-      var achou = 0, novo = false; DEP_RES = {};
-      r.livros.forEach(function (l) { DEP_RES[l.id] = l; if (l.ok) { achou++; if (DEP_SKU[l.id] !== l.codigo) { DEP_SKU[l.id] = l.codigo; novo = true; } } });
+      var achou = 0, zero = 0, novo = false; DEP_RES = {};
+      r.livros.forEach(function (l) { l.semProva = r.semProva; DEP_RES[l.id] = l; if (l.ok && l.tem) achou++; else if (l.ok) zero++; if (l.ok && (l.tem || !r.semProva) && DEP_SKU[l.id] !== l.codigo) { DEP_SKU[l.id] = l.codigo; novo = true; } });
       if (novo) { cdSalvar(); renderPedidos(); } else depLista();
-      var todos = itens.length > 0 && achou === itens.length;
-      return ['✅ O Log+ aceitou o acesso deste site. ' + (todos ? 'Todos os livros foram encontrados no depósito, e os códigos estão salvos.' : 'Encontrei ' + achou + ' de ' + itens.length + ' livro(s) no depósito. Digite o código certo dos que faltam.') +
-        (r.codigos.length ? '<br>Códigos que existem no depósito: ' + esc(r.codigos.join(', ')) : ''), todos];
+      var bom = itens.length > 0 && achou === itens.length;
+      return [(bom ? '✅ O Log+ respondeu. Todos os livros têm estoque no depósito, e os códigos estão salvos.' : '⚠️ O Log+ respondeu. Encontrei estoque para ' + achou + ' de ' + itens.length + ' livro(s).' +
+        (achou + zero < itens.length ? ' Digite o código dos que faltam.' : '') + (zero ? r.semProva ? ' Os Correios respondem zero até para um código inventado, então o zero não prova que o livro está cadastrado. Confirme com eles o código e a entrada dos livros.' : ' Com estoque zero: ' + zero + '. Pergunte aos Correios se a entrada dos livros foi registrada.' : '')) +
+        (r.codigos.length ? '<br>Códigos que existem no depósito: ' + esc(r.codigos.join(', ')) : '') +
+        (!bom && r.respostas && r.respostas.length ? '<br><span style="font-size:12px;opacity:.8;word-break:break-word">Resposta dos Correios: ' + r.respostas.map(esc).join('<br>') + '</span>' : ''), bom ? true : null];
     }, { itens: itens });
   };
+  // ---------- nota fiscal automática (NF-e pela Focus NFe) ----------
+  var NFE = null, NF_PDF = [], NF_CAIXAS = ['ligado', 'frete', 'retirada'], NF_TEXTOS = ['natureza', 'ncm', 'origem', 'icms', 'cfopDentro', 'cfopFora', 'pis', 'cofins', 'ibs', 'classIbs', 'retCnpj', 'retIe', 'intermed', 'intermedId', 'obs', 'extraNota', 'extraItem'];
+  $('nf-pis').innerHTML = $('nf-cofins').innerHTML = [['', 'Escolha'], ['04', 'monofásica, alíquota zero'], ['05', 'substituição tributária'], ['06', 'alíquota zero'], ['07', 'isenta'], ['08', 'sem incidência'], ['09', 'com suspensão'], ['49', 'outras saídas'], ['99', 'outras operações']].map(function (x) { return '<option value="' + x[0] + '">' + (x[0] ? x[0] + ', ' : '') + x[1] + '</option>'; }).join('');
+  function cnpjBr(v) { v = String(v || '').replace(/\D/g, ''); return v.length === 14 ? v.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : v; }
+  function mostrarNfe(r) {
+    NFE = r; NF_TEXTOS.forEach(function (c) { $('nf-' + c).value = r.dados[c] || ''; }); NF_CAIXAS.forEach(function (c) { $('nf-' + c).checked = !!r.dados[c]; });
+    $('nf-ncm').value = String(r.dados.ncm || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3'); $('nf-retCnpj').value = cnpjBr(r.dados.retCnpj); $('nf-intermed').value = cnpjBr(r.dados.intermed);
+    var quando = r.testado && new Date(r.testado).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    $('nf-falta').className = 'notice ' + (r.falta.length ? 'warn' : 'ok');
+    $('nf-falta').innerHTML = (r.falta.length ? '<strong>Falta para emitir:</strong><ul style="margin:4px 0 0;padding-left:20px">' + r.falta.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' :
+      '<strong>' + (r.dados.ligado ? '✅ Ligada. A nota sai sozinha quando o pedido entra no depósito.' : '✅ Tudo preenchido. A emissão automática está desligada.') + '</strong>') +
+      (quando ? '<div style="margin-top:4px">Nota de teste aprovada em ' + esc(quando) + '.</div>' : r.falta.length ? '' : '<div style="margin-top:4px">Falta a nota de teste com estes códigos.</div>');
+  }
+  function carregarNfe() { try { mostrarNfe(rpCall('GET', '/api/admin/nfe')); } catch (e) { $('nf-falta').textContent = 'Não consegui carregar. Se o worker.js novo ainda não subiu, suba e recarregue a página.'; } }
+  function nfPronta() { if (!NFE) { try { NFE = rpCall('GET', '/api/admin/nfe'); } catch (e) { NFE = { falta: ['?'], dados: {} }; } } return !NFE.falta.length; }
+  // Só o botão Salvar liga a emissão automática. O teste guarda os códigos e deixa o resto como está.
+  function nfSalvar(podeLigar) {
+    var d = {}, ja = !!((NFE || {}).dados || {}).ligado; NF_TEXTOS.forEach(function (c) { d[c] = $('nf-' + c).value; }); NF_CAIXAS.forEach(function (c) { d[c] = $('nf-' + c).checked; });
+    if (!podeLigar) d.ligado = d.ligado && ja;
+    var ok = guard(function () { mostrarNfe(rpCall('PUT', '/api/admin/config/nfe', { dados: d })); }); if (!ok) $('nf-ligado').checked = ja; return ok;
+  }
+  $('nf-salvar').onclick = function () {
+    if ($('nf-ligado').checked && !((NFE || {}).dados || {}).ligado) {
+      if (!nfSalvar()) return;
+      if (!NFE.testado && !NFE.falta.length && !confirm('A nota de teste ainda não foi aprovada com estes códigos.\n\nSe ligar agora, as próximas notas já valem na Sefaz. Ligar mesmo assim?')) { toast('Códigos salvos. A emissão automática continua desligada.'); return; }
+      $('nf-ligado').checked = true;
+    }
+    if (!nfSalvar(true)) return; renderPedidos(); toast(NFE.dados.ligado ? 'Salvo. As próximas notas saem sozinhas.' : 'Salvo. A emissão automática está desligada.');
+  };
+  $('nf-testar').onclick = function () {
+    if (!nfSalvar()) return; var box = $('nf-res'); box.hidden = false;
+    testeAdmin(this, box, '/api/admin/nfe/teste', function (r) {
+      if (!r.notas) return ['❌ ' + esc(r.erro || 'Não consegui testar.'), false];
+      NF_PDF = r.notas.map(function (x) { return x.pdf || ''; }); mostrarNfe(r.tela); renderPedidos();
+      return [(r.ok ? '✅ A Sefaz de teste autorizou as notas. Elas não têm valor fiscal. Baixe os PDFs e mostre ao contador antes de ligar.' : '❌ A Sefaz de teste ainda não aprovou tudo.') + r.notas.map(function (x, i) {
+        return '<div style="margin-top:8px">' + (x.ok ? '✓ ' : '✗ ') + '<strong>' + esc(x.onde) + '</strong>' + (x.msg ? ': ' + esc(x.msg) + '.' : '') + (x.pdf ? ' <button class="btn btn-ghost btn-sm" type="button" data-nf-pdf="' + i + '">Baixar PDF</button>' : '') + '</div>';
+      }).join(''), r.ok];
+    });
+  };
+  $('nf-res').onclick = function (ev) {
+    var i = ev.target.dataset.nfPdf; if (i === undefined) return; var s = atob(NF_PDF[i]), a = new Uint8Array(s.length), l = document.createElement('a'); for (var n = 0; n < s.length; n++) a[n] = s.charCodeAt(n);
+    l.href = URL.createObjectURL(new Blob([a], { type: 'application/pdf' })); l.download = 'nota-de-teste-' + (Number(i) + 1) + '.pdf'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(l.href); }, 5000);
+  };
+  function nfMensagem() {
+    var e = (NFE || {}).emissor || {}, v = function (c) { return $('nf-' + c).value.trim(); }, op = function (c) { var s = $('nf-' + c); return s.value ? s.options[s.selectedIndex].text : ''; }, pr = !e.uf || e.uf === 'PR', certo = '. Está certo?';
+    return ['Olá! Vamos emitir pelo site a NF-e (modelo 55) de cada venda de livro, usando o sistema Focus NFe.', '', 'Como é a venda:',
+      '- Quem emite: ' + (e.nome ? e.nome + ', CNPJ ' + cnpjBr(e.doc) : '(preencher nome e CNPJ)'),
+      '- O livro fica guardado no depósito dos Correios' + (v('retCnpj') ? ', CNPJ ' + v('retCnpj') : '') + ', e sai de lá direto para o comprador, sem passar pela empresa.',
+      '- Quem compra é o leitor, consumidor final, do nosso estado ou de outros. Ele paga o livro e o frete pelo site.', '', 'Confirme ou corrija, por favor:',
+      '1. NCM ' + v('ncm') + ' e origem ' + op('origem') + '?',
+      '2. ICMS: ' + op('icms') + '. Continua assim ou usa 300 (imune)?',
+      '3. CFOP da venda dentro do estado: ' + (v('cfopDentro') ? v('cfopDentro') + certo : '5105 (produção própria) ou 5106 (comprado de terceiros)?'),
+      '4. CFOP da venda para outros estados: ' + (v('cfopFora') ? v('cfopFora') + certo : '6105 ou 6106?'),
+      '5. PIS e COFINS: ' + (v('pis') && v('cofins') ? 'PIS ' + op('pis') + ', e COFINS ' + op('cofins') + certo : 'qual código (CST) de cada um?'),
+      '6. O frete pago pelo comprador entra na nota?', '7. A nota informa o depósito dos Correios como local de retirada?', '8. Precisa de algum texto nas informações complementares?',
+      '9. Já precisamos informar IBS e CBS? Se sim, qual CST e qual cClassTrib?', '10. Se o site for de outra empresa, a nota precisa trazer o CNPJ dela como intermediador?',
+      '11. Podemos usar a série 2, começando no número 1, para não misturar com as notas que já emitimos em outro sistema?', '',
+      'Também vamos precisar do certificado digital A1 da empresa, para cadastrar no site da Focus NFe' + (pr ? ', e da autorização de uso desse sistema no portal da Receita do Paraná (UPD, Autorização de Uso): CNPJ do fornecedor 07.504.505/0001-32, sistema 54078.' : '.')].join('\n');
+  }
+  $('nf-contador').onclick = function () { copiarTexto(nfMensagem(), this); };
+  // A Sefaz pode demorar alguns segundos: esta chamada não trava a tela.
+  function admChamar(path, dados) {
+    var k = ''; try { k = sessionStorage.getItem('omega_admin_key') || localStorage.getItem('omega_admin_key') || ''; } catch (e) {}
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + k }, body: JSON.stringify(dados || {}) }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.erro || 'Erro ' + r.status + '. Tente de novo.'); return d; });
+    });
+  }
+  function nfEmitir(b, confirmo) {
+    var q = b.dataset.nfEmitir.split('|'), k = q.slice(1).join('|'), acha = function (p) { return (p.envios.find(function (x) { return x.k === k; }) || {}).deposito || {}; }, em = acha(pedidos().find(function (x) { return x.id === q[0]; })).emissao || {};
+    if (!confirmo && (b.disabled || (!em.anda && !em.ok && !confirm('Emitir agora a nota fiscal deste pedido? Ela vai para a Sefaz e tem valor fiscal.')))) return;
+    b.disabled = true; b.textContent = em.anda ? 'Conferindo...' : em.ok ? 'Mandando...' : 'Emitindo...';
+    admChamar('/api/admin/pedidos/' + q[0] + '/nota-emitir', { envio: k, confirmo: !!confirmo }).then(function (r) {
+      if (r.confirmar) { if (confirm(r.confirmar)) nfEmitir(b, true); else renderPedidos(); return; }
+      trocarPedido(r.pedido); var d = acha(r.pedido), m = d.emissao || {}, n = d.nota || {};
+      toast(m.erro ? 'A nota não saiu: ' + m.erro + '.' : !m.ok ? 'A Sefaz ainda está analisando. O site continua sozinho.' : n.parou ? 'O depósito não aceitou a nota.' : em.ok ? 'Nota mandada ao depósito.' : 'Nota nº ' + m.numero + ' emitida.', !!(m.erro || n.parou));
+    }).catch(function (x) { toast(x.message, true); renderPedidos(); });
+  }
+  function nfCancelar(b) {
+    var q = b.dataset.nfCancelar.split('|'), p = pedidos().find(function (x) { return x.id === q[0]; }), z = p.notasSite.find(function (x) { return x.ref === q[1]; }); if (b.disabled) return;
+    var m = prompt('Cancelar a nota nº ' + z.numero + '? Isso não tem volta.\n\nEscreva o motivo, com pelo menos 15 letras. Ele vai para a Sefaz.', p.status === 'cancelado' ? 'Venda cancelada e valor devolvido ao comprador' : ''); if (m === null) return;
+    b.disabled = true; b.textContent = 'Cancelando...';
+    admChamar('/api/admin/pedidos/' + q[0] + '/nota-cancelar', { ref: q[1], motivo: m }).then(function (r) { trocarPedido(r.pedido); toast('Nota nº ' + z.numero + ' cancelada.'); }).catch(function (x) { toast(x.message, true); renderPedidos(); });
+  }
   $('cd-testar').onclick = function () {
     if (!cdSalvar()) return; var box = $('cd-res'); box.hidden = false;
     testeAdmin(this, box, '/api/admin/envios/teste', function (r) {
@@ -2727,18 +2870,36 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
   var DEP_SIT = { S: 'Solicitado', V: 'Validado', A: 'Aprovado', EA: 'Em atendimento', EE: 'Em expedição', E: 'Expedido', EO: 'Expedido por outra transportadora', EI: 'Entregue', X: 'Concluído', C: 'Cancelado' };
   function noDeposito(e) { return !!(e.deposito && e.deposito.numero && e.deposito.sit !== 'C'); }
   function depositoHtml(p, e, pode) {
-    var d = e.deposito || {}, n = d.nota || {}, h = '', ruim = function (t) { return '<br><strong style="color:#b42318">⚠️ ' + t + '</strong>'; };
+    var d = e.deposito || {}, n = d.nota || {}, em = d.emissao || {}, h = '', ref = esc(p.id + '|' + e.k), ruim = function (t) { return '<br><strong style="color:#b42318">⚠️ ' + t + '</strong>'; };
+    var botao = function (t, forte) { return '<br><button class="btn ' + (forte ? 'btn-navy' : 'btn-ghost') + ' btn-sm" type="button" data-nf-emitir="' + ref + '" style="margin-top:4px">' + t + '</button>'; };
     if (d.numero) {
       h = '<br>🏬 Depósito dos Correios, pedido <strong>' + esc(d.numero) + '</strong>' + (DEP_SIT[d.sit] ? ': ' + DEP_SIT[d.sit] : '');
       if (d.sit === 'C') h += ruim('O depósito cancelou este pedido.');
       else if (p.status === 'cancelado') h += ruim('Peça aos Correios para não despachar este pedido.');
-      else if (e.status === 'pendente') h += n.ok ? '<br>🧾 Nota fiscal aceita pelo depósito' : n.espera ? '<br>🧾 Nota salva. Ela vai para o depósito sozinha, em alguns minutos.' : ruim(n.parou ? 'O depósito não aceitou a nota: ' + esc(n.erro) : 'Falta a nota fiscal. Envie o XML em "Rastreio, etiqueta e nota".');
+      else if (em.anda) h += '<br>🧾 O site está emitindo a nota fiscal.' + (em.aviso ? ' Última tentativa: ' + esc(em.aviso) + '. O site tenta de novo a cada 10 minutos.' : '') + botao('Conferir agora');
+      else if (em.erro) h += ruim('A nota fiscal não saiu: ' + esc(em.erro) + '.') + '<br>Corrija e tente de novo, ou envie em "Rastreio, etiqueta e nota" a nota feita em outro sistema.' + botao('Tentar de novo', true);
+      else if (em.ok && n.parou) h += ruim('O depósito não aceitou a nota: ' + esc(String(n.erro).replace(/\.+$/, '')) + '.') + botao('Mandar a nota de novo');
+      else if (em.cancelada && !n.chave) h += ruim('A nota nº ' + esc(em.numero) + ' foi cancelada. Falta outra nota fiscal.') + botao('Emitir outra nota', true);
+      else if (e.status === 'pendente') h += (n.ok ? '<br>🧾 Nota fiscal aceita pelo depósito' : n.espera ? '<br>🧾 Nota salva. Ela vai para o depósito sozinha, em alguns minutos.' : ruim(n.parou ? 'O depósito não aceitou a nota: ' + esc(n.erro) : 'Falta a nota fiscal. ' + (p.envios.some(function (x) { return x.deposito && x.deposito.numero === d.numero && x.autorId !== e.autorId; }) ? 'O pacote leva livros de mais de um autor: envie você, em "Rastreio, etiqueta e nota".' : (d.pediuNota ? 'O autor já recebeu o pedido por e-mail e envia pelo painel dele.' : 'O autor envia pelo painel dele.') + ' Você também pode enviar em "Rastreio, etiqueta e nota".'))) + (!n.ok && !n.espera && nfPronta() ? botao('Emitir nota pelo site') : '');
     } else if (d.erro || d.enviando) h = ruim(esc(d.erro || 'Os Correios ainda não confirmaram se receberam este pedido.'));
+    // Notas que o site emitiu para este pacote e que ainda valem na Sefaz.
+    (p.notasSite || []).forEach(function (z) {
+      if (z.cancelada || z.g !== e.k.split('~')[0]) return;
+      var sobra = p.status === 'cancelado' || d.sit === 'C' || z.dep !== d.numero;
+      h += (sobra ? ruim('A nota nº ' + esc(z.numero) + ' continua valendo na Sefaz. Cancele.') : '<br>🧾 NF-e nº ' + esc(z.numero) + (z.serie ? ', série ' + esc(z.serie) : '') + ', emitida pelo site') + (sobra || pode ? ' <button class="btn btn-ghost btn-sm" type="button" data-nf-cancelar="' + esc(p.id + '|' + z.ref) + '" style="margin-top:4px">Cancelar nota</button>' : '');
+    });
+    if (d.enviado && !d.numero) h += '<br><button class="btn btn-ghost btn-sm" type="button" data-dep-copiar="' + esc(p.id + '|' + e.k) + '" style="margin-top:4px">Copiar detalhes para os Correios</button>';
     if (pode && e.status === 'pendente' && e.modo !== 'retirada' && !d.numero && saiDoCentro(e) && !(CD_CENTRO.log || {}).ligado)
       h += '<br>🏬 Se este livro está no depósito dos Correios, peça a eles para despachar. O envio automático ao depósito está desligado em Logística Correios.';
     if (pode && e.status === 'pendente' && e.modo !== 'retirada' && !noDeposito(e) && saiDoCentro(e) && Object.keys((CD_CENTRO.log || {}).sku || {}).length)
       h += '<br><button class="btn btn-navy btn-sm" type="button" data-dep-mandar="' + esc(p.id + '|' + e.k) + '" style="margin-top:4px">Mandar ao depósito</button>';
     return h;
+  }
+  // Texto para o suporte dos Correios: o que o site mandou e o que eles responderam. CPF, telefone e e-mail do comprador ficam escondidos.
+  function depDetalhes(p, e) {
+    var d = e.deposito, j = JSON.parse(JSON.stringify(d.enviado)), t = j.destinatario || {};
+    ['cpf', 'cnpj', 'telefone', 'email'].forEach(function (c) { if (t[c]) t[c] = '(informado)'; });
+    return 'Pedido ' + p.id + ' recusado pela API do Correios Log+ (produção)\nQuando: ' + new Date(d.em).toLocaleString('pt-BR') + '\nChamada: POST /efulfillment/v1/pedidos\nCartão de postagem: ' + j.cartaoPostagem + '\nArmazém: ' + j.codigoArmazem + '\nResposta dos Correios: ' + d.resposta + '\n\nDados enviados:\n' + JSON.stringify(j, null, 2);
   }
   function enviosHtml(p) {
     return p.envios.map(function (e) {
@@ -2762,6 +2923,10 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       }, 30);
       return;
     }
+    var ne = ev.target.closest('[data-nf-emitir]'); if (ne) { nfEmitir(ne); return; }
+    var nc = ev.target.closest('[data-nf-cancelar]'); if (nc) { nfCancelar(nc); return; }
+    var dc = ev.target.closest('[data-dep-copiar]');
+    if (dc) { var cq = dc.dataset.depCopiar.split('|'), cp = pedidos().find(function (x) { return x.id === cq[0]; }); copiarTexto(depDetalhes(cp, cp.envios.find(function (x) { return x.k === cq.slice(1).join('|'); })), dc); return; }
     var dm = ev.target.closest('[data-dep-mandar]');
     if (dm) {
       var dq = dm.dataset.depMandar.split('|'), dk = dq.slice(1).join('|'), de = pedidos().find(function (x) { return x.id === dq[0]; }).envios.find(function (x) { return x.k === dk; }), dd = de.deposito || {};
@@ -2769,7 +2934,7 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
         'Mandar este pedido ao depósito dos Correios? Eles vão separar e despachar o livro.' + (de.rastreio ? ' Não mande se o pacote já foi entregue aos Correios com a etiqueta ' + de.rastreio + '.' : ''))) return;
       dm.disabled = true; dm.textContent = 'Mandando...';
       setTimeout(function () {
-        if (!guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + dq[0] + '/deposito', { envio: dk }); trocarPedido(r.pedido); toast(r.recusa || 'Pedido no depósito. Agora falta a nota fiscal.', !!r.recusa); })) renderPedidos();
+        if (!guard(function () { var r = rpCall('POST', '/api/admin/pedidos/' + dq[0] + '/deposito', { envio: dk }); trocarPedido(r.pedido); toast(r.recusa || 'Pedido no depósito. ' + (r.pedido.envios.some(function (x) { return x.k === dk && x.deposito.emissao; }) ? 'O site emite a nota fiscal em alguns minutos.' : r.pedido.envios.some(function (x) { return x.k === dk && x.deposito.pediuNota; }) ? 'O autor recebeu por e-mail o pedido da nota fiscal.' : 'Agora falta a nota fiscal.'), !!r.recusa); })) renderPedidos();
       }, 30);
       return;
     }
@@ -2813,42 +2978,54 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       m = document.createElement('div'); m.id = 'env-modal'; m.style.cssText = 'position:fixed;inset:0;background:rgba(11,31,58,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') m.style.display = 'none'; }); document.body.appendChild(m);
     }
-    vez = m._vez = (m._vez || 0) + 1;
+    vez = m._vez = (m._vez || 0) + 1; var n = 0;
     var cep = function (c) { c = String(c || '').replace(/\D/g, ''); return c.length === 8 ? c.slice(0, 5) + '-' + c.slice(5) : c; };
     var doc = function (c) { return c.length === 11 ? c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : c.length === 14 ? c.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : c; };
-    var r = d.remetente, t = d.destinatario, falta = [], dep = d.deposito;
-    if (!r.nome) falta.push('nome do remetente'); if (!r.doc) falta.push('CPF ou CNPJ do remetente'); if (!r.endereco || !r.cidade || !r.uf || !r.cep) falta.push('endereço completo do remetente'); var ajuda = falta.length ? ' ' + o.ondeCompletar : ''; if (!t.doc) falta.push('CPF do comprador, que não foi informado na compra');
+    var r = d.remetente, t = d.destinatario, falta = [], dep = d.deposito, vivo = dep && dep.sit !== 'C', doAutor = !!o.autor && d.centro;
+    if (!r.nome) falta.push('nome do remetente'); if (!r.doc) falta.push('CPF ou CNPJ do remetente'); if (!r.endereco || !r.cidade || !r.uf || !r.cep) falta.push('endereço completo do remetente'); var ajuda = falta.length ? ' ' + (doAutor ? 'Avise a equipe da Soluções Omega.' : o.ondeCompletar) : ''; if (!t.doc) falta.push('CPF do comprador, que não foi informado na compra');
     var nomeDoc = function (x) { return x.tipo === 'dce' ? 'DC-e' : 'Nota fiscal (NF-e)'; }, sec = 'border-top:1px solid #e3e7ee;margin-top:16px;padding-top:14px', cp = 'style="width:100%;box-sizing:border-box;border:1.5px solid #d3dbe7;border-radius:10px;padding:9px 11px;font:inherit;background:#fff"';
     m.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Envio e nota" style="background:#fff;color:#0b1f3a;border-radius:16px;max-width:600px;width:100%;max-height:90vh;overflow:auto;padding:22px;position:relative;font-size:14px;line-height:1.5">' +
       '<button type="button" data-x aria-label="Fechar" style="position:absolute;top:10px;right:12px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;width:36px;height:36px">×</button>' +
       '<h3 style="margin:0 34px 4px 0;font-size:19px">Envio e nota do pedido ' + esc(d.pedido) + '</h3><div style="color:#5b6779">' + esc(d.itens.map(function (i) { return i.qtd + '× ' + i.titulo; }).join(', ')) + '</div>' +
-      '<div style="' + sec + '"><strong>1. Etiqueta e ficha de envio</strong><p style="margin:4px 0 10px">' + (dep ? 'A ficha traz os dados do pedido para emitir a nota.' : 'Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".') + '</p>' +
+      (doAutor && !podeNota() ? '' : '<div style="' + sec + '"><strong>' + num() + (dep || doAutor ? 'Dados para a nota' : 'Etiqueta e ficha de envio') + '</strong><p style="margin:4px 0 10px">' + (dep || doAutor ? 'A ficha traz o comprador, os livros e os valores. Imprima ou salve em PDF para quem emite a nota.' : 'Traz a etiqueta com os endereços e todos os dados pedidos na nota ou na DC-e. Na janela de impressão, escolha a impressora ou "Salvar como PDF".') + '</p>' +
       (falta.length ? '<div style="background:#fff7dc;border-radius:10px;padding:9px 12px;margin-bottom:10px">Falta: ' + esc(falta.join(', ')) + '.' + esc(ajuda) + ' Os campos saem em branco para preencher à mão.</div>' : '') +
-      '<div data-etq>' + etqHtml() + '</div><div data-etq-msg role="alert" style="color:#b42318;font-weight:700;margin-top:8px"></div></div>' +
-      (dep ? '<div style="' + sec + '"><strong>2. Nota fiscal para o depósito</strong><p style="margin:4px 0 10px">Emita a NF-e com o número <strong>' + esc(dep.numero) + '</strong> no campo do pedido de compra (xPed) e com os Correios como transportadora, CNPJ 34.028.316/0001-03. Depois envie aqui o arquivo XML da nota autorizada.</p><div data-nota>' + notaHtml() + '</div>' +
-        '<label>Arquivo XML da nota<input type="file" data-xml accept=".xml,text/xml,application/xml" ' + cp + '></label><button type="button" class="btn btn-navy btn-sm" data-nota-enviar style="margin-top:10px">Enviar nota ao depósito</button> <span data-nota-msg role="status"></span></div>' : '') +
-      '<div style="' + sec + '"><strong>' + (dep ? '3. Nota para o comprador (opcional)' : '2. Nota fiscal ou DC-e') + '</strong><p style="margin:4px 0 10px">' + (dep ? 'Salve o PDF da nota se quiser que o comprador receba por e-mail.' : 'Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.') + '</p>' +
+      '<div data-etq>' + etqHtml() + '</div><div data-etq-msg role="alert" style="color:#b42318;font-weight:700;margin-top:8px"></div></div>') +
+      (dep || (doAutor && !podeNota()) ? '<div style="' + sec + '"><strong>' + num() + 'Nota fiscal</strong>' + (!podeNota() ? '<div style="margin:4px 0 0">' + esperaNota() + '</div>' : '<p style="margin:4px 0 6px">A NF-e precisa ter estes dados:</p><ul style="margin:0 0 10px;padding-left:20px">' +
+        (r.doc.length === 14 ? '<li>Quem emite: <strong>' + esc(r.nome) + '</strong>, CNPJ ' + esc(doc(r.doc)) + '</li>' : '') + '<li>Pedido de compra (xPed), na nota e em cada produto: <strong>' + esc(dep.numero) + '</strong></li><li>Transportadora: Correios, CNPJ 34.028.316/0001-03</li></ul>' +
+        '<p style="margin:0 0 10px">Envie a nota aqui, uma vez só. O comprador recebe por e-mail e o depósito recebe pelo sistema.</p><div data-nota>' + notaHtml() + '</div><div style="display:grid;gap:8px"><label>Arquivo XML da nota<input type="file" data-xml accept=".xml,text/xml,application/xml" ' + cp + '></label>' +
+        '<label>PDF da nota (DANFE), até 1 MB<input type="file" data-nota-pdf accept="application/pdf" ' + cp + '></label></div><button type="button" class="btn btn-navy btn-sm" data-nota-enviar style="margin-top:10px">Enviar nota</button> <span data-nota-msg role="status"></span>') + '</div>' :
+      '<div style="' + sec + '"><strong>' + num() + 'Nota fiscal ou DC-e</strong><p style="margin:4px 0 10px">' + ('Todo pacote precisa de nota fiscal (NF-e) ou, para quem não emite nota, da declaração de conteúdo eletrônica (DC-e). A DC-e é feita no aplicativo DCe, com conta gov.br, ou no balcão dos Correios. A declaração em papel foi substituída por ela.') + '</p>' +
       '<div data-doc>' + docHtml(d.doc) + '</div>' +
       '<div style="display:grid;gap:8px"><label>Tipo<select data-tipo ' + cp + '><option value="nfe">Nota fiscal (NF-e)</option><option value="dce">DC-e, declaração de conteúdo</option></select></label>' +
       '<label>Chave de acesso, 44 números<input data-chave inputmode="numeric" maxlength="60" ' + cp + '></label><label>PDF do documento, até 1 MB<input type="file" data-pdf accept="application/pdf" ' + cp + '></label>' +
       '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-avisar checked style="width:auto;height:auto">Mandar ao comprador por e-mail</label></div>' +
-      '<button type="button" class="btn btn-navy btn-sm" data-salvar style="margin-top:10px">Salvar documento</button> <span data-msg role="status"></span></div>' +
-      '<div style="' + sec + '"><strong>' + (dep ? '4' : '3') + '. Rastreamento</strong><div style="margin-top:4px">' + (d.rastreio ? 'Código: <strong>' + esc(d.rastreio) + '</strong><br><button type="button" class="btn btn-ghost btn-sm" data-rastrear style="margin-top:8px">Rastrear agora</button><div data-eventos style="margin-top:8px"></div>' : dep ? 'Ainda sem código. Ele aparece aqui sozinho quando o depósito etiquetar o pacote.' : 'Ainda sem código. Digite o código do comprovante na lista de pedidos, no campo "Código de rastreio".') + '</div></div></div>';
+      '<button type="button" class="btn btn-navy btn-sm" data-salvar style="margin-top:10px">Salvar documento</button> <span data-msg role="status"></span></div>') +
+      '<div style="' + sec + '"><strong>' + num() + 'Rastreamento</strong><div style="margin-top:4px">' + (d.rastreio ? 'Código: <strong>' + esc(d.rastreio) + '</strong><br><button type="button" class="btn btn-ghost btn-sm" data-rastrear style="margin-top:8px">Rastrear agora</button><div data-eventos style="margin-top:8px"></div>' : dep || doAutor ? 'Ainda sem código. Ele aparece aqui sozinho quando o livro for etiquetado.' : 'Ainda sem código. Digite o código do comprovante na lista de pedidos, no campo "Código de rastreio".') + '</div></div></div>';
     m.style.display = 'flex';
     var $q = function (s) { return m.querySelector(s); };
-    if (d.doc) { $q('[data-tipo]').value = d.doc.tipo; $q('[data-chave]').value = d.doc.chave || ''; }
+    if (d.doc && $q('[data-tipo]')) { $q('[data-tipo]').value = d.doc.tipo; $q('[data-chave]').value = d.doc.chave || ''; }
+    function num() { n = (n || 0) + 1; return n + '. '; }
+    // Livro do depósito: a nota só pode ser emitida depois que os Correios dão o número do pedido.
+    function podeNota() { var em = (dep && dep.emissao) || {}; return d.notaSite && (o.autor || em.anda || em.ok) ? false : vivo ? !(o.autor && d.varios) : !dep && !(doAutor && (d.espera || d.varios)); }
+    function esperaNota() {
+      var em = (dep && dep.emissao) || {}, site = d.notaSite && (o.autor || vivo);
+      if (site) return (o.autor ? '<strong>O site emite a nota fiscal.</strong> Ela vai sozinha para o comprador e para o depósito. Você não precisa enviar nada.' : em.ok ? '<strong>NF-e nº ' + esc(em.numero) + ', emitida pelo site.</strong>' : '<strong>O site está emitindo a nota fiscal.</strong> Acompanhe na lista de pedidos.') + (dep && dep.nota ? '<div style="margin-top:10px">' + notaHtml() + '</div>' : '');
+      return o.autor && d.varios ? 'Este pacote leva livros de mais de um autor. Quem envia a nota é a equipe da Soluções Omega.' : dep && !o.autor ? 'O depósito cancelou este pedido. Mande de novo na lista de pedidos: a nota precisa levar o número novo.' :
+        '<strong>Espere para emitir a nota.</strong> Ela precisa levar um número que os Correios dão quando o pedido entra no depósito. Você recebe um e-mail com ele.';
+    }
     function docHtml(x) { return x ? '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px;word-break:break-all">✓ ' + nomeDoc(x) + ' salva' + (x.chave ? '. Chave: ' + esc(x.chave) : '') + (x.pdf ? ' <button type="button" class="btn btn-ghost btn-sm" data-baixar>Baixar PDF</button>' : '') + '</div>' : ''; }
     // Etiqueta: registrada, cancelada pelos Correios (precisa de outra) ou só a ficha para imprimir.
     function etqHtml() {
       var ficha = '<button type="button" class="btn ' + (d.prepostagem ? 'btn-ghost' : 'btn-navy') + ' btn-sm" data-imprimir>' + (d.prepostagem ? 'Imprimir ficha com os dados' : 'Imprimir ou salvar em PDF') + '</button>';
       if (dep) return '<div style="background:' + (dep.sit === 'C' ? '#fdecea;color:#b42318' : '#e9f7ef') + ';border-radius:10px;padding:9px 12px;margin-bottom:10px">' + (dep.sit === 'C' ? '⚠️ O depósito dos Correios cancelou o pedido <strong>' + esc(dep.numero) + '</strong>. Mande de novo na lista de pedidos.' : '🏬 O depósito dos Correios separa, embala, etiqueta e posta. Pedido no depósito: <strong>' + esc(dep.numero) + '</strong>' + (dep.situacao ? ' (' + esc(dep.situacao) + ')' : '') + '.') + '</div>' + ficha;
-      if (!d.prepostagem) return ficha;
+      if (!d.prepostagem || doAutor) return ficha;
       if (d.etiquetaCancelada) return '<div style="background:#fdecea;color:#b42318;border-radius:10px;padding:9px 12px;margin-bottom:10px">⚠️ Os Correios cancelaram a etiqueta <strong>' + esc(d.prepostagem) + '</strong>. Não use no pacote. ' + (o.novaEtiqueta ? 'Gere outra no botão abaixo.' : 'Peça outra à equipe da Soluções Omega.') + '</div>' + (o.novaEtiqueta ? '<button type="button" class="btn btn-navy btn-sm" data-etiqueta-nova>Gerar nova etiqueta</button> ' : '') + ficha;
       return '<div style="background:#e9f7ef;border-radius:10px;padding:9px 12px;margin-bottom:10px">✓ Envio registrado nos Correios. Código: <strong>' + esc(d.prepostagem) + '</strong>.' + (d.postarAte ? ' <strong>Poste até ' + esc(d.postarAte.split('-').reverse().join('/')) + '</strong>, senão os Correios cancelam a etiqueta.' : '') + ' Antes de postar, salve abaixo a chave da nota ou da DC-e e cole a etiqueta dos Correios no pacote.</div><button type="button" class="btn btn-navy btn-sm" data-etiqueta>Baixar etiqueta dos Correios</button> ' + ficha;
     }
     function notaHtml() {
       var n = dep.nota || {}, cx = function (cor, txt) { return '<div style="background:' + cor + ';border-radius:10px;padding:9px 12px;margin-bottom:10px">' + txt + '</div>'; };
-      return n.ok ? cx('#e9f7ef', '✓ O depósito aceitou a nota.') : n.espera ? cx('#fff7dc', 'Nota salva. Ela vai para o depósito sozinha, em alguns minutos: os Correios pedem meia hora entre o pedido e a nota.' + (n.erro ? ' Última resposta deles: ' + esc(n.erro) : '')) : n.parou ? cx('#fdecea;color:#b42318', '⚠️ O depósito não aceitou a nota: ' + esc(n.erro)) : '';
+      return (n.ok ? cx('#e9f7ef', '✓ O depósito aceitou a nota.') : n.espera ? cx('#fff7dc', 'Nota salva. Ela vai para o depósito sozinha, em alguns minutos: os Correios pedem meia hora entre o pedido e a nota.' + (n.erro ? ' Última resposta deles: ' + esc(n.erro) : '')) : n.parou ? cx('#fdecea;color:#b42318', '⚠️ O depósito não aceitou a nota: ' + esc(String(n.erro).replace(/\.+$/, '')) + (n.por !== 'site' ? '. Corrija e envie de novo.' : o.autor ? '. A equipe da Soluções Omega cuida disso.' : '. Resolva na lista de pedidos.')) : '') +
+        (n.chave && d.doc && d.doc.avisado ? cx('#e9f7ef', '✓ Nota enviada por e-mail ao comprador' + (d.doc.avisado.indexOf('pdf') < 0 ? ', sem o PDF. Se quiser, envie o PDF agora' : '') + '.') : '') + (n.chave ? docHtml(d.doc) : '');
     }
     m.onclick = function (e) {
       if (e.target.closest('[data-nota-enviar]')) return enviarNota(e.target.closest('[data-nota-enviar]'));
@@ -2860,16 +3037,19 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
       if (e.target.closest('[data-baixar]')) return baixar();
       if (e.target.closest('[data-rastrear]')) return rastrear();
     };
+    function lerArquivo(f, modo) { return new Promise(function (sim, nao) { if (!f) return sim(''); var L = new FileReader(); L.onload = function () { sim(String(L.result)); }; L.onerror = function () { nao(new Error('Não consegui ler o arquivo.')); }; L[modo](f); }); }
     function enviarNota(b) {
-      var f = $q('[data-xml]').files[0], msg = $q('[data-nota-msg]'); if (b.disabled) return;
-      if (!f || f.size > 1048576) { msg.textContent = f ? 'O XML passa de 1 MB.' : 'Escolha o arquivo XML da nota.'; return; }
+      var fx = $q('[data-xml]').files[0], fp = $q('[data-nota-pdf]').files[0], msg = $q('[data-nota-msg]'); if (b.disabled) return;
+      if (!fx && !(fp && dep.nota)) { msg.textContent = 'Escolha o arquivo XML da nota.'; return; }
+      if ((fx && fx.size > 1048576) || (fp && fp.size > 1048576)) { msg.textContent = 'O arquivo passa de 1 MB.'; return; }
       b.disabled = true; msg.textContent = 'Enviando...';
-      var L = new FileReader(); L.onerror = function () { b.disabled = false; msg.textContent = 'Não consegui ler o arquivo.'; };
-      L.onload = function () {
-        try { var r2 = o.chamar('POST', base + '/nota-deposito', { envio: o.envio || '', xml: String(L.result) }); d = o.chamar('GET', base + '/envio' + qk); dep = d.deposito; $q('[data-nota]').innerHTML = notaHtml(); $q('[data-doc]').innerHTML = docHtml(d.doc); $q('[data-xml]').value = ''; msg.textContent = r2.aviso || ''; if (o.aoMudar) o.aoMudar(r2.pedido); }
-        catch (e) { msg.textContent = e.message; } b.disabled = false;
-      };
-      L.readAsText(f);
+      Promise.all([lerArquivo(fx, 'readAsText'), lerArquivo(fp, 'readAsDataURL')]).then(function (a) {
+        var c = { envio: o.envio || '', xml: a[0], pdf: a[1].replace(/^data:[^;,]*/, 'data:application/pdf') }, r2 = o.chamar('POST', base + '/nota-deposito', c);
+        if (r2.confirmar) { if (!confirm(r2.confirmar)) { msg.textContent = 'A nota não foi enviada.'; return; } c.confirmo = true; r2 = o.chamar('POST', base + '/nota-deposito', c); }
+        d = o.chamar('GET', base + '/envio' + qk); dep = d.deposito; $q('[data-nota]').innerHTML = notaHtml(); $q('[data-xml]').value = $q('[data-nota-pdf]').value = '';
+        msg.textContent = ({ enviado: 'Nota enviada. ', repetido: 'Nota enviada. O comprador já tinha recebido esta nota. ', falhou: 'Nota salva, mas o e-mail ao comprador não saiu. ' }[r2.comprador] || '') + (r2.aviso || '');
+        if (o.aoMudar) o.aoMudar(r2.pedido, dep);
+      }).catch(function (e) { msg.textContent = e.message; }).then(function () { b.disabled = false; });
     }
     function salvar(b) {
       var f = $q('[data-pdf]').files[0], msg = $q('[data-msg]');
@@ -2922,16 +3102,18 @@ var SERVICOS_PADRAO = [{"title": "Terapia e Bem-Estar", "items": [{"name": "Psic
     }
   }
   function fichaEnvio(d, cep, doc) {
-    var r = d.remetente, t = d.destinatario, br = function (v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }, ou = function (v) { return v ? esc(v) : '<span class="vz"></span>'; };
+    var dep = d.deposito, r = d.remetente, t = d.destinatario, br = function (v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }, ou = function (v) { return v ? esc(v) : '<span class="vz"></span>'; };
     var pesoOk = d.itens.length && d.itens.every(function (i) { return i.peso >= 20; }), peso = d.itens.reduce(function (a, i) { return a + (i.peso || 0) * i.qtd; }, 0);
     return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Envio ' + esc(d.pedido) + '</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:13px/1.45 Arial,sans-serif;color:#000;margin:0 auto;max-width:186mm}.et{border:2px solid #000;border-radius:6px;padding:14px 16px;display:grid;grid-template-columns:1.5fr 1fr;gap:16px}.et b.t,h2{font-size:11px;letter-spacing:.04em;margin:0 0 4px;display:block}.dest{font-size:17px;line-height:1.35}.cep{font-size:24px;font-weight:bold;margin-top:6px}.rem{border-left:1px solid #000;padding-left:16px}.corte{border-top:1px dashed #000;margin:18px 0;font-size:10px;padding-top:3px}h1{font-size:17px;margin:0 0 2px}.g{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}.g>div{border:1px solid #000;border-radius:4px;padding:9px 11px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:6px 8px;text-align:left}td.n,th.n{text-align:right;white-space:nowrap}.vz{display:inline-block;min-width:130px;border-bottom:1px solid #000;height:1em}.av{margin-top:12px;font-size:11.5px}</style></head><body>' +
-      '<div class="et"><div><b class="t">DESTINATÁRIO</b><div class="dest"><strong>' + esc(t.nome) + '</strong><br>' + esc([t.rua, t.num, t.comp].filter(Boolean).join(', ')) + '<br>' + esc(t.bairro) + '<br>' + esc(t.cidade + ' / ' + t.uf) + '</div><div class="cep">CEP ' + esc(cep(t.cep)) + '</div></div>' +
+      (dep ? '' : '<div class="et"><div><b class="t">DESTINATÁRIO</b><div class="dest"><strong>' + esc(t.nome) + '</strong><br>' + esc([t.rua, t.num, t.comp].filter(Boolean).join(', ')) + '<br>' + esc(t.bairro) + '<br>' + esc(t.cidade + ' / ' + t.uf) + '</div><div class="cep">CEP ' + esc(cep(t.cep)) + '</div></div>' +
       '<div class="rem"><b class="t">REMETENTE</b><strong>' + ou(r.nome) + '</strong><br>' + ou(r.endereco) + '<br>' + (r.cidade ? esc(r.cidade + ' / ' + r.uf) : ou('')) + '<br>CEP ' + ou(cep(r.cep)) + '<br><br>Pedido ' + esc(d.pedido) + (d.forma ? '<br>' + esc(d.forma) : '') + (d.rastreio && !d.etiquetaCancelada ? '<br>Rastreio ' + esc(d.rastreio) : '') + '</div></div>' +
-      '<div class="corte">Recorte aqui. A etiqueta acima vai colada no pacote.</div><h1>Ficha de envio do pedido ' + esc(d.pedido) + '</h1><div>Dados para emitir a nota fiscal ou a DC-e' + (d.data ? ' · Pedido feito em ' + esc(d.data) : '') + '</div>' +
-      '<div class="g"><div><h2>REMETENTE</h2>' + ou(r.nome) + '<br>CPF/CNPJ: ' + ou(doc(r.doc)) + '<br>' + ou(r.endereco) + '<br>' + (r.cidade ? esc(r.cidade + ' / ' + r.uf) : ou('')) + ' · CEP ' + ou(cep(r.cep)) + '</div><div><h2>DESTINATÁRIO</h2>' + esc(t.nome) + '<br>CPF/CNPJ: ' + ou(doc(t.doc)) + '<br>' + esc([t.rua, t.num, t.comp, t.bairro].filter(Boolean).join(', ')) + '<br>' + esc(t.cidade + ' / ' + t.uf) + ' · CEP ' + esc(cep(t.cep)) + '</div></div>' +
+      '<div class="corte">Recorte aqui. A etiqueta acima vai colada no pacote.</div>') + '<h1>' + (dep ? 'Dados para a nota fiscal' : 'Ficha de envio') + ' do pedido ' + esc(d.pedido) + '</h1><div>Dados para emitir a nota fiscal' + (dep ? '' : ' ou a DC-e') + (d.data ? ' · Pedido feito em ' + esc(d.data) : '') + '</div>' +
+      (dep ? '<div class="g" style="grid-template-columns:1fr"><div><h2>O QUE NÃO PODE FALTAR NA NOTA</h2>Pedido de compra (xPed), na nota e em cada produto: <strong>' + esc(dep.numero) + '</strong><br>Transportadora: Correios, CNPJ 34.028.316/0001-03</div></div>' : '') +
+      '<div class="g"><div><h2>' + (dep ? 'QUEM EMITE' : 'REMETENTE') + '</h2>' + ou(r.nome) + '<br>CPF/CNPJ: ' + ou(doc(r.doc)) + '<br>' + (dep ? 'O livro sai do depósito dos Correios:<br>' : '') + ou(r.endereco) + '<br>' + (r.cidade ? esc(r.cidade + ' / ' + r.uf) : ou('')) + ' · CEP ' + ou(cep(r.cep)) + '</div><div><h2>' + (dep ? 'COMPRADOR' : 'DESTINATÁRIO') + '</h2>' + esc(t.nome) + '<br>CPF/CNPJ: ' + ou(doc(t.doc)) + '<br>' + esc([t.rua, t.num, t.comp, t.bairro].filter(Boolean).join(', ')) + '<br>' + esc(t.cidade + ' / ' + t.uf) + ' · CEP ' + esc(cep(t.cep)) + '</div></div>' +
       '<table><thead><tr><th>Conteúdo</th><th class="n">Quantidade</th><th class="n">Valor unitário</th><th class="n">Total</th></tr></thead><tbody>' + d.itens.map(function (i) { return '<tr><td>Livro: ' + esc(i.titulo) + (i.isbn ? '<br>ISBN ' + esc(i.isbn) : '') + '</td><td class="n">' + i.qtd + '</td><td class="n">' + br(i.valor) + '</td><td class="n">' + br(i.valor * i.qtd) + '</td></tr>'; }).join('') + '<tr><td colspan="3"><strong>Total</strong></td><td class="n"><strong>' + br(d.total) + '</strong></td></tr></tbody></table>' +
+      (dep && (d.frete || d.desconto) ? '<div style="margin-top:8px">' + [d.frete ? 'Frete pago pelo comprador: ' + br(d.frete) : '', d.desconto ? 'Desconto de cupom neste pedido: ' + br(d.desconto) : ''].filter(Boolean).join('<br>') + '</div>' : '') +
       '<div style="margin-top:8px">Peso aproximado: ' + (pesoOk ? (peso / 1000).toFixed(3).replace('.', ',') + ' kg' : ou('')) + '</div>' + (d.doc && d.doc.chave ? '<div style="margin-top:6px">Chave da ' + (d.doc.tipo === 'dce' ? 'DC-e' : 'NF-e') + ': ' + esc(d.doc.chave) + '</div>' : '') +
-      '<div class="av"><strong>Esta ficha não é documento fiscal</strong> e não substitui a nota fiscal nem a DC-e, que precisa acompanhar o pacote.</div></body></html>';
+      '<div class="av"><strong>Esta ficha não é documento fiscal</strong> e não substitui a nota fiscal' + (dep ? '.' : ' nem a DC-e, que precisa acompanhar o pacote.') + '</div></body></html>';
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-env-abrir]'); if (!b) return; var ref = b.dataset.envAbrir, i = ref.indexOf('|');
